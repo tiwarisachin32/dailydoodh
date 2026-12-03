@@ -1,0 +1,354 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw, Sparkles, X } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ApiClientError } from '../../../services/apiClient';
+import { financeApi } from '../../../services/financeApi';
+import { routeApi } from '../../../services/routeApi';
+import { shopEmployeeApi } from '../../../services/shopEmployeeApi';
+import type { BulkBillingJobRecord } from '../../../types/api';
+import { formatPaiseToInr, getTodayIstIsoDate } from '../../../utils/formatters';
+
+interface BulkInvoiceGenerationModalProps {
+  billingMonth: string;
+  onClose: () => void;
+}
+
+export function BulkInvoiceGenerationModal({
+  billingMonth,
+  onClose,
+}: BulkInvoiceGenerationModalProps) {
+  const queryClient = useQueryClient();
+  const [operationId, setOperationId] = useState(() => crypto.randomUUID());
+  const [month, setMonth] = useState(billingMonth);
+  const [routeId, setRouteId] = useState('');
+  const [employeeId, setEmployeeId] = useState('');
+  const [includePreCutover, setIncludePreCutover] = useState(false);
+  const [dueDate, setDueDate] = useState('');
+  const [jobResult, setJobResult] = useState<BulkBillingJobRecord | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const routesQuery = useQuery({
+    queryKey: ['shop-routes', 'ACTIVE'],
+    queryFn: () => routeApi.list('ACTIVE'),
+  });
+
+  const employeesQuery = useQuery({
+    queryKey: ['shop-employees', 'ACTIVE'],
+    queryFn: () => shopEmployeeApi.list({ status: 'ACTIVE', limit: 100 }),
+  });
+
+  const startMutation = useMutation({
+    mutationFn: () =>
+      financeApi.startBulkBillingJob({
+        billingMonth: month,
+        routeId: routeId || null,
+        assignedEmployeeId: employeeId || null,
+        includePreCutoverDeliveries: includePreCutover,
+        issueDate: getTodayIstIsoDate(),
+        dueDate: dueDate.trim() || undefined,
+        operationId,
+      }),
+    onSuccess: async (job) => {
+      setErrorMsg(null);
+      setJobResult(job);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['billing-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['billing-completeness'] }),
+        queryClient.invalidateQueries({ queryKey: ['bulk-billing-jobs'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-invoices'] }),
+        queryClient.invalidateQueries({ queryKey: ['invoices'] }),
+        queryClient.invalidateQueries({ queryKey: ['finance-reconciliation'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['finance-dashboard'] }),
+      ]);
+    },
+    onError: (err) => {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to run bulk monthly billing.'
+      );
+    },
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: (jobId: string) => financeApi.retryBulkBillingJob(jobId),
+    onSuccess: async (job) => {
+      setErrorMsg(null);
+      setJobResult(job);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['billing-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['billing-completeness'] }),
+        queryClient.invalidateQueries({ queryKey: ['bulk-billing-jobs'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-invoices'] }),
+        queryClient.invalidateQueries({ queryKey: ['invoices'] }),
+        queryClient.invalidateQueries({ queryKey: ['finance-reconciliation'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['finance-dashboard'] }),
+      ]);
+    },
+    onError: (err) => {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : 'Unable to retry batch.'
+      );
+    },
+  });
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    startMutation.mutate();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="bulk-billing-title"
+    >
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-200 bg-white">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
+          <div>
+            <h2
+              id="bulk-billing-title"
+              className="text-base font-semibold text-slate-900"
+            >
+              Generate Bulk Monthly Bills
+            </h2>
+            <p className="text-xs text-slate-500">
+              Each customer invoice commits atomically and skips any blocked or already billed customer.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {errorMsg && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+              {errorMsg}
+            </div>
+          )}
+
+          {!jobResult ? (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Completed Billing Month
+                  </label>
+                  <input
+                    type="month"
+                    required
+                    value={month}
+                    onChange={(e) => setMonth(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Due Date (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    min={getTodayIstIsoDate()}
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Filter by Route (Optional)
+                  </label>
+                  <select
+                    value={routeId}
+                    onChange={(e) => setRouteId(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                  >
+                    <option value="">All Routes</option>
+                    {(routesQuery.data ?? []).map((r) => (
+                      <option key={r._id} value={r._id}>
+                        {r.routeCode} · {r.routeName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Filter by Employee (Optional)
+                  </label>
+                  <select
+                    value={employeeId}
+                    onChange={(e) => setEmployeeId(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                  >
+                    <option value="">All Employees</option>
+                    {(employeesQuery.data?.items ?? []).map((emp) => (
+                      <option key={emp._id} value={emp._id}>
+                        {emp.employeeCode} · {emp.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includePreCutover}
+                  onChange={(e) => setIncludePreCutover(e.target.checked)}
+                  className="h-4 w-4 rounded accent-teal-700"
+                />
+                <span>Include deliveries strictly before opening balance cutover date</span>
+              </label>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={startMutation.isPending}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>
+                    {startMutation.isPending
+                      ? 'Generating Invoices...'
+                      : 'Run Bulk Billing'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-xl bg-slate-50 p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-slate-900">
+                    {jobResult.jobNumber} · {jobResult.billingMonth}
+                  </span>
+                  <span className="font-semibold text-teal-800">
+                    {jobResult.status}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 font-mono tabular-nums">
+                  <div>
+                    <span className="text-slate-500 block">Generated</span>
+                    <strong className="text-emerald-700">
+                      {jobResult.generatedCount}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Already Billed</span>
+                    <strong>{jobResult.alreadyGeneratedCount}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Skipped</span>
+                    <strong>{jobResult.skippedCount}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Failed / Blocked</span>
+                    <strong className="text-red-700">{jobResult.failedCount}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Remaining</span>
+                    <strong className="text-amber-700">
+                      {jobResult.remainingCount}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {jobResult.items && jobResult.items.length > 0 && (
+                <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
+                  {jobResult.items.map((it) => (
+                    <div
+                      key={it.customerId}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">
+                          {it.customerCode} · {it.customerName}
+                        </p>
+                        {it.reason && (
+                          <p className="text-[11px] text-slate-600">{it.reason}</p>
+                        )}
+                      </div>
+                      <div className="text-right shrink-0 font-mono tabular-nums">
+                        <span className="font-semibold text-slate-800 block">
+                          {it.status}
+                        </span>
+                        {it.invoiceNumber && (
+                          <span className="text-[11px] text-teal-700">
+                            {it.invoiceNumber}
+                            {typeof it.invoiceTotalPaise === 'number'
+                              ? ` (${formatPaiseToInr(it.invoiceTotalPaise)})`
+                              : ''}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                {(jobResult.remainingCount > 0 || jobResult.failedCount > 0) && (
+                  <button
+                    type="button"
+                    disabled={retryMutation.isPending}
+                    onClick={() => retryMutation.mutate(jobResult._id)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>
+                      {retryMutation.isPending
+                        ? 'Processing...'
+                        : jobResult.remainingCount > 0
+                        ? `Resume Remaining (${jobResult.remainingCount})`
+                        : 'Retry Failed Items'}
+                    </span>
+                  </button>
+                )}
+                <div className="ml-auto flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJobResult(null);
+                      setOperationId(crypto.randomUUID());
+                    }}
+                    className="min-h-[40px] rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    New Batch
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

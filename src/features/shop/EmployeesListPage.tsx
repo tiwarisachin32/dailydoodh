@@ -1,0 +1,906 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Download,
+  Eye,
+  KeyRound,
+  Phone,
+  Plus,
+  Search,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { EmptyState } from '../../components/EmptyState';
+import { LoadingState } from '../../components/LoadingState';
+import { StatusText } from '../../components/StatusText';
+import { useAuth } from '../../hooks/useAuth';
+import { AppShell } from '../../layouts/AppShell';
+import { ApiClientError } from '../../services/apiClient';
+import { routeApi } from '../../services/routeApi';
+import { shopEmployeeApi } from '../../services/shopEmployeeApi';
+import type {
+  DeliveryShift,
+  EmployeePermissions,
+  EmployeeProfileStatus,
+} from '../../types/api';
+import {
+  buildTelHref,
+  formatMobileDisplay,
+  getTodayIstIsoDate,
+} from '../../utils/formatters';
+
+const DEFAULT_PERMISSIONS: EmployeePermissions = {
+  canViewAssignedCustomers: true,
+  canMarkDelivery: true,
+  canUpdateDeliveredQuantity: false,
+  canRecordCustomerCancellation: false,
+  canCollectPayment: false,
+  canViewAssignedCustomerBalance: false,
+  canAddExtraDeliveryItems: false,
+  canUndoOwnDelivery: false,
+  canBulkMarkDelivery: false,
+};
+
+export function EmployeesListPage() {
+  const { subscriptionState } = useAuth();
+  const isReadOnly = subscriptionState?.isReadOnly ?? false;
+  const queryClient = useQueryClient();
+
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | EmployeeProfileStatus
+  >('ALL');
+  const [shiftFilter, setShiftFilter] = useState<'ALL' | DeliveryShift>('ALL');
+
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [oneTimeCredentials, setOneTimeCredentials] = useState<{
+    name: string;
+    mobile: string;
+    employeeCode: string;
+    temporaryPassword: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+
+  const [form, setForm] = useState({
+    fullName: '',
+    mobile: '',
+    email: '',
+    whatsappNumber: '',
+    locality: '',
+    address: '',
+    joiningDate: getTodayIstIsoDate(),
+    preferredShift: 'MORNING' as DeliveryShift,
+    assignedRouteIds: [] as string[],
+    notes: '',
+    generateTempPassword: true,
+    initialPassword: '',
+    permissions: { ...DEFAULT_PERMISSIONS },
+  });
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
+
+  const employeesQuery = useQuery({
+    queryKey: ['shop-employees', debouncedSearch, statusFilter, shiftFilter],
+    queryFn: () =>
+      shopEmployeeApi.list({
+        search: debouncedSearch || undefined,
+        status: statusFilter,
+        shift: shiftFilter,
+        limit: 100,
+      }),
+  });
+
+  const routesQuery = useQuery({
+    queryKey: ['shop-routes', 'ACTIVE'],
+    queryFn: () => routeApi.list('ACTIVE'),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      shopEmployeeApi.create({
+        fullName: form.fullName.trim(),
+        mobile: form.mobile.trim(),
+        email: form.email.trim() || null,
+        whatsappNumber: form.whatsappNumber.trim() || null,
+        locality: form.locality.trim() || null,
+        address: form.address.trim() || null,
+        joiningDate: form.joiningDate,
+        preferredShift: form.preferredShift,
+        assignedRouteIds: form.assignedRouteIds,
+        notes: form.notes.trim() || null,
+        permissions: form.permissions,
+        generateTempPassword: form.generateTempPassword,
+        initialPassword: form.generateTempPassword
+          ? undefined
+          : form.initialPassword,
+      }),
+    onSuccess: async (res) => {
+      setAddModalOpen(false);
+      setFormError(null);
+      if (res.temporaryPassword) {
+        setOneTimeCredentials({
+          name: res.employee.fullName,
+          mobile: res.employee.mobile,
+          employeeCode: res.employee.employeeCode,
+          temporaryPassword: res.temporaryPassword,
+        });
+      }
+      setForm({
+        fullName: '',
+        mobile: '',
+        email: '',
+        whatsappNumber: '',
+        locality: '',
+        address: '',
+        joiningDate: getTodayIstIsoDate(),
+        preferredShift: 'MORNING',
+        assignedRouteIds: [],
+        notes: '',
+        generateTempPassword: true,
+        initialPassword: '',
+        permissions: { ...DEFAULT_PERMISSIONS },
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-subscription'] }),
+      ]);
+    },
+    onError: (err) => {
+      setFormError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to create delivery employee.'
+      );
+    },
+  });
+
+  const handleCreateSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    if (!form.generateTempPassword && form.initialPassword.length < 8) {
+      setFormError('Initial password must be at least 8 characters.');
+      return;
+    }
+    createMutation.mutate();
+  };
+
+  const handleExport = async () => {
+    setBannerError(null);
+    try {
+      await shopEmployeeApi.exportCsv();
+    } catch (err) {
+      setBannerError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Unable to export employees CSV.'
+      );
+    }
+  };
+
+  const handleCopyPassword = async () => {
+    if (!oneTimeCredentials) return;
+    try {
+      await navigator.clipboard.writeText(oneTimeCredentials.temporaryPassword);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard API fallback ignored cleanly
+    }
+  };
+
+  const usage = employeesQuery.data?.usage;
+  const items = employeesQuery.data?.items ?? [];
+  const activeRoutes = routesQuery.data ?? [];
+  const atEmployeeLimit =
+    usage !== undefined && usage.remainingEmployeeSlots === 0;
+
+  return (
+    <AppShell title="Delivery Employees">
+      <div className="space-y-5">
+        {isReadOnly && (
+          <div
+            className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950"
+            role="alert"
+          >
+            Your subscription is currently in read-only mode. You can view
+            employee records and export CSVs, but adding or editing staff is
+            disabled until renewal.
+          </div>
+        )}
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Delivery Team & Capacity
+              </h2>
+              {usage && (
+                <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                  <span className="font-mono font-semibold text-slate-900">
+                    {usage.activeEmployees} of {usage.employeeLimit}
+                  </span>{' '}
+                  active delivery employees used ({usage.remainingEmployeeSlots}{' '}
+                  slots available)
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleExport()}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="h-4 w-4 text-slate-600" />
+                <span>Export CSV</span>
+              </button>
+
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  disabled={atEmployeeLimit}
+                  onClick={() => {
+                    setFormError(null);
+                    setAddModalOpen(true);
+                  }}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add Employee</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {atEmployeeLimit && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                <div>
+                  <p className="font-semibold">
+                    Active delivery employee limit reached ({usage.activeEmployees} of{' '}
+                    {usage.employeeLimit})
+                  </p>
+                  <p className="mt-0.5">
+                    You can still edit existing employees, manage permissions, or
+                    deactivate staff. To add another active employee, upgrade your
+                    subscription plan.
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/shop/subscription"
+                className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap"
+              >
+                Upgrade Plan
+              </Link>
+            </div>
+          )}
+
+          {/* Filters */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search name, EMP code, mobile..."
+                className="w-full min-h-[42px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+            <select
+              aria-label="Filter by employee status"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as 'ALL' | EmployeeProfileStatus)
+              }
+              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
+            <select
+              aria-label="Filter by shift"
+              value={shiftFilter}
+              onChange={(e) =>
+                setShiftFilter(e.target.value as 'ALL' | DeliveryShift)
+              }
+              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+            >
+              <option value="ALL">All Shifts</option>
+              <option value="MORNING">Morning</option>
+              <option value="EVENING">Evening</option>
+              <option value="BOTH">Both</option>
+            </select>
+          </div>
+        </section>
+
+        {bannerError && (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+            {bannerError}
+          </div>
+        )}
+
+        {employeesQuery.isLoading && <LoadingState label="Loading employees" />}
+
+        {employeesQuery.isError && (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            {employeesQuery.error instanceof Error
+              ? employeesQuery.error.message
+              : 'Unable to load employees.'}
+          </div>
+        )}
+
+        {employeesQuery.data && items.length === 0 && (
+          <EmptyState
+            title="No delivery employees yet"
+            description="Create login accounts for your delivery team with least-privilege permissions and route assignments."
+            action={
+              !isReadOnly && !atEmployeeLimit ? (
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(true)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add Employee</span>
+                </button>
+              ) : undefined
+            }
+          />
+        )}
+
+        {employeesQuery.data && items.length > 0 && (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden lg:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3">Code</th>
+                    <th className="px-4 py-3">Employee Name</th>
+                    <th className="px-4 py-3">Mobile</th>
+                    <th className="px-4 py-3">Shift</th>
+                    <th className="px-4 py-3">Customers</th>
+                    <th className="px-4 py-3">Routes</th>
+                    <th className="px-4 py-3">Joining Date</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((emp) => {
+                    const telHref = buildTelHref(emp.mobile);
+                    return (
+                      <tr key={emp._id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">
+                          {emp.employeeCode}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Link
+                            to={`/shop/employees/${emp._id}`}
+                            className="font-semibold text-slate-900 hover:text-teal-700"
+                          >
+                            {emp.fullName}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-700 tabular-nums">
+                          {formatMobileDisplay(emp.mobile)}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-700">
+                          {emp.preferredShift}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                          {emp.assignedCustomerCounts?.total ?? 0}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          {(emp.assignedRoutes ?? []).length > 0
+                            ? emp.assignedRoutes!
+                                .map((r) => r.routeName)
+                                .join(', ')
+                            : '—'}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-600 tabular-nums">
+                          {emp.joiningDate}
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusText status={emp.status} />
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {telHref && (
+                              <a
+                                href={telHref}
+                                title="Call employee"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                              >
+                                <Phone className="h-4 w-4" />
+                              </a>
+                            )}
+                            <Link
+                              to={`/shop/employees/${emp._id}`}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>Manage</span>
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards */}
+            <div className="space-y-3 lg:hidden">
+              {items.map((emp) => {
+                const telHref = buildTelHref(emp.mobile);
+                return (
+                  <article
+                    key={emp._id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <Link
+                          to={`/shop/employees/${emp._id}`}
+                          className="text-sm font-bold text-slate-900 hover:text-teal-700"
+                        >
+                          {emp.fullName}
+                        </Link>
+                        <p className="font-mono text-xs text-slate-500 tabular-nums">
+                          {emp.employeeCode} · {formatMobileDisplay(emp.mobile)}
+                        </p>
+                      </div>
+                      <StatusText status={emp.status} />
+                    </div>
+                    <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+                      <span>Shift: {emp.preferredShift}</span>
+                      <span>
+                        Assigned Customers:{' '}
+                        <strong className="font-mono text-slate-900">
+                          {emp.assignedCustomerCounts?.total ?? 0}
+                        </strong>
+                      </span>
+                      <span>Joined: {emp.joiningDate}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {telHref && (
+                        <a
+                          href={telHref}
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                          <span>Call</span>
+                        </a>
+                      )}
+                      <Link
+                        to={`/shop/employees/${emp._id}`}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white"
+                      >
+                        <UserCheck className="h-3.5 w-3.5" />
+                        <span>Manage Employee</span>
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Add Employee Modal */}
+      {addModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-employee-title"
+        >
+          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
+              <div>
+                <h2
+                  id="add-employee-title"
+                  className="text-base font-semibold text-slate-900"
+                >
+                  Add Delivery Employee
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Employee will be required to change their temporary password on
+                  first login.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                aria-label="Close"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateSubmit} className="p-5 space-y-4">
+              {formError && (
+                <div
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+                  role="alert"
+                >
+                  {formError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.fullName}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, fullName: e.target.value }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Login Mobile Number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={form.mobile}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, mobile: e.target.value }))
+                    }
+                    placeholder="10-digit Indian mobile"
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Preferred Shift *
+                  </label>
+                  <select
+                    value={form.preferredShift}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        preferredShift: e.target.value as DeliveryShift,
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                  >
+                    <option value="MORNING">Morning</option>
+                    <option value="EVENING">Evening</option>
+                    <option value="BOTH">Both Shifts</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Joining Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={form.joiningDate}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, joiningDate: e.target.value }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    WhatsApp Number (Optional)
+                  </label>
+                  <input
+                    type="tel"
+                    value={form.whatsappNumber}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, whatsappNumber: e.target.value }))
+                    }
+                    placeholder="Defaults to mobile"
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Email (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, email: e.target.value }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Locality (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.locality}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, locality: e.target.value }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Address (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.address}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, address: e.target.value }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Routes */}
+              {activeRoutes.length > 0 && (
+                <div>
+                  <p className="text-xs font-medium text-slate-700 mb-1.5">
+                    Assigned Routes (Optional)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {activeRoutes.map((r) => {
+                      const checked = form.assignedRouteIds.includes(r._id);
+                      return (
+                        <label
+                          key={r._id}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                assignedRouteIds: e.target.checked
+                                  ? [...f.assignedRouteIds, r._id]
+                                  : f.assignedRouteIds.filter(
+                                      (id) => id !== r._id
+                                    ),
+                              }))
+                            }
+                            className="h-3.5 w-3.5 rounded text-teal-700"
+                          />
+                          <span>
+                            {r.routeCode} · {r.routeName}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Password Mode */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.generateTempPassword}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        generateTempPassword: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 rounded text-teal-700"
+                  />
+                  <span>
+                    Generate secure temporary password automatically (shown once)
+                  </span>
+                </label>
+
+                {!form.generateTempPassword && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Initial Temporary Password *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={form.initialPassword}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          initialPassword: e.target.value,
+                        }))
+                      }
+                      placeholder="Minimum 8 characters"
+                      className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Least-Privilege Permissions */}
+              <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
+                <p className="text-xs font-semibold text-slate-900">
+                  Permissions (Least-Privilege Defaults)
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                  {(
+                    [
+                      [
+                        'canViewAssignedCustomers',
+                        'View assigned customers',
+                      ],
+                      ['canMarkDelivery', 'Mark daily delivery'],
+                      [
+                        'canUpdateDeliveredQuantity',
+                        'Adjust delivered quantity',
+                      ],
+                      [
+                        'canRecordCustomerCancellation',
+                        'Record customer skip/cancel',
+                      ],
+                      [
+                        'canAddExtraDeliveryItems',
+                        'Add extra items on route',
+                      ],
+                      [
+                        'canUndoOwnDelivery',
+                        'Undo own mark (15 min)',
+                      ],
+                      [
+                        'canBulkMarkDelivery',
+                        'Bulk mark deliveries',
+                      ],
+                      ['canCollectPayment', 'Collect payment (Phase 5)'],
+                      [
+                        'canViewAssignedCustomerBalance',
+                        'View assigned customer balance',
+                      ],
+                    ] as Array<[keyof EmployeePermissions, string]>
+                  ).map(([key, label]) => (
+                    <label
+                      key={key}
+                      className="flex items-center gap-2 text-slate-700 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.permissions[key]}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            permissions: {
+                              ...f.permissions,
+                              [key]: e.target.checked,
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 rounded text-teal-700"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createMutation.isPending}
+                  className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
+                >
+                  {createMutation.isPending
+                    ? 'Creating...'
+                    : 'Create Employee Login'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* One-Time Generated Password Modal */}
+      {oneTimeCredentials && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+            <div className="flex items-center gap-2.5 text-teal-800">
+              <KeyRound className="h-5 w-5" />
+              <h2 className="text-base font-semibold">
+                Employee Account Created
+              </h2>
+            </div>
+            <p className="text-xs text-slate-600">
+              Share these login details privately with{' '}
+              <strong>{oneTimeCredentials.name}</strong> (
+              <span className="font-mono">{oneTimeCredentials.employeeCode}</span>
+              ). For security, the temporary password is shown only once and
+              cannot be retrieved later.
+            </p>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-xs">
+              <div>
+                <span className="text-slate-500">Login Mobile: </span>
+                <span className="font-mono font-semibold text-slate-900">
+                  {oneTimeCredentials.mobile}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-slate-500">Temporary Password: </span>
+                  <span className="font-mono font-bold text-slate-900">
+                    {oneTimeCredentials.temporaryPassword}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPassword()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setOneTimeCredentials(null)}
+                className="min-h-[42px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
+              >
+                I Have Saved This Password
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AppShell>
+  );
+}

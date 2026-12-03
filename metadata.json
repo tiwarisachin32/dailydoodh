@@ -1,0 +1,6 @@
+{
+  "name": "DailyDoodh",
+  "description": "Milk Delivery Made Simple — Multi-tenant milk delivery and subscription management SaaS for local Indian dairy shops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

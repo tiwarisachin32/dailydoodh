@@ -1,0 +1,1264 @@
+# DailyDoodh — Phase 4: Daily Delivery Generation, Tracking and Completion
+
+Implement Phase 4 in the existing DailyDoodh application.
+
+Phases 1, 1.1, 1.2, 2, 2.1 and 3 have already been implemented.
+
+The primary objective of Phase 4 is to provide a simple, reliable, mobile-first daily delivery workflow for milk shop owners and delivery employees.
+
+Continue using the existing React, TypeScript, Vite, Tailwind CSS, Express, MongoDB Atlas, Mongoose and TanStack Query architecture.
+
+## 1. Mandatory data preservation requirements
+
+- Do not rebuild the application.
+- Preserve all existing functionality.
+- Preserve all existing MongoDB records and document IDs.
+- Preserve all users, passwords and tokenVersion values.
+- Preserve customer and employee records.
+- Preserve inactive customer history.
+- Preserve customer opening balances and history.
+- Preserve delivery routes and assignments.
+- Preserve products and historical prices.
+- Preserve customer subscriptions and revisions.
+- Preserve platform subscription plans and customized pricing.
+- Preserve the two-calendar-month free trial.
+- Preserve existing platform capacity limits.
+- Do not reset databases.
+- Do not drop collections.
+- Do not delete existing documents.
+- Do not run destructive migrations.
+- Do not run destructive seed scripts.
+- Do not use syncIndexes().
+- Do not create sample business records.
+- Keep ENABLE_ADMIN_BOOTSTRAP=false.
+- Use additive schema changes and non-destructive indexes.
+- Prepare backups before any migration affecting existing records.
+- Do not deploy to production.
+- Do not implement Phase 5 or later features.
+
+## 2. Mandatory pre-implementation safety checkpoint
+
+Before implementing delivery functionality, inspect the actual existing repository and resolve the following concerns.
+
+### Transaction safety
+
+The Phase 2.1 report stated that runCapacityTransaction fails with TRANSACTION_SAFETY_UNAVAILABLE when MongoDB transactions are unsupported.
+
+The Phase 3 report states that it falls back to sequential execution.
+
+Inspect the actual implementation.
+
+For all transaction-sensitive operations:
+
+- Do not silently fall back to non-atomic sequential writes.
+- Require MongoDB replica-set or supported sharded-cluster transactions.
+- Fail safely with HTTP 503 TRANSACTION_SAFETY_UNAVAILABLE when required transactions are unavailable.
+- Preserve existing records when a transaction fails.
+- Ensure transaction retry handling does not create duplicate records.
+- Do not use optimistic version checks as a substitute for multi-document atomicity.
+- Verify that the managed MongoDB Atlas connection supports the required transaction architecture.
+
+Apply this protection to existing capacity reservations, product price changes, subscription revisions and new delivery operations.
+
+### Dependency audit
+
+Inspect the existing package manager and lockfiles.
+
+Earlier phases successfully executed bun audit.
+
+Use the existing supported package manager for dependency auditing.
+
+Do not introduce conflicting lockfiles unnecessarily.
+
+Report any dependency audit limitations honestly.
+
+### Existing data integrity
+
+Inspect the existing ShopCounter reconciliation utility.
+
+Perform read-only checks where safely possible.
+
+Do not automatically modify existing counters.
+
+Report inconsistencies before attempting reconciliation.
+
+If a critical safety issue cannot be resolved, stop implementation and provide a blocker report.
+
+## 3. Delivery architecture
+
+Create a persistent daily delivery architecture that uses the existing Phase 3 scheduling and pricing engines.
+
+Suggested models:
+
+- DeliveryStop
+- DeliveryItem
+- DeliveryEvent
+- DeliveryOperationRequest
+
+Adapt these names to existing repository conventions.
+
+A DeliveryStop represents one customer visit on a specific business date and shift.
+
+A DeliveryItem represents one product or subscription line within that customer visit.
+
+Example:
+
+Customer: Ramesh Kumar
+
+Date: 2026-11-27
+
+Shift: MORNING
+
+Items:
+
+- Cow Milk: 1 litre.
+- Curd: 500 grams.
+
+The employee should see one customer card containing both products rather than two unrelated customer visits.
+
+## 4. DeliveryStop model
+
+Suggested fields:
+
+- _id
+- shopId
+- customerId
+- deliveryDate
+- deliveryShift
+- assignedEmployeeId
+- routeId
+- deliverySequence
+- customerNameSnapshot
+- customerMobileSnapshot
+- deliveryAddressSnapshot
+- deliveryInstructionsSnapshot
+- status
+- version
+- generatedAt
+- completedAt
+- completedBy
+- createdAt
+- updatedAt
+
+Use validated YYYY-MM-DD business dates.
+
+Use UTC timestamps for technical events.
+
+Create a unique compound index:
+
+shopId + customerId + deliveryDate + deliveryShift.
+
+Prevent duplicate customer visits for the same date and shift.
+
+Support multiple products within one visit.
+
+## 5. DeliveryItem model
+
+Suggested fields:
+
+- _id
+- shopId
+- deliveryStopId
+- customerId
+- productId
+- customerSubscriptionId
+- subscriptionRevisionId
+- productPriceId
+- sourceType
+- productNameSnapshot
+- baseUnitSnapshot
+- displayUnitSnapshot
+- scheduledQuantityBase
+- deliveredQuantityBase
+- pricingModeSnapshot
+- pricePaiseSnapshot
+- pricingQuantityBaseSnapshot
+- estimatedAmountPaise
+- actualAmountPaise
+- status
+- completionReason
+- notes
+- version
+- deliveredAt
+- deliveredBy
+- createdAt
+- updatedAt
+
+Supported source types:
+
+- RECURRING_SUBSCRIPTION
+- EXTRA_ORDER
+
+For recurring subscription items, enforce a unique occurrence identity using shopId, customerSubscriptionId, deliveryDate and deliveryShift, or an equivalent deterministic unique key.
+
+Extra order items must have their own unique operation identity.
+
+All quantities must use integer base units.
+
+All monetary values must use integer paise.
+
+Reuse the Phase 3 half-up rounding utility.
+
+## 6. Delivery statuses
+
+Support delivery item statuses:
+
+- PENDING
+- DELIVERED
+- NOT_DELIVERED
+- CANCELLED
+
+Support delivery stop statuses:
+
+- PENDING
+- PARTIALLY_COMPLETED
+- DELIVERED
+- NOT_DELIVERED
+- CANCELLED
+- COMPLETED_WITH_EXCEPTIONS
+
+Define the status derivation rules centrally.
+
+Examples:
+
+- All items pending: PENDING.
+- Some items completed and others pending: PARTIALLY_COMPLETED.
+- All items delivered: DELIVERED.
+- All items not delivered: NOT_DELIVERED.
+- All items cancelled: CANCELLED.
+- All items resolved with a mixture of delivered and unsuccessful items: COMPLETED_WITH_EXCEPTIONS.
+
+Delivery stop status must be derived from its items and must not become inconsistent with item statuses.
+
+## 7. Daily delivery generation
+
+Generate daily delivery records using:
+
+- Customer eligibility on the selected date.
+- Effective subscription revision.
+- Delivery frequency.
+- Recurrence anchor date.
+- Product availability.
+- Effective product price.
+- Customer-specific pricing.
+- Delivery shift.
+- Customer assignment.
+- Route and delivery sequence.
+
+Reuse the existing Phase 3 scheduling engine.
+
+Do not duplicate recurrence logic.
+
+Only eligible recurring subscriptions should generate scheduled delivery items.
+
+Generation must be:
+
+- Idempotent.
+- Transaction-safe.
+- Tenant-scoped.
+- Concurrency-safe.
+- Safe to retry.
+- Safe across application restarts.
+
+Repeated generation requests must never create duplicate delivery stops or items.
+
+Do not automatically generate an entire year of delivery records.
+
+Generate records on demand for the current operational date.
+
+Provide an explicit Shop Owner action to generate or prepare today's delivery list.
+
+Employee opening today's delivery screen may trigger an authorized idempotent preparation request.
+
+Do not implement database mutations inside GET endpoints.
+
+Do not automatically backfill historical dates.
+
+Past-date delivery creation must be an explicit authorized Shop Owner action with a mandatory reason.
+
+Future dates should remain read-only schedule previews.
+
+## 8. Delivery generation after subscription changes
+
+Handle changes occurring after today's delivery records have been generated.
+
+Examples:
+
+- Customer deactivated.
+- Customer paused.
+- Subscription stopped.
+- Subscription quantity changed.
+- Product deactivated.
+- Price changed.
+- Customer reassigned.
+
+Implement a safe reconciliation mechanism for pending delivery records.
+
+Rules:
+
+- Never overwrite completed deliveries.
+- Never delete existing delivery history.
+- Never silently change delivered quantities or actual charges.
+- Pending deliveries may be updated or cancelled through audited reconciliation.
+- Newly eligible recurring items may be added idempotently.
+- If a pending occurrence becomes ineligible, retain its record and mark it CANCELLED with the appropriate reason.
+- Require explicit confirmation where a same-day change affects existing delivery records.
+- Ensure repeated reconciliation does not create duplicate records.
+- Preserve all previous and updated snapshots in delivery event history.
+
+## 9. Historical pricing snapshots
+
+At delivery generation, resolve the applicable rate using the scheduled business date.
+
+Store:
+
+- Product price reference.
+- Subscription revision reference.
+- Pricing mode.
+- Price in paise.
+- Pricing quantity.
+- Product name.
+- Measurement unit.
+- Scheduled quantity.
+- Estimated charge.
+
+If an authorized effective-dated rate change affects a pending delivery, reconcile it explicitly and audit the change.
+
+Once a delivery is completed:
+
+- Freeze the applied rate.
+- Freeze the product and subscription snapshots.
+- Preserve the actual delivered quantity.
+- Preserve the actual delivery charge.
+- Do not automatically recalculate it when future rates change.
+
+If no applicable rate exists, show an explicit RATE_UNAVAILABLE error or unresolved delivery warning.
+
+Do not silently use a zero rate.
+
+Do not allow delivery completion with an unresolved rate.
+
+## 10. Mark Delivered workflow
+
+The employee should be able to complete a normal customer delivery using one tap.
+
+Default workflow:
+
+1. Employee logs in.
+2. Today's delivery list loads.
+3. Employee selects morning or evening shift.
+4. Assigned customers appear in route order.
+5. Employee taps Mark Delivered.
+6. All pending items in that customer visit are marked delivered using their scheduled quantities.
+7. Delivery progress updates immediately after successful server confirmation.
+
+For a normal recurring delivery:
+
+deliveredQuantityBase = scheduledQuantityBase.
+
+actualAmountPaise = calculated delivered quantity charge using the applicable rate snapshot.
+
+Record:
+
+- Actual delivered quantity.
+- Actual amount.
+- Delivery timestamp.
+- Employee user ID.
+- Previous status.
+- New status.
+- Operation idempotency key.
+
+If a customer has multiple products, allow completing individual items or the entire pending visit.
+
+Previously completed or cancelled items must not be overwritten by a whole-visit completion action.
+
+## 11. Delivered quantity adjustments
+
+Allow authorized users to record a quantity different from the scheduled quantity.
+
+Example:
+
+Scheduled quantity: 1 litre.
+
+Actual delivered quantity: 1.5 litres.
+
+Rate: ₹60 per litre.
+
+Actual charge: ₹90.
+
+Another example:
+
+Scheduled quantity: 1 litre.
+
+Actual delivered quantity: 500 ml.
+
+Actual charge: ₹30.
+
+Validate:
+
+- Integer base-unit quantities.
+- Product minimum quantity.
+- Product quantity increment.
+- Reasonable maximum quantity.
+- User permission.
+- Tenant scope.
+- Delivery assignment.
+- Current delivery status.
+
+Require a reason when actual quantity differs from scheduled quantity.
+
+A one-day quantity adjustment must not modify the customer's recurring subscription.
+
+Do not use zero quantity to represent a delivered item.
+
+Use NOT_DELIVERED or CANCELLED when no product was delivered.
+
+## 12. Extra milk and product orders
+
+Allow Shop Owners and explicitly authorized employees to add extra products to a customer's delivery.
+
+Examples:
+
+- Extra 500 ml Cow Milk.
+- One additional litre of Buffalo Milk.
+- 250 grams Paneer.
+- One packet of curd.
+
+Requirements:
+
+- Select an active product.
+- Validate quantity.
+- Resolve the applicable rate.
+- Record sourceType=EXTRA_ORDER.
+- Attach to the correct customer, date and shift.
+- Preserve independent quantity and rate snapshots.
+- Record the actor and reason.
+- Prevent duplicate extra orders caused by repeated clicks or network retries.
+
+If an extra order uses the same product as a recurring subscription, keep its origin distinguishable in the data model.
+
+Do not create or modify recurring subscriptions.
+
+Add a new canAddExtraDeliveryItems employee permission, default false.
+
+Do not automatically grant this permission to existing employees.
+
+## 13. Not delivered and cancellation handling
+
+Support immediate operational delivery exceptions.
+
+Suggested reasons:
+
+- CUSTOMER_UNAVAILABLE
+- CUSTOMER_REQUESTED_SKIP
+- ADDRESS_UNREACHABLE
+- PRODUCT_UNAVAILABLE
+- DELIVERY_FAILED
+- OTHER
+
+Allow authorized employees to record that a scheduled delivery was not completed.
+
+For NOT_DELIVERED or CANCELLED:
+
+- deliveredQuantityBase must be zero.
+- actualAmountPaise must be zero.
+- Reason is required.
+- Preserve scheduled quantity.
+- Preserve original estimated charge.
+- Record actor and timestamp.
+- Preserve delivery history.
+
+Do not permanently delete cancelled delivery records.
+
+Do not modify the recurring subscription.
+
+Advanced vacation periods, planned customer cancellations, employee leave and shop holidays belong to Phase 5.
+
+## 14. Undo and delivery corrections
+
+Allow correcting an incorrectly completed delivery.
+
+Shop Owner:
+
+- May correct eligible, unbilled delivery records.
+- Must provide a correction reason.
+- Must use the existing delivery version.
+- All previous values must remain in audit history.
+
+Delivery Employee:
+
+- May undo their own recently completed delivery only when explicitly permitted.
+- Suggested configurable undo window: 15 minutes.
+- Cannot undo another employee's delivery.
+- Cannot modify historical delivery dates.
+- Cannot modify billed or locked records.
+
+Add canUndoOwnDelivery permission, default false.
+
+Use a dedicated correction endpoint.
+
+Do not allow arbitrary direct status updates.
+
+Record:
+
+- Previous quantity.
+- Corrected quantity.
+- Previous status.
+- Corrected status.
+- Previous amount.
+- Corrected amount.
+- Actor.
+- Reason.
+- Timestamp.
+
+Add backward-compatible billing lock fields for future Phase 6 use.
+
+Do not implement actual invoice generation or invoice locking workflows yet.
+
+## 15. Employee permissions
+
+Preserve existing canonical permissions:
+
+- canViewAssignedCustomers
+- canMarkDelivery
+- canUpdateDeliveredQuantity
+- canRecordCustomerCancellation
+- canCollectPayment
+- canViewAssignedCustomerBalance
+
+Add:
+
+- canAddExtraDeliveryItems: false.
+- canUndoOwnDelivery: false.
+- canBulkMarkDelivery: false.
+
+Existing employees must not automatically receive new privileges.
+
+Enforce permissions on the backend.
+
+Employees may only access delivery records assigned to them.
+
+Employees must not:
+
+- View another employee's delivery list.
+- Access another shop.
+- Change delivery pricing.
+- Change recurring subscriptions.
+- Modify customer opening balances.
+- Modify delivery assignments.
+- Access shop-wide financial totals.
+- Change their own permissions.
+- Bypass delivery status restrictions.
+
+Keep employee API responses non-financial.
+
+Do not expose:
+
+- Price snapshots.
+- Estimated charges.
+- Actual delivery charges.
+- Customer-specific rates.
+- Financial audit snapshots.
+
+The canViewAssignedCustomerBalance permission does not automatically grant access to all delivery pricing information.
+
+## 16. Delivery assignment and reassignment
+
+Use the existing customer and route assignment architecture.
+
+When generating delivery records:
+
+- Snapshot the assigned employee.
+- Snapshot the route.
+- Snapshot the delivery sequence.
+
+Unassigned customers must appear in the Shop Owner's unassigned delivery list.
+
+Shop Owners can reassign pending delivery stops to an active employee in the same shop.
+
+Support:
+
+- Single customer reassignment.
+- Multiple selected delivery stops reassignment.
+- Unassigned delivery allocation.
+
+Reassignment must:
+
+- Preserve original assignment history.
+- Record previous and new employee.
+- Preserve completed delivery attribution.
+- Reject inactive employees.
+- Reject cross-tenant employee references.
+- Prevent unauthorized employee access after reassignment.
+
+Do not silently change completed delivery records when a customer's permanent employee assignment changes.
+
+## 17. Daily delivery progress
+
+Provide accurate progress metrics.
+
+Shop Owner dashboard:
+
+- Scheduled customer visits.
+- Pending customer visits.
+- Partially completed visits.
+- Completed visits.
+- Delivered visits.
+- Unsuccessful visits.
+- Cancelled visits.
+- Unassigned visits.
+- Expected product quantities.
+- Actual delivered quantities.
+- Expected delivery charges.
+- Actual delivered charges.
+
+Employee dashboard:
+
+- Assigned customer visits.
+- Pending visits.
+- Completed visits.
+- Unsuccessful visits.
+- Morning progress.
+- Evening progress.
+- Expected product quantities.
+- Delivered product quantities.
+
+Employee dashboard must not display monetary totals.
+
+Distinguish completed visits from successfully delivered visits.
+
+Never present actual delivery charges as collected payments or revenue received.
+
+Keep quantities separated by measurement unit.
+
+## 18. Shop Owner delivery management UI
+
+Add a Deliveries page using the existing AppShell.
+
+Suggested route:
+
+/shop/deliveries
+
+Include:
+
+- Date selector.
+- Today shortcut.
+- Morning/evening filter.
+- Employee filter.
+- Route filter.
+- Delivery status filter.
+- Customer search.
+- Generate today's deliveries button.
+- Delivery progress summary.
+- Unassigned deliveries section.
+- Customer delivery cards.
+- Desktop delivery table.
+
+Each delivery card should display:
+
+- Customer name.
+- Customer code.
+- Address.
+- Employee.
+- Route.
+- Delivery shift.
+- Scheduled products.
+- Scheduled quantities.
+- Delivered quantities.
+- Delivery status.
+- Expected and actual charges.
+
+Provide actions:
+
+- Mark delivered.
+- Adjust quantity.
+- Add extra product.
+- Record unsuccessful delivery.
+- Cancel pending delivery.
+- Reassign employee.
+- Correct delivery.
+- View delivery history.
+
+Show confirmation dialogs for bulk or irreversible operational actions.
+
+## 19. Employee mobile-first delivery screen
+
+Make this the primary employee operational screen.
+
+Suggested route:
+
+/employee/deliveries
+
+Design for fast outdoor usage on Android phones.
+
+Header:
+
+- Today's date.
+- Employee name.
+- Morning/evening shift selector.
+- Delivery progress.
+
+Customer card:
+
+- Delivery sequence number.
+- Customer name.
+- Address.
+- Delivery instructions.
+- Product names.
+- Large quantity labels.
+- Call customer shortcut.
+- Open address in maps shortcut.
+
+Primary action:
+
+Large Mark Delivered button.
+
+Secondary actions:
+
+- Adjust quantity, if permitted.
+- Add extra product, if permitted.
+- Not delivered, if permitted.
+- Undo, if permitted.
+
+After successful completion:
+
+- Show clear delivered status.
+- Update progress.
+- Move completed customer into a completed section or maintain the selected filter.
+- Keep the next pending customer easy to access.
+
+Support filters:
+
+- Pending.
+- Completed.
+- All.
+
+Do not require repeated confirmation dialogs for normal one-tap deliveries.
+
+Use confirmation for exceptional or bulk actions.
+
+Prevent double taps while a mutation is in progress.
+
+Show explicit errors when a server operation fails.
+
+Do not display success until the server confirms the mutation.
+
+## 20. Bulk delivery completion
+
+Support optional bulk completion for Shop Owners and employees with canBulkMarkDelivery.
+
+Require explicit confirmation.
+
+Display:
+
+- Number of selected customers.
+- Number of selected delivery items.
+- Product quantities.
+- A clear warning that selected pending items will be marked delivered.
+
+Only process authorized pending delivery items.
+
+Do not overwrite completed, cancelled or unsuccessful items.
+
+Use bounded batch sizes.
+
+Provide deterministic success and failure results.
+
+Use atomic transactions for each defined batch.
+
+Do not mark an entire route delivered automatically.
+
+## 21. Customer delivery history
+
+Add a Delivery History tab to the existing Customer Detail page.
+
+Support month selection.
+
+Display actual delivery records with:
+
+- Date.
+- Shift.
+- Product.
+- Scheduled quantity.
+- Actual quantity.
+- Status.
+- Assigned employee.
+- Completed by.
+- Actual charge.
+- Cancellation reason.
+- Correction history.
+
+Show a monthly summary:
+
+- Scheduled delivery days.
+- Delivered days.
+- Cancelled days.
+- Unsuccessful delivery days.
+- Pending days.
+- Product-wise delivered quantity.
+- Actual delivery charges.
+
+Define day-level counts separately from visit and item counts.
+
+A customer receiving morning and evening deliveries on the same date must not be counted as two calendar days.
+
+Use actual calendar-month boundaries.
+
+Do not calculate actual delivery charges from recurring subscription estimates.
+
+Inactive customers must retain access to their complete historical delivery records for the Shop Owner.
+
+## 22. Daily delivery audit history
+
+Create immutable delivery event records.
+
+Suggested event types:
+
+- DELIVERY_GENERATED
+- DELIVERY_ITEM_ADDED
+- DELIVERY_RECONCILED
+- DELIVERY_MARKED_DELIVERED
+- DELIVERY_QUANTITY_ADJUSTED
+- DELIVERY_NOT_COMPLETED
+- DELIVERY_CANCELLED
+- DELIVERY_REASSIGNED
+- DELIVERY_UNDONE
+- DELIVERY_CORRECTED
+- BULK_DELIVERY_COMPLETED
+
+Record:
+
+- shopId.
+- deliveryStopId.
+- deliveryItemId, when applicable.
+- Customer ID.
+- Actor user ID.
+- Actor role.
+- Previous values.
+- New values.
+- Business date.
+- Technical timestamp.
+- Reason.
+- Operation ID.
+
+Audit writes and associated business mutations must be atomic where required.
+
+Do not expose sensitive authentication information.
+
+Do not provide normal API endpoints for editing or deleting audit records.
+
+## 23. API implementation
+
+Follow existing API naming and response conventions.
+
+Suggested Shop Owner endpoints:
+
+GET /api/shop/deliveries
+
+POST /api/shop/deliveries/generate
+
+POST /api/shop/deliveries/reconcile
+
+GET /api/shop/deliveries/summary
+
+GET /api/shop/deliveries/:id
+
+POST /api/shop/deliveries/:id/complete
+
+POST /api/shop/deliveries/:id/items
+
+POST /api/shop/deliveries/:id/items/:itemId/complete
+
+POST /api/shop/deliveries/:id/items/:itemId/not-delivered
+
+POST /api/shop/deliveries/:id/items/:itemId/cancel
+
+POST /api/shop/deliveries/:id/items/:itemId/correct
+
+POST /api/shop/deliveries/:id/reassign
+
+POST /api/shop/deliveries/bulk-complete
+
+GET /api/shop/customers/:id/deliveries
+
+GET /api/shop/deliveries/:id/history
+
+Suggested Employee endpoints:
+
+GET /api/employee/deliveries
+
+POST /api/employee/deliveries/prepare-today
+
+GET /api/employee/deliveries/summary
+
+GET /api/employee/deliveries/:id
+
+POST /api/employee/deliveries/:id/complete
+
+POST /api/employee/deliveries/:id/items
+
+POST /api/employee/deliveries/:id/items/:itemId/complete
+
+POST /api/employee/deliveries/:id/items/:itemId/not-delivered
+
+POST /api/employee/deliveries/:id/items/:itemId/undo
+
+POST /api/employee/deliveries/bulk-complete
+
+Adapt endpoints to existing architecture where necessary.
+
+Ensure static routes such as summary and bulk-complete are registered before parameterized routes where appropriate.
+
+All endpoints must enforce tenant isolation, role permissions and assignment restrictions.
+
+All mutation endpoints must enforce writable platform subscription status.
+
+## 24. Idempotency and concurrency
+
+Every delivery mutation must support safe retries.
+
+Use an operation idempotency key scoped to the authenticated shop and actor, with an appropriate operation identity.
+
+Store a deterministic payload hash.
+
+Rules:
+
+- Same key and same payload: return original operation result.
+- Same key and different payload: return 409 IDEMPOTENCY_KEY_CONFLICT.
+- Concurrent duplicate submissions: execute only once.
+- Stale delivery version: return 409 DELIVERY_VERSION_CONFLICT.
+- Failed transactions: no partial delivery changes or orphaned audit events.
+- Retried generation: no duplicate delivery occurrences.
+- Concurrent reassignment and completion: enforce current authorization atomically.
+
+Use MongoDB unique indexes and transaction-safe version checks.
+
+Do not rely only on frontend button disabling.
+
+## 25. MongoDB indexes
+
+Create additive indexes appropriate for:
+
+- Unique delivery stop identity.
+- Unique recurring delivery occurrence.
+- Shop + delivery date + shift.
+- Shop + employee + delivery date + shift.
+- Shop + route + delivery date.
+- Shop + customer + delivery date.
+- Shop + delivery status + delivery date.
+- Shop + delivery stop ID.
+- Shop + operation idempotency key.
+- Shop + delivery event timestamp.
+
+Review index usage for daily list queries and monthly customer history.
+
+Do not drop existing indexes.
+
+Do not call syncIndexes().
+
+Ensure missing indexes are created safely using the existing verification architecture.
+
+## 26. Calendar and operational date rules
+
+Use Asia/Kolkata business timezone.
+
+Support:
+
+- 28-day February.
+- 29-day leap-year February.
+- 30-day months.
+- 31-day months.
+- Month-end transitions.
+- Year-end transitions.
+- Morning and evening shifts.
+- Alternate-day subscriptions across month boundaries.
+- Mid-month subscription changes.
+- Effective-dated price changes.
+
+Employees should operate on the current business date only.
+
+Shop Owners may record authorized historical corrections with a reason.
+
+Do not allow future deliveries to be marked completed.
+
+Do not use a fixed 30-day month.
+
+## 27. Future offline readiness
+
+Do not implement full offline synchronization yet.
+
+However, design the delivery API to support future Android and offline workflows.
+
+Include:
+
+- Stable record IDs.
+- Client-generated operation UUIDs.
+- Idempotency keys.
+- Record versions.
+- Conflict responses.
+- Deterministic mutation results.
+- Retry-safe endpoints.
+
+Do not store authentication tokens in localStorage.
+
+Do not claim offline delivery functionality is implemented.
+
+Actual offline persistence and synchronization belong to Phase 10.
+
+## 28. Security requirements
+
+Preserve existing:
+
+- HTTP-only cookie authentication.
+- JWT tokenVersion invalidation.
+- CSRF protection.
+- Exact-origin CORS.
+- Strict Zod validation.
+- ObjectId validation.
+- NoSQL injection protection.
+- Explicit field allowlisting.
+- Tenant-scoped queries.
+- Employee permissions.
+- Platform subscription restrictions.
+- Safe transaction requirements.
+
+Do not expose raw database documents containing financial snapshots to employees.
+
+Use explicit response DTOs or allowlisted serializers.
+
+Do not expose environment secrets.
+
+## 29. Responsive UI requirements
+
+Preserve existing DailyDoodh branding and teal theme.
+
+Prioritize mobile delivery workflows.
+
+Test:
+
+- 360px mobile.
+- 390px mobile.
+- 768px tablet.
+- 1366px desktop.
+
+Requirements:
+
+- Large touch targets.
+- Clear quantity labels.
+- Minimal typing.
+- High-contrast status indicators.
+- Loading states.
+- Empty states.
+- Retry states.
+- Network error handling.
+- No horizontal overflow.
+- Accessible dialogs.
+- Fast navigation between customers.
+
+Avoid unnecessary animation or complicated dashboards on employee screens.
+
+## 30. Automated tests
+
+Add dedicated Phase 4 test suites.
+
+Test daily generation:
+
+- Daily recurring subscriptions.
+- Alternate-day subscriptions.
+- Selected weekdays.
+- Multiple products per customer.
+- Morning/evening separation.
+- Inactive customer exclusion.
+- Paused subscription exclusion.
+- Inactive product exclusion.
+- Missing rate handling.
+- Repeated generation.
+- Concurrent generation.
+- Pending delivery reconciliation.
+- Completed delivery preservation.
+
+Test delivery completion:
+
+- Whole customer visit completion.
+- Individual item completion.
+- Partial completion.
+- Actual quantity calculation.
+- Actual charge calculation.
+- Extra product addition.
+- Not delivered status.
+- Cancelled status.
+- Zero actual charges for unsuccessful deliveries.
+- Unauthorized quantity adjustment.
+- Undo restrictions.
+- Correction history.
+- Duplicate completion requests.
+- Stale version conflicts.
+
+Test assignment:
+
+- Employee access to assigned deliveries.
+- Cross-employee access rejection.
+- Cross-tenant access rejection.
+- Reassignment.
+- Inactive employee rejection.
+- Concurrent reassignment and completion.
+
+Test financial integrity:
+
+- Integer paise calculation.
+- Historical price preservation.
+- Fixed customer rates.
+- Mid-month rate changes.
+- No billing of cancelled deliveries.
+- No unauthorized employee financial fields.
+- Completed delivery snapshots remain unchanged.
+
+Test security:
+
+- NoSQL injection attempts.
+- Invalid ObjectIds.
+- Expired platform subscriptions.
+- Missing permissions.
+- Idempotency key conflicts.
+- Transaction rollback.
+- Existing authentication regression tests.
+
+Test calendar handling:
+
+- Leap years.
+- Month-end boundaries.
+- Asia/Kolkata midnight.
+- Historical delivery restrictions.
+- Future delivery completion rejection.
+
+## 31. Isolated live MongoDB integration tests
+
+Use only:
+
+MONGODB_TEST_URI
+
+MONGODB_TEST_DB_NAME=dailydoodh_test
+
+Never fall back to MONGODB_URI or the dailydoodh application database.
+
+Extend the isolated live integration suite for:
+
+- Concurrent daily generation.
+- Unique recurring delivery occurrences.
+- Concurrent completion requests.
+- Duplicate extra order prevention.
+- Transaction rollback.
+- Delivery audit atomicity.
+- Concurrent reassignment.
+- Idempotency key races.
+- Completed delivery preservation.
+
+If isolated test secrets are unavailable:
+
+- Report tests as NOT EXECUTED.
+- Do not expose secrets.
+- Do not run destructive tests against the application database.
+- Do not present mocked tests as proof of live transaction safety.
+
+## 32. Build and verification
+
+Execute:
+
+npm run build
+
+npm run lint
+
+npm test
+
+Run the appropriate dependency security audit using the existing package manager.
+
+Verify:
+
+- MongoDB connectivity.
+- Application startup.
+- GET /api/health.
+- Super Admin login regression.
+- Shop Owner login regression.
+- Employee login regression.
+- Existing customer management.
+- Existing product management.
+- Existing recurring subscriptions.
+- Existing calendar estimates.
+- New delivery management endpoints.
+- Client bundle secret scan.
+- Non-destructive index creation.
+- ENABLE_ADMIN_BOOTSTRAP remains disabled.
+
+Perform browser verification if browser tooling is available.
+
+Clearly report unexecuted checks.
+
+## 33. Phase boundaries
+
+Do not implement:
+
+- Customer vacation date ranges.
+- Planned temporary subscription quantity changes.
+- Employee leave management.
+- Shop holiday calendars.
+- Automatic leave-based employee reassignment.
+- Monthly invoices.
+- Payment collection.
+- Financial ledger.
+- Expense management.
+- PDF receipts.
+- WhatsApp monthly receipt sharing.
+- Online payment gateway.
+- Android APK generation.
+- Offline synchronization.
+
+These features belong to future phases.
+
+Phase 4 supports immediate operational delivery exceptions only.
+
+## 34. Final completion report
+
+Provide a detailed report containing:
+
+1. Pre-implementation safety checkpoint findings.
+2. Transaction fallback verification and fixes.
+3. Dependency audit results.
+4. Existing data integrity findings.
+5. Files created and modified.
+6. New MongoDB models.
+7. Additive schema changes.
+8. Index verification.
+9. Delivery generation architecture.
+10. Duplicate prevention.
+11. Delivery reconciliation behavior.
+12. Delivery stop and item statuses.
+13. Mark Delivered workflow.
+14. Quantity adjustment workflow.
+15. Extra product workflow.
+16. Not delivered and cancellation workflow.
+17. Undo and correction workflow.
+18. Historical pricing preservation.
+19. Delivery assignment and reassignment.
+20. Employee permission enforcement.
+21. Employee financial field restrictions.
+22. Daily delivery progress calculations.
+23. Customer monthly delivery history.
+24. Implemented API endpoints.
+25. Implemented frontend screens.
+26. Delivery audit history.
+27. Idempotency and concurrency verification.
+28. Calendar-month verification.
+29. Tenant isolation verification.
+30. Build and TypeScript results.
+31. Automated test results.
+32. Live MongoDB integration results.
+33. Browser and mobile verification results.
+34. Existing data preservation confirmation.
+35. Known limitations.
+36. Manual verification instructions.
+37. Phase 4 acceptance checklist.
+38. Phase 5 readiness recommendation.
+
+Stop after Phase 4.
+
+Do not proceed to Phase 5 without explicit approval.

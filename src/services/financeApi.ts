@@ -1,0 +1,918 @@
+import type {
+  AdjustmentKind,
+  AdvancesReportResponse,
+  AllocationCreditSourceType,
+  AllocationTargetType,
+  BillingCompletenessResponse,
+  BillingPeriodRecord,
+  BillingSummaryResponse,
+  BulkBillingJobRecord,
+  CashMovementReportResponse,
+  CollectionsReportResponse,
+  CustomerAccountOverviewResponse,
+  CustomerLedgerResponse,
+  CustomerPaymentRecord,
+  CustomerRefundRecord,
+  ExpenseCategoryRecord,
+  ExpenseCategoryStatus,
+  ExpenseRecord,
+  ExpensesReportResponse,
+  FinanceDashboardResponse,
+  FinancialAdjustmentRecord,
+  FinancialReconciliationReportResponse,
+  InvoiceDetailResponse,
+  InvoicePreviewResponse,
+  InvoiceRecord,
+  InvoiceType,
+  LedgerDirection,
+  OpeningBalanceMigrationPreviewResponse,
+  OutstandingDuesReportResponse,
+  PaymentAllocationStrategy,
+  PaymentDetailResponse,
+  PaymentMethod,
+  PaymentPreviewResponse,
+  UnbilledDeliveriesReportResponse,
+} from '../types/api';
+import {
+  ApiClientError,
+  apiRequest,
+  notifyUnauthorizedResponse,
+} from './apiClient';
+import { downloadAuthenticatedCsv } from './customerApi';
+
+export interface ManualAllocationPayload {
+  targetType: AllocationTargetType;
+  targetId: string;
+  amountPaise: number;
+}
+
+function buildQs(params: Record<string, string | number | boolean | undefined>) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== '' && v !== null) {
+      qs.set(k, String(v));
+    }
+  }
+  const str = qs.toString();
+  return str ? `?${str}` : '';
+}
+
+async function fetchPdfDocument(params: {
+  path: string;
+  fallbackFilename: string;
+  fallbackError: string;
+  signal?: AbortSignal;
+}): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(params.path, {
+    method: 'GET',
+    credentials: 'include',
+    signal: params.signal,
+    headers: {
+      Accept: 'application/pdf',
+      'X-Requested-With': 'DailyDoodh',
+    },
+  });
+
+  if (!response.ok) {
+    let message = params.fallbackError;
+    let code = 'PDF_GENERATION_FAILED';
+    try {
+      const json = (await response.json()) as {
+        error?: { code?: string; message?: string };
+      };
+      if (json?.error?.message) message = json.error.message;
+      if (json?.error?.code) code = json.error.code;
+    } catch {
+      // ignore non-json error body
+    }
+    notifyUnauthorizedResponse(response.status, params.path, code);
+    throw new ApiClientError(response.status, code, message);
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().includes('application/pdf')) {
+    throw new ApiClientError(
+      response.status,
+      'INVALID_PDF_RESPONSE',
+      'Server did not return a valid PDF document.'
+    );
+  }
+
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = disposition.match(/filename="?([^";\r\n]+)"?/i);
+  const rawName = match?.[1]?.trim() ?? '';
+  const safeName =
+    rawName.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 120) ||
+    params.fallbackFilename;
+  const filename = safeName.toLowerCase().endsWith('.pdf')
+    ? safeName
+    : `${safeName}.pdf`;
+
+  const blob = await response.blob();
+  return { blob, filename };
+}
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+export const financeApi = {
+  // Billing periods & summary
+  async listBillingPeriods() {
+    const res = await apiRequest<{ items: BillingPeriodRecord[] }>(
+      '/api/shop/billing-periods'
+    );
+    return res.data.items;
+  },
+
+  async closeBillingPeriod(
+    month: string,
+    payload: { notes?: string | null; confirm: true }
+  ) {
+    const res = await apiRequest<{ billingPeriod: BillingPeriodRecord }>(
+      `/api/shop/billing-periods/${month}/close`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data.billingPeriod;
+  },
+
+  async reopenBillingPeriod(
+    month: string,
+    payload: { reason: string; expectedVersion: number }
+  ) {
+    const res = await apiRequest<{ billingPeriod: BillingPeriodRecord }>(
+      `/api/shop/billing-periods/${month}/reopen`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data.billingPeriod;
+  },
+
+  async getBillingSummary(billingMonth?: string) {
+    const q = buildQs({ billingMonth });
+    const res = await apiRequest<BillingSummaryResponse>(
+      `/api/shop/billing/summary${q}`
+    );
+    return res.data;
+  },
+
+  async getBillingCompleteness(month: string, customerId?: string) {
+    const q = buildQs({ customerId });
+    const res = await apiRequest<BillingCompletenessResponse>(
+      `/api/shop/billing-periods/${month}/completeness${q}`
+    );
+    return res.data;
+  },
+
+  // Invoices
+  async previewInvoice(payload: {
+    customerId: string;
+    billingMonth: string;
+    invoiceType?: InvoiceType;
+    supplementsInvoiceId?: string | null;
+    includePreCutoverDeliveries?: boolean;
+    additionalChargePaise?: number;
+    discountPaise?: number;
+  }) {
+    const res = await apiRequest<InvoicePreviewResponse>(
+      '/api/shop/invoices/preview',
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data;
+  },
+
+  async generateInvoice(payload: {
+    customerId: string;
+    billingMonth: string;
+    invoiceType?: InvoiceType;
+    supplementsInvoiceId?: string | null;
+    includePreCutoverDeliveries?: boolean;
+    confirmPreCutoverInclusion?: boolean;
+    preCutoverReason?: string | null;
+    issueDate?: string;
+    dueDate?: string;
+    additionalChargePaise?: number;
+    additionalChargeDescription?: string | null;
+    discountPaise?: number;
+    discountDescription?: string | null;
+    notes?: string | null;
+    operationId: string;
+  }) {
+    const res = await apiRequest<{ invoice: InvoiceRecord }>(
+      '/api/shop/invoices/generate',
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data;
+  },
+
+  async startBulkBillingJob(payload: {
+    billingMonth: string;
+    customerIds?: string[];
+    routeId?: string | null;
+    assignedEmployeeId?: string | null;
+    includePreCutoverDeliveries?: boolean;
+    issueDate?: string;
+    dueDate?: string;
+    maxCustomers?: number;
+    operationId: string;
+  }) {
+    const res = await apiRequest<{ job: BulkBillingJobRecord }>(
+      '/api/shop/invoices/bulk-generate',
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data.job;
+  },
+
+  async listBulkBillingJobs(billingMonth?: string) {
+    const q = buildQs({ billingMonth });
+    const res = await apiRequest<{ items: BulkBillingJobRecord[] }>(
+      `/api/shop/invoices/bulk-jobs${q}`
+    );
+    return res.data.items;
+  },
+
+  async getBulkBillingJob(id: string) {
+    const res = await apiRequest<{ job: BulkBillingJobRecord }>(
+      `/api/shop/invoices/bulk-jobs/${id}`
+    );
+    return res.data.job;
+  },
+
+  async retryBulkBillingJob(id: string, maxCustomers?: number) {
+    const res = await apiRequest<{ job: BulkBillingJobRecord }>(
+      `/api/shop/invoices/bulk-jobs/${id}/retry`,
+      {
+        method: 'POST',
+        body: JSON.stringify(maxCustomers ? { maxCustomers } : {}),
+      }
+    );
+    return res.data.job;
+  },
+
+  async listInvoices(params?: {
+    billingMonth?: string;
+    customerId?: string;
+    invoiceStatus?: string;
+    paymentStatus?: string;
+    overdueOnly?: boolean;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const q = buildQs({
+      billingMonth: params?.billingMonth,
+      customerId: params?.customerId,
+      invoiceStatus: params?.invoiceStatus,
+      paymentStatus: params?.paymentStatus,
+      overdueOnly: params?.overdueOnly ? 'true' : undefined,
+      search: params?.search,
+      page: params?.page,
+      limit: params?.limit,
+    });
+    const res = await apiRequest<{
+      items: InvoiceRecord[];
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+      };
+    }>(`/api/shop/invoices${q}`);
+    return res.data;
+  },
+
+  async exportInvoicesCsv(params?: {
+    billingMonth?: string;
+    customerId?: string;
+    invoiceStatus?: string;
+    paymentStatus?: string;
+    overdueOnly?: boolean;
+    search?: string;
+  }) {
+    const q = buildQs({
+      billingMonth: params?.billingMonth,
+      customerId: params?.customerId,
+      invoiceStatus: params?.invoiceStatus,
+      paymentStatus: params?.paymentStatus,
+      overdueOnly: params?.overdueOnly ? 'true' : undefined,
+      search: params?.search,
+    });
+    await downloadAuthenticatedCsv(
+      `/api/shop/invoices/export${q}`,
+      `dailydoodh-invoices-${params?.billingMonth || 'all'}.csv`
+    );
+  },
+
+  async getInvoiceDetail(id: string) {
+    const res = await apiRequest<InvoiceDetailResponse>(
+      `/api/shop/invoices/${id}`
+    );
+    return res.data;
+  },
+
+  async getInvoicePdf(
+    id: string,
+    options?: { download?: boolean; signal?: AbortSignal }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const query = options?.download ? '?download=1' : '';
+    return fetchPdfDocument({
+      path: `/api/shop/invoices/${encodeURIComponent(id)}/pdf${query}`,
+      fallbackFilename: `DailyDoodh-Invoice-${id.slice(-6)}.pdf`,
+      fallbackError: 'Unable to generate monthly invoice PDF.',
+      signal: options?.signal,
+    });
+  },
+
+  async downloadInvoicePdf(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ filename: string }> {
+    const { blob, filename } = await financeApi.getInvoicePdf(id, {
+      download: true,
+      signal: options?.signal,
+    });
+    triggerBlobDownload(blob, filename);
+    return { filename };
+  },
+
+  async voidInvoice(
+    id: string,
+    payload: {
+      expectedVersion: number;
+      reason: string;
+      confirm: true;
+      operationId?: string;
+    }
+  ) {
+    const res = await apiRequest<{
+      invoice: InvoiceRecord;
+      customerNetBalancePaise: number;
+    }>(`/api/shop/invoices/${id}/void`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async reissueInvoice(
+    id: string,
+    payload: {
+      includePreCutoverDeliveries?: boolean;
+      confirmPreCutoverInclusion?: boolean;
+      preCutoverReason?: string | null;
+      issueDate?: string;
+      dueDate?: string;
+      additionalChargePaise?: number;
+      additionalChargeDescription?: string | null;
+      discountPaise?: number;
+      discountDescription?: string | null;
+      notes?: string | null;
+      operationId: string;
+    }
+  ) {
+    const res = await apiRequest<{ invoice: InvoiceRecord }>(
+      `/api/shop/invoices/${id}/reissue`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data;
+  },
+
+  // Payments & Allocations
+  async previewPayment(payload: {
+    customerId: string;
+    amountPaise: number;
+    allocationStrategy?: PaymentAllocationStrategy;
+    manualAllocations?: ManualAllocationPayload[];
+  }) {
+    const res = await apiRequest<PaymentPreviewResponse>(
+      '/api/shop/payments/preview',
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data;
+  },
+
+  async recordPayment(payload: {
+    customerId: string;
+    amountPaise: number;
+    paymentDate?: string;
+    paymentMethod: PaymentMethod;
+    referenceNumber?: string | null;
+    notes?: string | null;
+    allocationStrategy?: PaymentAllocationStrategy;
+    manualAllocations?: ManualAllocationPayload[];
+    operationId: string;
+  }) {
+    const res = await apiRequest<{
+      payment: CustomerPaymentRecord;
+      allocatedAmountPaise: number;
+      unappliedAmountPaise: number;
+      customerNetBalancePaise: number;
+    }>('/api/shop/payments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async listPayments(params?: {
+    customerId?: string;
+    fromDate?: string;
+    toDate?: string;
+    paymentMethod?: PaymentMethod;
+    paymentStatus?: string;
+    collectedByEmployeeId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<{
+      items: CustomerPaymentRecord[];
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+      };
+    }>(`/api/shop/payments${q}`);
+    return res.data;
+  },
+
+  async exportPaymentsCsv(params?: {
+    customerId?: string;
+    fromDate?: string;
+    toDate?: string;
+    paymentMethod?: PaymentMethod;
+    paymentStatus?: string;
+    search?: string;
+  }) {
+    const q = buildQs({ ...params });
+    await downloadAuthenticatedCsv(
+      `/api/shop/payments/export${q}`,
+      'dailydoodh-payments.csv'
+    );
+  },
+
+  async getPaymentDetail(id: string) {
+    const res = await apiRequest<PaymentDetailResponse>(
+      `/api/shop/payments/${id}`
+    );
+    return res.data;
+  },
+
+  async getPaymentReceiptPdf(
+    id: string,
+    options?: { download?: boolean; signal?: AbortSignal }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const query = options?.download ? '?download=1' : '';
+    return fetchPdfDocument({
+      path: `/api/shop/payments/${encodeURIComponent(id)}/pdf${query}`,
+      fallbackFilename: `DailyDoodh-Payment-${id.slice(-6)}.pdf`,
+      fallbackError: 'Unable to generate payment receipt PDF.',
+      signal: options?.signal,
+    });
+  },
+
+  async downloadPaymentReceiptPdf(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ filename: string }> {
+    const { blob, filename } = await financeApi.getPaymentReceiptPdf(id, {
+      download: true,
+      signal: options?.signal,
+    });
+    triggerBlobDownload(blob, filename);
+    return { filename };
+  },
+
+  async allocatePayment(
+    id: string,
+    payload: {
+      allocationStrategy?: PaymentAllocationStrategy;
+      manualAllocations?: ManualAllocationPayload[];
+      operationId: string;
+    }
+  ) {
+    const res = await apiRequest<{
+      paymentNumber: string;
+      allocatedAmountPaise: number;
+      remainingUnappliedPaise: number;
+      customerNetBalancePaise: number;
+    }>(`/api/shop/payments/${id}/allocate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async unallocatePayment(
+    id: string,
+    payload: {
+      allocationIds?: string[];
+      reason: string;
+      expectedVersion?: number;
+      confirm: true;
+      operationId: string;
+    }
+  ) {
+    const res = await apiRequest<{
+      payment: CustomerPaymentRecord;
+      unallocatedCount: number;
+      unallocatedAmountPaise: number;
+      customerNetBalancePaise: number;
+    }>(`/api/shop/payments/${id}/unallocate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async reversePayment(
+    id: string,
+    payload: {
+      expectedVersion: number;
+      reason: string;
+      confirm: true;
+      operationId?: string;
+    }
+  ) {
+    const res = await apiRequest<{
+      payment: CustomerPaymentRecord;
+      customerNetBalancePaise: number;
+    }>(`/api/shop/payments/${id}/reverse`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  // Customer account & ledger
+  async getCustomerAccount(customerId: string) {
+    const res = await apiRequest<CustomerAccountOverviewResponse>(
+      `/api/shop/customers/${customerId}/account`
+    );
+    return res.data;
+  },
+
+  async getCustomerLedger(
+    customerId: string,
+    params?: { fromDate?: string; toDate?: string; page?: number; limit?: number }
+  ) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<CustomerLedgerResponse>(
+      `/api/shop/customers/${customerId}/ledger${q}`
+    );
+    return res.data;
+  },
+
+  async exportCustomerLedgerCsv(
+    customerId: string,
+    customerCode: string,
+    params?: { fromDate?: string; toDate?: string }
+  ) {
+    const q = buildQs({ ...params });
+    await downloadAuthenticatedCsv(
+      `/api/shop/customers/${customerId}/ledger/export${q}`,
+      `dailydoodh-ledger-${customerCode}.csv`
+    );
+  },
+
+  // Opening Balances Migration
+  async previewOpeningBalancesMigration() {
+    const res = await apiRequest<OpeningBalanceMigrationPreviewResponse>(
+      '/api/shop/opening-balances/preview'
+    );
+    return res.data;
+  },
+
+  async initializeOpeningBalances(payload: {
+    customerIds?: string[];
+    confirm: true;
+    operationId: string;
+  }) {
+    const res = await apiRequest<{
+      initializedCount: number;
+      skippedCount: number;
+    }>('/api/shop/opening-balances/initialize', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  // Financial Adjustments & Refunds
+  async listFinancialAdjustments(params?: { customerId?: string; status?: string }) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<{ items: FinancialAdjustmentRecord[] }>(
+      `/api/shop/financial-adjustments${q}`
+    );
+    return res.data.items;
+  },
+
+  async createFinancialAdjustment(payload: {
+    customerId: string;
+    adjustmentKind: AdjustmentKind;
+    direction: LedgerDirection;
+    amountPaise: number;
+    effectiveDate?: string;
+    reason: string;
+    relatedInvoiceId?: string | null;
+    isRefundableCredit?: boolean;
+    autoAllocate?: boolean;
+    operationId: string;
+  }) {
+    const res = await apiRequest<{
+      adjustment: FinancialAdjustmentRecord;
+      allocatedAmountPaise: number;
+      customerNetBalancePaise: number;
+    }>('/api/shop/financial-adjustments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async reverseFinancialAdjustment(
+    id: string,
+    payload: { expectedVersion: number; reason: string; confirm: true }
+  ) {
+    const res = await apiRequest<{
+      adjustment: FinancialAdjustmentRecord;
+      customerNetBalancePaise: number;
+    }>(`/api/shop/financial-adjustments/${id}/reverse`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async listCustomerRefunds(customerId?: string) {
+    const q = buildQs({ customerId });
+    const res = await apiRequest<{ items: CustomerRefundRecord[] }>(
+      `/api/shop/customer-refunds${q}`
+    );
+    return res.data.items;
+  },
+
+  async createCustomerRefund(payload: {
+    customerId: string;
+    amountPaise: number;
+    refundDate?: string;
+    refundMethod: PaymentMethod;
+    referenceNumber?: string | null;
+    reason: string;
+    sourceCreditType?: AllocationCreditSourceType;
+    sourceCreditId?: string;
+    operationId: string;
+  }) {
+    const res = await apiRequest<{
+      refund: CustomerRefundRecord;
+      customerNetBalancePaise: number;
+    }>('/api/shop/customer-refunds', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async getRefundReceiptPdf(
+    id: string,
+    options?: { download?: boolean; signal?: AbortSignal }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const query = options?.download ? '?download=1' : '';
+    return fetchPdfDocument({
+      path: `/api/shop/customer-refunds/${encodeURIComponent(id)}/pdf${query}`,
+      fallbackFilename: `DailyDoodh-Refund-${id.slice(-6)}.pdf`,
+      fallbackError: 'Unable to generate refund receipt PDF.',
+      signal: options?.signal,
+    });
+  },
+
+  async downloadRefundReceiptPdf(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ filename: string }> {
+    const { blob, filename } = await financeApi.getRefundReceiptPdf(id, {
+      download: true,
+      signal: options?.signal,
+    });
+    triggerBlobDownload(blob, filename);
+    return { filename };
+  },
+
+  // Expenses & Categories
+  async listExpenseCategories() {
+    const res = await apiRequest<{ items: ExpenseCategoryRecord[] }>(
+      '/api/shop/expense-categories'
+    );
+    return res.data.items;
+  },
+
+  async initializeDefaultExpenseCategories() {
+    const res = await apiRequest<{ items: ExpenseCategoryRecord[] }>(
+      '/api/shop/expense-categories/initialize-defaults',
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+    return res.data.items;
+  },
+
+  async createExpenseCategory(name: string) {
+    const res = await apiRequest<{ category: ExpenseCategoryRecord }>(
+      '/api/shop/expense-categories',
+      { method: 'POST', body: JSON.stringify({ name }) }
+    );
+    return res.data.category;
+  },
+
+  async updateExpenseCategory(
+    id: string,
+    payload: { name?: string; status?: ExpenseCategoryStatus }
+  ) {
+    const res = await apiRequest<{ category: ExpenseCategoryRecord }>(
+      `/api/shop/expense-categories/${id}`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    );
+    return res.data.category;
+  },
+
+  async listExpenses(params?: {
+    fromDate?: string;
+    toDate?: string;
+    expenseCategoryId?: string;
+    paymentMethod?: PaymentMethod;
+    expenseStatus?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<{
+      items: ExpenseRecord[];
+      totalPostedPaise: number;
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+      };
+    }>(`/api/shop/expenses${q}`);
+    return res.data;
+  },
+
+  async exportExpensesCsv(params?: {
+    fromDate?: string;
+    toDate?: string;
+    expenseCategoryId?: string;
+    paymentMethod?: PaymentMethod;
+    expenseStatus?: string;
+    search?: string;
+  }) {
+    const q = buildQs({ ...params });
+    await downloadAuthenticatedCsv(
+      `/api/shop/expenses/export${q}`,
+      'dailydoodh-expenses.csv'
+    );
+  },
+
+  async createExpense(payload: {
+    expenseCategoryId: string;
+    expenseDate?: string;
+    amountPaise: number;
+    paymentMethod: PaymentMethod;
+    vendorName?: string | null;
+    referenceNumber?: string | null;
+    description?: string | null;
+    operationId: string;
+  }) {
+    const res = await apiRequest<{ expense: ExpenseRecord }>(
+      '/api/shop/expenses',
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data.expense;
+  },
+
+  async reverseExpense(
+    id: string,
+    payload: { expectedVersion: number; reason: string; confirm: true }
+  ) {
+    const res = await apiRequest<{ expense: ExpenseRecord }>(
+      `/api/shop/expenses/${id}/reverse`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+    return res.data.expense;
+  },
+
+  // Dashboard, Reconciliation & Reports
+  async getFinanceDashboard(month?: string) {
+    const q = buildQs({ month });
+    const res = await apiRequest<FinanceDashboardResponse>(
+      `/api/shop/finance/dashboard${q}`
+    );
+    return res.data;
+  },
+
+  async getReconciliationReport() {
+    const res = await apiRequest<FinancialReconciliationReportResponse>(
+      '/api/shop/finance/reconciliation'
+    );
+    return res.data;
+  },
+
+  async getBillingReport(billingMonth?: string) {
+    const q = buildQs({ billingMonth });
+    const res = await apiRequest<{
+      billingMonth: string;
+      summary: {
+        postedCount: number;
+        voidedCount: number;
+        totalBilledPaise: number;
+        totalAllocatedPaise: number;
+        totalRemainingPaise: number;
+      };
+      items: InvoiceRecord[];
+    }>(`/api/shop/reports/billing${q}`);
+    return res.data;
+  },
+
+  async getOutstandingDuesReport() {
+    const res = await apiRequest<OutstandingDuesReportResponse>(
+      '/api/shop/reports/outstanding-dues'
+    );
+    return res.data;
+  },
+
+  async exportOutstandingDuesCsv() {
+    await downloadAuthenticatedCsv(
+      '/api/shop/reports/outstanding-dues/export',
+      'dailydoodh-outstanding-dues.csv'
+    );
+  },
+
+  async getCollectionsReport(params?: { fromDate?: string; toDate?: string }) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<CollectionsReportResponse>(
+      `/api/shop/reports/collections${q}`
+    );
+    return res.data;
+  },
+
+  async getAdvancesReport() {
+    const res = await apiRequest<AdvancesReportResponse>(
+      '/api/shop/reports/advances'
+    );
+    return res.data;
+  },
+
+  async exportAdvancesCsv() {
+    await downloadAuthenticatedCsv(
+      '/api/shop/reports/advances/export',
+      'dailydoodh-advances.csv'
+    );
+  },
+
+  async getExpensesReport(params?: { fromDate?: string; toDate?: string }) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<ExpensesReportResponse>(
+      `/api/shop/reports/expenses${q}`
+    );
+    return res.data;
+  },
+
+  async getCashMovementReport(params?: { fromDate?: string; toDate?: string }) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<CashMovementReportResponse>(
+      `/api/shop/reports/cash-movement${q}`
+    );
+    return res.data;
+  },
+
+  async exportCashMovementCsv(params?: { fromDate?: string; toDate?: string }) {
+    const q = buildQs({ ...params });
+    await downloadAuthenticatedCsv(
+      `/api/shop/reports/cash-movement/export${q}`,
+      'dailydoodh-cash-movement.csv'
+    );
+  },
+
+  async getUnbilledDeliveriesReport(billingMonth?: string) {
+    const q = buildQs({ billingMonth });
+    const res = await apiRequest<UnbilledDeliveriesReportResponse>(
+      `/api/shop/reports/unbilled-deliveries${q}`
+    );
+    return res.data;
+  },
+
+  async exportUnbilledDeliveriesCsv(billingMonth?: string) {
+    const q = buildQs({ billingMonth });
+    await downloadAuthenticatedCsv(
+      `/api/shop/reports/unbilled-deliveries/export${q}`,
+      'dailydoodh-unbilled-deliveries.csv'
+    );
+  },
+};

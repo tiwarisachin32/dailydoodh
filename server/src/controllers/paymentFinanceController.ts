@@ -1,0 +1,321 @@
+import type { Request, Response } from 'express';
+import {
+  getCustomerAccountOverview,
+  getCustomerLedgerEntries,
+  initializeOpeningBalances,
+  previewOpeningBalancesMigration,
+} from '../services/customerAccountService.ts';
+import {
+  buildCustomerLedgerCsv,
+  buildPaymentsHistoryCsv,
+} from '../services/financeCsvService.ts';
+import {
+  allocatePaymentCredits,
+  createCustomerRefund,
+  createFinancialAdjustment,
+  getPaymentDetail,
+  listCustomerRefunds,
+  listFinancialAdjustments,
+  listPayments,
+  previewCustomerPayment,
+  recordCustomerPayment,
+  reverseCustomerPayment,
+  reverseFinancialAdjustment,
+  unallocateCustomerPayment,
+} from '../services/paymentService.ts';
+import {
+  generatePaymentReceiptPdfBuffer,
+  generateRefundReceiptPdfBuffer,
+} from '../services/receiptPdfService.ts';
+import { sendSuccess } from '../utils/response.ts';
+
+export async function handlePreviewPayment(req: Request, res: Response) {
+  const preview = await previewCustomerPayment(req.tenantShopId!, req.body);
+  sendSuccess(res, preview);
+}
+
+export async function handleRecordPayment(req: Request, res: Response) {
+  const result = await recordCustomerPayment(
+    req.tenantShopId!,
+    req.auth!.user._id,
+    req.auth!.user.role,
+    req.body
+  );
+  sendSuccess(res, result, 201);
+}
+
+export async function handleListPayments(req: Request, res: Response) {
+  const q = req.query as {
+    customerId?: string;
+    fromDate?: string;
+    toDate?: string;
+    paymentMethod?: string;
+    paymentStatus?: string;
+    collectedByEmployeeId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  };
+  const result = await listPayments({
+    shopId: req.tenantShopId!,
+    ...q,
+    page: q.page ? Number(q.page) : undefined,
+    limit: q.limit ? Number(q.limit) : undefined,
+  });
+  sendSuccess(res, {
+    items: result.items,
+    pagination: result.pagination,
+  });
+}
+
+export async function handleExportPaymentsCsv(req: Request, res: Response) {
+  const q = req.query as {
+    customerId?: string;
+    fromDate?: string;
+    toDate?: string;
+    paymentMethod?: string;
+    paymentStatus?: string;
+    collectedByEmployeeId?: string;
+    search?: string;
+  };
+  const result = await listPayments({
+    shopId: req.tenantShopId!,
+    ...q,
+    page: 1,
+    limit: 5000,
+  });
+  const csv = buildPaymentsHistoryCsv(
+    result.allItems as unknown as Array<Record<string, unknown>>
+  );
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    'attachment; filename="dailydoodh-payments.csv"'
+  );
+  res.status(200).send(csv);
+}
+
+export async function handleGetPaymentDetail(req: Request, res: Response) {
+  const detail = await getPaymentDetail(req.tenantShopId!, req.params.id);
+  sendSuccess(res, detail);
+}
+
+export async function handleDownloadPaymentPdf(req: Request, res: Response) {
+  const q = req.query as { download?: string };
+  const isDownload = q.download === '1' || q.download === 'true';
+  const { buffer, filename } = await generatePaymentReceiptPdfBuffer(
+    req.tenantShopId!,
+    req.params.id
+  );
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+  );
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.status(200).send(buffer);
+}
+
+export async function handleAllocatePayment(req: Request, res: Response) {
+  const result = await allocatePaymentCredits(
+    req.tenantShopId!,
+    req.params.id,
+    req.auth!.user._id,
+    req.auth!.user.role,
+    req.body
+  );
+  sendSuccess(res, result);
+}
+
+export async function handleUnallocatePayment(req: Request, res: Response) {
+  const result = await unallocateCustomerPayment(
+    req.tenantShopId!,
+    req.params.id,
+    req.auth!.user._id,
+    req.auth!.user.role,
+    req.body
+  );
+  sendSuccess(res, result);
+}
+
+export async function handleReversePayment(req: Request, res: Response) {
+  const result = await reverseCustomerPayment(
+    req.tenantShopId!,
+    req.params.id,
+    req.auth!.user._id,
+    req.auth!.user.role,
+    req.body
+  );
+  sendSuccess(res, result);
+}
+
+export async function handleGetCustomerAccountOverview(
+  req: Request,
+  res: Response
+) {
+  const overview = await getCustomerAccountOverview(
+    req.tenantShopId!,
+    req.params.id
+  );
+  sendSuccess(res, overview);
+}
+
+export async function handleGetCustomerLedger(req: Request, res: Response) {
+  const q = req.query as {
+    fromDate?: string;
+    toDate?: string;
+    page?: number;
+    limit?: number;
+  };
+  const result = await getCustomerLedgerEntries({
+    shopId: req.tenantShopId!,
+    customerId: req.params.id,
+    fromDate: q.fromDate,
+    toDate: q.toDate,
+    page: q.page ? Number(q.page) : undefined,
+    limit: q.limit ? Number(q.limit) : undefined,
+  });
+  sendSuccess(res, {
+    customer: result.customer,
+    fromDate: result.fromDate,
+    toDate: result.toDate,
+    openingBalanceBeforeRangePaise: result.openingBalanceBeforeRangePaise,
+    openingBalanceBeforeRangeLabel: result.openingBalanceBeforeRangeLabel,
+    periodDebitsPaise: result.periodDebitsPaise,
+    periodCreditsPaise: result.periodCreditsPaise,
+    closingBalancePaise: result.closingBalancePaise,
+    items: result.items,
+    pagination: result.pagination,
+  });
+}
+
+export async function handleExportCustomerLedgerCsv(
+  req: Request,
+  res: Response
+) {
+  const q = req.query as { fromDate?: string; toDate?: string };
+  const result = await getCustomerLedgerEntries({
+    shopId: req.tenantShopId!,
+    customerId: req.params.id,
+    fromDate: q.fromDate,
+    toDate: q.toDate,
+    page: 1,
+    limit: 500,
+  });
+  const csv = buildCustomerLedgerCsv({
+    customer: result.customer as unknown as Record<string, unknown>,
+    openingBalanceBeforeRangePaise: result.openingBalanceBeforeRangePaise,
+    items: result.allFilteredItems as unknown as Array<Record<string, unknown>>,
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="dailydoodh-ledger-${result.customer.customerCode}.csv"`
+  );
+  res.status(200).send(csv);
+}
+
+export async function handleListFinancialAdjustments(
+  req: Request,
+  res: Response
+) {
+  const q = req.query as { customerId?: string; status?: string };
+  const items = await listFinancialAdjustments({
+    shopId: req.tenantShopId!,
+    customerId: q.customerId,
+    status: q.status,
+  });
+  sendSuccess(res, { items });
+}
+
+export async function handleCreateFinancialAdjustment(
+  req: Request,
+  res: Response
+) {
+  const result = await createFinancialAdjustment(
+    req.tenantShopId!,
+    req.auth!.user._id,
+    req.auth!.user.role,
+    req.body
+  );
+  sendSuccess(res, result, 201);
+}
+
+export async function handleReverseFinancialAdjustment(
+  req: Request,
+  res: Response
+) {
+  const result = await reverseFinancialAdjustment(
+    req.tenantShopId!,
+    req.params.id,
+    req.auth!.user._id,
+    req.auth!.user.role,
+    req.body
+  );
+  sendSuccess(res, result);
+}
+
+export async function handleListCustomerRefunds(req: Request, res: Response) {
+  const q = req.query as { customerId?: string };
+  const items = await listCustomerRefunds({
+    shopId: req.tenantShopId!,
+    customerId: q.customerId,
+  });
+  sendSuccess(res, { items });
+}
+
+export async function handleCreateCustomerRefund(req: Request, res: Response) {
+  const result = await createCustomerRefund(
+    req.tenantShopId!,
+    req.auth!.user._id,
+    req.auth!.user.role,
+    req.body
+  );
+  sendSuccess(res, result, 201);
+}
+
+export async function handleDownloadCustomerRefundPdf(
+  req: Request,
+  res: Response
+) {
+  const q = req.query as { download?: string };
+  const isDownload = q.download === '1' || q.download === 'true';
+  const { buffer, filename } = await generateRefundReceiptPdfBuffer(
+    req.tenantShopId!,
+    req.params.id
+  );
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+  );
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.status(200).send(buffer);
+}
+
+export async function handlePreviewOpeningBalancesMigration(
+  req: Request,
+  res: Response
+) {
+  const result = await previewOpeningBalancesMigration(req.tenantShopId!);
+  sendSuccess(res, result);
+}
+
+export async function handleInitializeOpeningBalances(
+  req: Request,
+  res: Response
+) {
+  const result = await initializeOpeningBalances({
+    shopId: req.tenantShopId!,
+    actorUserId: req.auth!.user._id,
+    actorRole: req.auth!.user.role,
+    customerIds: req.body.customerIds,
+    confirm: req.body.confirm,
+    operationId: req.body.operationId,
+  });
+  sendSuccess(res, result);
+}

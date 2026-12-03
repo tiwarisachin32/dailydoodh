@@ -1,0 +1,2596 @@
+# DailyDoodh — Phase 7: Professional Documents, Printing, UPI QR Codes and WhatsApp Sharing
+
+## 1. Project context
+
+Continue development of the existing DailyDoodh application.
+
+Application name: DailyDoodh
+
+Tagline: Milk Delivery Made Simple
+
+Application type: Multi-tenant milk delivery, subscription, billing and financial management SaaS.
+
+Existing technology stack:
+
+- React 19.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- Lucide React.
+- React Router.
+- TanStack Query.
+- Node.js.
+- Express.
+- MongoDB Atlas.
+- Mongoose.
+- Zod.
+- JWT authentication using HTTP-only cookies.
+- Vitest and existing API integration testing infrastructure.
+
+Existing application database: dailydoodh.
+
+Isolated test database: dailydoodh_test.
+
+Inspect the actual repository and preserve its existing architecture, conventions, authentication, routing, services, middleware, package manager and database models.
+
+Do not create a new application.
+
+## 2. Existing implementation status
+
+The following phases are implemented:
+
+- Phase 1: Foundation, authentication and multi-tenant architecture.
+- Phase 2: Customer, employee and delivery route management.
+- Phase 3: Products, pricing and customer subscriptions.
+- Phase 4: Daily delivery management.
+- Phase 5: Customer vacations, temporary delivery changes, employee leave and shop holidays.
+- Phase 6: Monthly billing, invoices, payments, advances, refunds, expenses and customer ledger.
+- Phase 6.1: Financial integrity and transaction safety.
+- Phase 6.2: Financial verification.
+- Targeted payment customer selection fix.
+
+Latest reported results:
+
+- 93 automated tests passed.
+- 15 test files passed.
+- Previous isolated live MongoDB suite: 11 tests passed before the payment customer selection fix.
+- Post-fix live MongoDB regression remains pending.
+- All 12 customer selection manual acceptance checks passed.
+- 37 of 38 original financial acceptance checks passed.
+- Customer refund manual acceptance remains pending.
+- ENABLE_ADMIN_BOOTSTRAP=false.
+- Application health ready: true.
+- MongoDB transaction support enabled.
+- Production build and TypeScript validation passed.
+
+Phase 7 development is authorized.
+
+Production deployment and financial release approval remain blocked until customer refund acceptance and post-fix live MongoDB regression are completed.
+
+Do not misrepresent pending verification as passed.
+
+## 3. Phase 7 objectives
+
+Implement:
+
+1. Professional monthly invoice PDFs.
+2. Payment receipt PDFs.
+3. Refund receipt PDFs.
+4. Customer account statement PDFs.
+5. A4 printing.
+6. 58mm and 80mm thermal printing.
+7. Shop-specific document branding.
+8. Dynamic UPI payment QR codes.
+9. Manual WhatsApp sharing.
+10. Outstanding payment reminders.
+11. Bulk invoice PDF ZIP downloads.
+12. Document generation and sharing audit history.
+13. English, Hindi and Telugu document support.
+14. Secure document access.
+15. Responsive desktop and mobile document workflows.
+
+All documents must derive their financial values from the existing authoritative financial services.
+
+Phase 7 must not introduce a second financial calculation engine.
+
+## 4. Mandatory existing data preservation
+
+This requirement is non-negotiable.
+
+Preserve all existing:
+
+- MongoDB records.
+- Customer records.
+- Customer IDs and codes.
+- Employee records.
+- Shop records.
+- Product records.
+- Product prices.
+- Customer subscriptions and revisions.
+- Delivery stops and delivery items.
+- Customer vacations and operational exceptions.
+- Invoices and invoice lines.
+- Invoice delivery source records.
+- Billing locks.
+- Billing periods.
+- Customer payments.
+- Payment allocations.
+- Refunds.
+- Financial adjustments.
+- Customer ledger entries.
+- Customer account balances.
+- Expense records.
+- Financial audit records.
+- Financial counters.
+- Shop subscription records.
+- Existing authentication credentials.
+- Existing application settings.
+
+Strictly prohibit:
+
+- Database resets.
+- Collection drops.
+- Index drops.
+- Destructive migrations.
+- Calling syncIndexes().
+- Recreating existing customers.
+- Recreating existing administrator accounts.
+- Resetting passwords.
+- Resetting invoice or receipt sequences.
+- Recalculating historical invoices using current prices.
+- Overwriting posted financial records.
+- Deleting financial history.
+- Automatic opening balance initialization.
+- Automatic financial reconciliation repairs.
+- Production test fixtures.
+- Unsafe non-transactional financial writes.
+- Replacing working application functionality.
+
+Use additive, backward-compatible schema changes only.
+
+Take or require a verified database backup before any schema migration that affects existing persisted records.
+
+Do not execute unnecessary migrations.
+
+If existing data conflicts prevent a new index from being created, report the conflict without deleting or modifying existing records.
+
+Keep ENABLE_ADMIN_BOOTSTRAP=false.
+
+Do not perform production deployment.
+
+## 5. Pre-implementation repository audit
+
+Before modifying code, inspect:
+
+- Invoice model.
+- InvoiceLine model.
+- InvoiceDeliverySource model.
+- CustomerPayment model.
+- PaymentAllocation model.
+- CustomerRefund model.
+- CustomerLedgerEntry model.
+- CustomerAccountBalance model.
+- FinancialAdjustment model.
+- FinancialAuditEvent model.
+- Shop model.
+- ShopCounter model.
+- Existing billingService.ts.
+- Existing paymentService.ts.
+- Existing customerAccountService.ts.
+- Existing financialReconciliationService.ts.
+- Existing financeReportService.ts.
+- Existing finance controllers and routes.
+- Existing print CSS.
+- Existing InvoiceDetailPage.
+- Existing PaymentDetailPage.
+- Existing CustomerAccountsTab.
+- Existing PaymentFormModal and PaymentCustomerSelector.
+- Existing shop settings.
+- Existing authentication and authorization middleware.
+- Existing subscription entitlement middleware.
+
+Identify existing document-related functionality before creating new modules.
+
+Reuse working components and services.
+
+Do not duplicate existing invoice or receipt number generation.
+
+Provide a brief pre-implementation audit summary.
+
+## 6. Financial source-of-truth rules
+
+The existing financial engine remains authoritative.
+
+Document generation must never:
+
+- Create invoices.
+- Create payments.
+- Create refunds.
+- Post ledger entries.
+- Initialize opening balances.
+- Change payment allocations.
+- Apply advance payments.
+- Modify invoice totals.
+- Modify delivery billing locks.
+- Change customer balances.
+- Close or reopen billing periods.
+- Generate financial transaction numbers.
+- Mark invoices paid.
+
+PDF generation, document preview, printing, downloading, QR generation and WhatsApp sharing must not produce any financial accounting effect.
+
+Read financial data from the existing models and services.
+
+Use integer paise for monetary values.
+
+Convert paise to rupees only for presentation.
+
+Do not use floating-point arithmetic for financial totals.
+
+Use existing quantity and rate snapshots.
+
+Respect existing invoice, payment, refund and adjustment status values.
+
+Never infer a successful payment from a QR scan, WhatsApp action or document download.
+
+## 7. Original documents versus current payment summaries
+
+Clearly distinguish two document concepts.
+
+### A. Original financial document
+
+Represents the financial transaction at the time it was posted.
+
+For an invoice, preserve:
+
+- Original invoice number.
+- Invoice issue date.
+- Billing period.
+- Original invoice lines.
+- Original rates.
+- Original quantities.
+- Original invoice total.
+- Previous dues snapshot, where available.
+- Advance applied at issue, where available.
+- Payable amount at issue, where reliably available.
+
+For a payment receipt, preserve:
+
+- Original receipt number.
+- Payment date.
+- Original amount received.
+- Original payment method.
+- Original payment reference.
+- Original allocation snapshot, where available.
+
+For a refund receipt, preserve the original refund amount, date, method and reference.
+
+Historical documents must not change merely because a product price, customer name, address or shop setting changes.
+
+### B. Current outstanding payment summary
+
+Represents the current financial position at a clearly displayed as-of timestamp.
+
+May include:
+
+- Current invoice outstanding.
+- Current total customer outstanding.
+- Current unapplied advance.
+- Current payment status.
+- Current payment QR amount.
+
+Do not overwrite the original invoice when creating a current outstanding summary.
+
+Label updated financial information explicitly.
+
+Never present historical dues as current dues without verification.
+
+If an old record lacks a historical field, do not fabricate it.
+
+Use a clearly labeled current value or mark the historical information unavailable.
+
+## 8. Shop document branding settings
+
+Extend existing Shop settings using optional backward-compatible fields or a dedicated tenant-scoped document settings model.
+
+Reuse existing fields where available:
+
+- Shop name.
+- Shop address.
+- Shop mobile number.
+- WhatsApp number.
+- Logo URL.
+- UPI ID.
+- UPI display name.
+- Invoice prefix.
+- Payment receipt prefix.
+
+Additional proposed document settings:
+
+- documentDisplayName.
+- documentTagline.
+- documentPrimaryColor.
+- documentAccentColor.
+- documentFooterMessage.
+- documentTermsAndConditions.
+- documentLanguage.
+- defaultInvoicePaperSize.
+- defaultReceiptPaperSize.
+- showShopLogo.
+- showShopAddress.
+- showShopMobile.
+- showShopWhatsApp.
+- showCustomerMobile.
+- showCustomerAddress.
+- showDeliverySummary.
+- showPreviousBalance.
+- showPaymentInstructions.
+- showUpiQr.
+- showPoweredByDailyDoodh.
+- defaultWhatsAppCountryCode.
+- optionalBusinessRegistrationNumber.
+- optionalGstin.
+
+Use existing naming conventions and avoid conflicting duplicate fields.
+
+Default settings:
+
+- Language: English.
+- Primary color: #00897B.
+- Accent color: #0F172A.
+- Invoice paper: A4.
+- Receipt paper: 80mm.
+- Country calling code: +91.
+- Show Powered by DailyDoodh: true.
+- Show previous dues: true.
+- Show payment instructions: true.
+
+Do not automatically overwrite existing shop settings.
+
+For existing shops, resolve missing settings using safe read-time defaults.
+
+Settings GET requests must not initialize or mutate database records.
+
+Validate all settings with strict Zod schemas.
+
+Limit text lengths and sanitize user-supplied content.
+
+Only authorized Shop Owners may update branding.
+
+Super Admin access must follow existing platform authorization rules.
+
+Do not allow arbitrary HTML, scripts or unsafe CSS in document branding.
+
+Do not implement GST calculations in Phase 7.
+
+An optional GSTIN field is informational only and must not automatically label a document as a GST tax invoice.
+
+## 9. Shop logo upload and management
+
+Inspect whether the application already supports shop logo uploads.
+
+Reuse the existing secure storage mechanism if available.
+
+Otherwise, implement a storage abstraction supporting small tenant-scoped logo assets without requiring a paid external service.
+
+A MongoDB-backed binary asset model may be used for small logos if appropriate for the existing architecture and storage limits.
+
+Requirements:
+
+- PNG, JPEG or WebP input.
+- Maximum upload size: 1 MB.
+- Validate actual file signature.
+- Validate decoded image dimensions.
+- Reject malformed files.
+- Reject oversized decoded images.
+- Reject SVG, executable content and unsupported formats.
+- Normalize image orientation.
+- Remove unnecessary metadata.
+- Optimize logo size for PDF rendering.
+- Preserve aspect ratio.
+- Support logo preview.
+- Support logo replacement.
+- Support removing the current logo association.
+
+Do not physically delete a historical logo asset while referenced by an immutable document snapshot.
+
+Do not store large PDF files as base64 inside financial models.
+
+Do not fetch arbitrary user-provided external URLs from the PDF renderer.
+
+Prevent SSRF, path traversal and unsafe remote asset loading.
+
+When no logo is configured, use a clean shop initials or DailyDoodh fallback design.
+
+## 10. Document architecture
+
+Create a reusable document generation architecture.
+
+Suggested services, adapted to actual repository conventions:
+
+- documentSettingsService.ts.
+- documentSnapshotService.ts.
+- invoiceDocumentService.ts.
+- paymentReceiptDocumentService.ts.
+- refundReceiptDocumentService.ts.
+- customerStatementDocumentService.ts.
+- pdfRenderService.ts.
+- thermalPrintService.ts.
+- upiQrService.ts.
+- whatsappShareService.ts.
+- bulkDocumentService.ts.
+- documentAuditService.ts.
+- documentAssetService.ts.
+
+Suggested shared types:
+
+- DocumentType.
+- DocumentLanguage.
+- DocumentPaperSize.
+- DocumentRenderOptions.
+- InvoiceDocumentData.
+- PaymentReceiptDocumentData.
+- RefundReceiptDocumentData.
+- CustomerStatementDocumentData.
+- UpiPaymentDetails.
+- WhatsAppSharePayload.
+- DocumentSnapshotMetadata.
+
+Use a shared normalized document view model for PDF, HTML preview and printing.
+
+Avoid separate financial calculations across templates.
+
+Keep document rendering independent of database write services.
+
+## 11. Document snapshot model
+
+Inspect existing financial models for historical snapshots before introducing a new model.
+
+If required, create an additive DocumentSnapshot model containing:
+
+- shopId.
+- documentType.
+- sourceEntityId.
+- sourceEntityVersion or stable source revision.
+- snapshotVersion.
+- templateVersion.
+- language.
+- normalized document data.
+- branding snapshot.
+- logo asset reference.
+- source data hash.
+- createdAt.
+- createdByUserId.
+- snapshotOrigin.
+- historicalDataCompleteness.
+
+Supported snapshot origins:
+
+- POSTING_TIME.
+- LEGACY_RECONSTRUCTED.
+
+Create appropriate tenant-scoped indexes.
+
+Prevent duplicate snapshots for the same source revision and document variant.
+
+Snapshots must be immutable after creation.
+
+For newly posted financial transactions, capture original document data and branding atomically with the existing posting transaction where practical and safe.
+
+Do not weaken financial transaction guarantees.
+
+For legacy transactions, support on-demand reconstruction using existing immutable financial data.
+
+Clearly identify legacy documents reconstructed after their original posting date.
+
+Do not claim that reconstructed current customer or shop details were the original historical details.
+
+Never perform a bulk rewrite of existing invoices or receipts.
+
+PDF downloads must not create new financial records.
+
+If snapshot creation is required, use an explicit authorized preparation operation or another clearly defined idempotent document-only workflow.
+
+## 12. Document generation audit model
+
+Add a DocumentAuditEvent model if the existing audit system does not already support these events.
+
+Suggested fields:
+
+- shopId.
+- actorUserId.
+- actorRole.
+- documentType.
+- sourceEntityId.
+- documentSnapshotId.
+- action.
+- language.
+- paperSize.
+- outcome.
+- operationId.
+- createdAt.
+- sanitized metadata.
+
+Supported actions:
+
+- DOCUMENT_PREPARED.
+- DOCUMENT_GENERATED.
+- DOCUMENT_DOWNLOAD_REQUESTED.
+- PRINT_REQUESTED.
+- WHATSAPP_SHARE_REQUESTED.
+- NATIVE_SHARE_REQUESTED.
+- BULK_EXPORT_REQUESTED.
+- BULK_EXPORT_COMPLETED.
+- BULK_EXPORT_FAILED.
+- DOCUMENT_SETTINGS_UPDATED.
+- SHOP_LOGO_UPDATED.
+
+Do not record a WhatsApp message as delivered merely because WhatsApp was opened.
+
+Do not record a physical print as completed merely because the browser print dialog was opened.
+
+Do not store complete message bodies, payment QR payloads, customer addresses or unnecessary personal information in audit logs.
+
+Audit events must be tenant-scoped.
+
+Prevent excessive audit growth from repeated rendering or preview requests.
+
+Keep financial audit records separate from document interaction audit records.
+
+## 13. PDF generation technology
+
+Inspect installed dependencies before selecting a PDF library.
+
+Choose a maintained, compatible library that supports:
+
+- Server-side PDF generation.
+- Embedded fonts.
+- Unicode text.
+- Tables.
+- Page breaks.
+- Repeating table headers.
+- Images.
+- QR codes.
+- A4 page size.
+- Custom page dimensions.
+- Page numbers.
+- Multi-page documents.
+- Controlled memory consumption.
+
+Possible options include PDFKit, pdfmake or another compatible library.
+
+Do not install multiple competing PDF libraries unnecessarily.
+
+For Hindi and Telugu, verify actual Indic script shaping support rather than assuming Unicode font embedding is sufficient.
+
+If a browser-based renderer is required for reliable shaping, verify that the managed runtime supports it before introducing that dependency.
+
+Do not add a heavyweight Chromium dependency without confirming runtime compatibility.
+
+Use properly licensed fonts and include required license notices.
+
+Do not rely on remote font downloads during document generation.
+
+Ensure ₹, Hindi and Telugu characters render correctly.
+
+PDF documents should contain selectable text wherever practical.
+
+Avoid screenshot-only PDFs.
+
+## 14. Professional A4 monthly invoice
+
+Implement a clean, premium A4 portrait invoice.
+
+Recommended visual style:
+
+- White background.
+- Teal primary accents.
+- Dark slate text.
+- Clear section headings.
+- Minimal borders.
+- Readable typography.
+- Professional spacing.
+- Mobile-friendly preview.
+
+Invoice header:
+
+- Shop logo.
+- Shop display name.
+- Tagline.
+- Shop address.
+- Contact number.
+- WhatsApp number.
+- Optional registration information.
+- Monthly Milk Bill heading.
+
+Invoice metadata:
+
+- Invoice number.
+- Billing month.
+- Issue date.
+- Due date.
+- Invoice type.
+- Invoice status.
+- Original or reissued document indication.
+
+Customer information:
+
+- Customer name.
+- Customer code.
+- Mobile number, if enabled.
+- Address, if enabled.
+
+Delivery summary:
+
+- Calendar days in the billing month.
+- Unique delivered calendar days.
+- Delivered visits.
+- Skipped delivery days, where supported by historical records.
+- Morning and evening delivery counts.
+- Extra delivery count.
+
+Do not confuse delivered visits with unique delivered calendar days.
+
+A customer receiving morning and evening deliveries on the same day has one delivered calendar day and two visits.
+
+Derive historical delivery summaries from authoritative invoice-linked sources and relevant operational history.
+
+Do not infer skipped days simply by subtracting delivered days from calendar days when the subscription was not daily.
+
+Clearly distinguish scheduled days, delivered days, cancelled days and unscheduled days.
+
+## 15. Invoice product line table
+
+Display:
+
+- Product name.
+- Product category, if useful.
+- Delivered quantity.
+- Display unit.
+- Historical unit rate.
+- Pricing quantity.
+- Line amount.
+
+Support:
+
+- Litres.
+- Millilitres.
+- Kilograms.
+- Grams.
+- Packets.
+- Units.
+
+Use existing quantity conversion utilities.
+
+Examples:
+
+- 1500 ML = 1.5 L.
+- 2500 GRAM = 2.5 KG.
+
+Preserve the original invoice line grouping.
+
+If the same product was billed at different historical rates, show separate lines or an explicitly supported grouped breakdown.
+
+Do not average historical rates in a way that changes the original financial meaning.
+
+Display additional charges and discounts using the existing invoice records.
+
+Never recompute invoice totals from formatted display quantities.
+
+The final line amounts must match persisted invoice line amounts exactly.
+
+## 16. Invoice financial summary
+
+Display authoritative values for:
+
+- Current invoice charges.
+- Additional charges.
+- Discounts.
+- Final invoice total.
+- Previous dues at issue, if available.
+- Advance applied at issue, if available.
+- Total payable at issue, if reliably available.
+- Current invoice outstanding, when requested.
+- Current customer account outstanding, when requested.
+- Available unapplied advance, when requested.
+
+Clearly distinguish:
+
+- Invoice total.
+- Previous outstanding.
+- Amount already paid.
+- Advance applied.
+- Current invoice balance.
+- Total customer account balance.
+
+Avoid double-counting previous dues.
+
+Do not add previous dues to the new invoice ledger amount.
+
+Do not subtract an advance twice.
+
+Do not subtract unapplied advance from invoice outstanding unless the existing financial service confirms that allocation.
+
+If obligations and unapplied advance coexist, display both separately.
+
+Use the authoritative account summary to determine any current payment request amount.
+
+Show an as-of timestamp for live financial values.
+
+## 17. Invoice statuses and document watermarks
+
+Support existing invoice lifecycle states.
+
+Display appropriate labels such as:
+
+- POSTED.
+- UNPAID.
+- PARTIALLY PAID.
+- PAID.
+- VOID.
+- REISSUED.
+- SUPPLEMENTAL.
+
+Map labels to actual existing backend states.
+
+Do not invent persisted status values unnecessarily.
+
+Rules:
+
+- Draft or preview invoices must be marked PREVIEW — NOT A FINAL BILL.
+- Void invoices must show a prominent VOID watermark.
+- Reissued invoices must show the replacement invoice reference.
+- Supplemental invoices must identify the related original invoice.
+- Fully paid invoices must not show an active invoice-payment QR.
+- Voided invoices must not show an active invoice-payment QR.
+
+A paid historical invoice may still be downloaded.
+
+Do not alter its original financial snapshot.
+
+Current status information must be clearly labeled as current.
+
+## 18. Optional detailed delivery annexure
+
+Add an optional detailed delivery breakdown to monthly invoice PDFs.
+
+Allow Shop Owner to include or exclude it.
+
+Display:
+
+- Delivery date.
+- Shift.
+- Product.
+- Scheduled quantity.
+- Actual delivered quantity.
+- Historical rate.
+- Actual line amount.
+- Delivery status.
+
+Where appropriate, include separate non-billable information for:
+
+- Customer vacation.
+- Shop holiday.
+- Cancelled delivery.
+- Not delivered.
+- Unscheduled dates.
+
+Only authoritative billable delivery sources may contribute to invoice amounts.
+
+The annexure must not add financial charges.
+
+Handle multi-page documents with repeating headers and page numbers.
+
+Do not expose internal employee notes or unnecessary employee information.
+
+## 19. Payment receipt PDF
+
+Implement downloadable payment receipts for existing CustomerPayment records.
+
+Use the existing payment receipt number.
+
+Do not generate another receipt number when downloading or printing.
+
+Include:
+
+- Shop branding.
+- Receipt number.
+- Payment date.
+- Customer name.
+- Customer code.
+- Amount received.
+- Amount in words.
+- Payment method.
+- Transaction or bank reference, where appropriate.
+- Payment allocation breakdown.
+- Advance portion, if available.
+- Original payment notes, if suitable for customer display.
+- Original receiving user display name, if authorized.
+- Receipt generation date.
+- Customer-facing footer.
+
+Supported payment methods must match the existing backend:
+
+- CASH.
+- UPI.
+- BANK_TRANSFER.
+- CARD.
+- CHEQUE.
+- OTHER.
+
+For CHEQUE, display Cleared Cheque.
+
+Do not represent an uncleared cheque as a received payment.
+
+Do not include complete sensitive banking details.
+
+Do not expose internal database identifiers.
+
+## 20. Payment receipt status handling
+
+For a normal posted payment:
+
+- Display PAYMENT RECEIVED.
+
+For a reversed payment:
+
+- Display REVERSED watermark.
+- Display reversal date.
+- Display appropriate reversal reference.
+- Clearly state that the original payment is no longer valid.
+
+Do not delete or overwrite the original receipt.
+
+If allocations changed after payment posting, distinguish original allocation information from current allocation information.
+
+Do not silently rewrite historical receipt allocations.
+
+If a payment was partially refunded, retain the original received amount and show current refund information separately.
+
+A payment receipt must not contain a payment-request QR that could cause accidental duplicate payment.
+
+## 21. Refund receipt PDF
+
+Implement customer refund receipts based on existing CustomerRefund records.
+
+Include:
+
+- Shop branding.
+- Existing refund reference.
+- Customer name and code.
+- Refund date.
+- Refund amount.
+- Refund method.
+- Refund reference.
+- Reason suitable for customer display.
+- Original payment receipt references, where available.
+- Amount in words.
+- Authorized shop contact information.
+
+Support refunds originating from multiple eligible payment sources.
+
+Do not calculate refundable credit independently of the existing refund service.
+
+Do not create a refund while generating a refund receipt.
+
+Do not introduce refund reversal functionality unless it already exists.
+
+Customer refund manual acceptance remains a production release gate.
+
+## 22. Indian currency amount in words
+
+Implement a shared integer-paise amount-in-words utility.
+
+Use Indian numbering conventions:
+
+- Thousand.
+- Lakh.
+- Crore.
+
+Examples:
+
+- ₹1,560.00 = One Thousand Five Hundred Sixty Rupees Only.
+- ₹1,980.50 = One Thousand Nine Hundred Eighty Rupees and Fifty Paise Only.
+- ₹1,00,000.00 = One Lakh Rupees Only.
+
+Support zero and valid large monetary values within existing safe integer limits.
+
+Handle negative values using appropriate credit or debit terminology in statements.
+
+Do not introduce floating-point rounding.
+
+Provide localized amount-in-words support where reliable.
+
+If a language-specific amount-in-words implementation is not available, clearly use the English amount-in-words fallback.
+
+## 23. Customer account statement PDF
+
+Implement downloadable customer account statements.
+
+Allow:
+
+- Custom start date.
+- Custom end date.
+- Current month.
+- Previous month.
+- Current financial year.
+- All available history, subject to safe export limits.
+
+Use IST calendar boundaries.
+
+Include:
+
+- Shop branding.
+- Customer name.
+- Customer code.
+- Statement period.
+- Opening balance before the selected date range.
+- Transaction date.
+- Transaction type.
+- Reference number.
+- Description.
+- Debit amount.
+- Credit amount.
+- Running balance.
+- Closing balance.
+
+Supported transaction types must come from the existing ledger:
+
+- Opening due.
+- Opening advance.
+- Invoice posted.
+- Invoice reversal.
+- Payment received.
+- Payment reversal.
+- Debit adjustment.
+- Credit adjustment.
+- Adjustment reversal.
+- Customer refund.
+
+Do not represent payment allocation or unallocation as a new cash transaction.
+
+Use existing ledger entries and authoritative running-balance calculations.
+
+Preserve stable ordering for multiple entries on the same date.
+
+Show debit balances as Due and credit balances as Advance or Credit.
+
+If showing outstanding obligations and unapplied credit alongside net balance, clearly distinguish them.
+
+Historical statements must reflect the selected period, not silently substitute today's closing balance.
+
+## 24. Customer statement example
+
+Opening balance: ₹200 due.
+
+Monthly invoice: ₹1,560.
+
+Payment received: ₹500.
+
+Payment received: ₹1,500.
+
+Customer refund: ₹100.
+
+Expected closing balance: ₹140 credit.
+
+Verify:
+
+- Total debits: ₹1,660 excluding the opening balance.
+- Total credits: ₹2,000.
+- Opening due: ₹200.
+- Closing balance: ₹140 credit.
+
+The PDF must match the existing ledger API exactly.
+
+Do not create new ledger entries while generating statements.
+
+## 25. Thermal printing support
+
+Implement printer-friendly layouts for:
+
+- 58mm thermal paper.
+- 80mm thermal paper.
+- A4 paper.
+
+Thermal receipt requirements:
+
+- Monochrome-friendly.
+- High contrast.
+- Compact layout.
+- Minimal horizontal padding.
+- No clipped text.
+- No horizontal scrolling.
+- Wrapped customer names.
+- Wrapped long transaction references.
+- Clearly aligned amounts.
+- Readable ₹ symbol.
+- Appropriate font size.
+- Compact shop branding.
+- Optional logo.
+- Page length based on content.
+
+Support:
+
+- Payment receipts.
+- Refund receipts.
+- Compact monthly bill.
+- Compact account balance summary, if useful.
+
+Use appropriate printable widths rather than assuming the full physical paper width is printable.
+
+Provide configurable margins.
+
+Use CSS @media print and @page where supported.
+
+Hide navigation, buttons, modal controls and application chrome during printing.
+
+Do not claim silent printing is supported by a standard web browser.
+
+Use the browser print dialog.
+
+Direct Bluetooth, USB, ESC/POS and native Android printer integrations are outside Phase 7 unless already supported by the existing application.
+
+Prepare a clean abstraction for future Phase 10 native printer integration.
+
+## 26. Document preview experience
+
+Create a reusable document preview modal or page.
+
+Features:
+
+- Document title.
+- Paper size selection.
+- Language selection.
+- Optional delivery annexure.
+- Zoom controls.
+- Fit-to-width.
+- Loading indicator.
+- Error handling.
+- Retry.
+- Download PDF.
+- Print.
+- Share PDF.
+- Open WhatsApp.
+- Copy payment message.
+
+Preview and PDF must use the same normalized document data.
+
+Do not expose unavailable actions.
+
+Do not show a successful download message until the document response is received successfully.
+
+Prevent duplicate concurrent document generation requests from repeated clicks.
+
+Revoke temporary object URLs when no longer needed.
+
+Ensure keyboard accessibility and screen reader labels.
+
+## 27. UPI payment settings
+
+Reuse existing shop UPI settings.
+
+Support:
+
+- UPI ID or VPA.
+- Payee display name.
+- Enable UPI QR on documents.
+- Enable UPI payment links.
+- Optional payment instruction message.
+
+Validate UPI ID structure.
+
+Reject:
+
+- Missing payee address.
+- Whitespace.
+- Control characters.
+- URL schemes.
+- Unexpected query-string characters.
+- Malformed addresses.
+
+A syntactically valid UPI ID does not prove ownership or bank verification.
+
+Do not claim the UPI ID is verified unless an actual verification provider confirms it.
+
+Show a configuration warning when UPI settings are missing or invalid.
+
+Do not generate placeholder payment QR codes that appear functional.
+
+Only authorized Shop Owners may modify UPI payment settings.
+
+Preserve existing audit and authorization rules.
+
+## 28. Dynamic UPI payment QR generation
+
+Generate UPI payment URIs using the standard upi://pay structure.
+
+Include appropriate parameters:
+
+- pa: shop UPI address.
+- pn: shop payee name.
+- am: requested amount in rupees with two decimal places.
+- cu: INR.
+- tn: short sanitized payment note.
+- tr: transaction reference, where appropriate and supported.
+
+Use safe URL encoding.
+
+Generate QR images locally using a maintained QR library.
+
+Do not send customer details or financial amounts to third-party QR generation websites.
+
+Do not include unnecessary customer personal information in the UPI URI.
+
+Support two clearly separate payment request scopes:
+
+1. INVOICE_OUTSTANDING.
+2. CUSTOMER_ACCOUNT_OUTSTANDING.
+
+For invoice-specific QR:
+
+- Use the authoritative current outstanding amount for that invoice.
+- Do not include unrelated previous dues.
+
+For customer account QR:
+
+- Use the authoritative current amount requested from the customer account.
+- Respect existing obligations, advance and allocation semantics.
+- Clearly label the scope.
+
+Never generate a negative payment amount.
+
+Do not generate a dynamic amount QR for a zero outstanding balance.
+
+Do not generate a payment-request QR for a void invoice.
+
+Do not generate an invoice-payment QR for a fully paid invoice.
+
+For a customer with only advance credit, do not request another payment automatically.
+
+## 29. UPI QR freshness and stale PDF protection
+
+A downloaded PDF cannot automatically update when a payment is received later.
+
+Therefore:
+
+- Label payment QR amount with its generation date and time.
+- Label the payment scope.
+- Clearly display the amount encoded in the QR.
+- State that outstanding amounts may change after document generation.
+- Provide a fresh current payment request action in the application.
+- Do not silently replace an original historical invoice total with today's balance.
+
+For original historical invoice downloads, omit the dynamic QR by default or present it only as a clearly separate current payment request section.
+
+For current payment request PDFs, regenerate the QR from the latest authoritative balance.
+
+If the invoice becomes paid or void before document generation completes, reject or refresh the stale request.
+
+Do not claim a previously downloaded QR can be remotely revoked.
+
+Scanning a QR does not record a payment.
+
+Opening a UPI app does not record a payment.
+
+The Shop Owner must verify actual receipt and use the existing payment recording workflow.
+
+Do not implement automatic bank reconciliation, payment gateway integration or UPI callbacks in Phase 7.
+
+## 30. UPI payment link action
+
+Provide a Pay via UPI action where appropriate.
+
+On supported mobile devices:
+
+- Open the generated UPI URI through a user-initiated action.
+
+On desktop:
+
+- Display the QR.
+- Display the UPI ID.
+- Allow copying the UPI ID.
+- Allow copying the payment amount.
+
+Do not automatically launch external payment applications without user interaction.
+
+If the device does not support UPI deep links, provide a clear fallback.
+
+Do not mark a payment successful based on browser focus changes or return navigation.
+
+## 31. WhatsApp phone number normalization
+
+Reuse existing customer mobile and alternate mobile information.
+
+Normalize WhatsApp destinations to an international digits-only phone number.
+
+For valid Indian ten-digit mobile numbers, use +91 by default.
+
+Handle existing +91 and 91 prefixes correctly.
+
+Do not duplicate the country code.
+
+Preserve support for valid international customer numbers where the application supports them.
+
+Reject invalid or ambiguous numbers.
+
+Do not guess a missing mobile number.
+
+Allow Shop Owner to select the primary or alternate mobile number where available.
+
+Display the intended recipient before opening WhatsApp.
+
+Do not expose customer mobile numbers to unauthorized employees.
+
+## 32. WhatsApp monthly bill sharing
+
+Implement manual WhatsApp sharing using the standard wa.me link with an encoded text message.
+
+Example message:
+
+Hello Ramesh Kumar,
+
+Your monthly milk bill for November 2026 is ready.
+
+Current month bill: ₹1,830
+Previous dues: ₹350
+Advance applied: ₹200
+Total payable at issue: ₹1,980
+
+Invoice No: INV-202611-0001
+Due Date: 08 December 2026
+
+Please find your milk bill attached, if shared separately.
+
+Thank you,
+Shree Dairy
+Powered by DailyDoodh
+
+Generate messages from authoritative document data.
+
+Clearly distinguish historical payable amounts from current outstanding amounts.
+
+If the message includes current outstanding, include an as-of date.
+
+Do not hardcode example values.
+
+Allow Shop Owner to review and edit the message before sharing.
+
+Do not automatically send WhatsApp messages.
+
+## 33. WhatsApp payment receipt sharing
+
+Example:
+
+Hello Ramesh Kumar,
+
+We have received your payment of ₹1,000 on 01 December 2026.
+
+Payment Method: UPI
+Receipt No: RCPT-202612-0001
+
+Thank you for your payment.
+
+Shree Dairy
+Powered by DailyDoodh
+
+Include current outstanding only when explicitly requested and retrieved from the authoritative account service.
+
+For reversed payments, do not generate a normal payment confirmation message.
+
+Display an appropriate reversed-payment notice instead.
+
+Do not send a payment confirmation for an unposted payment.
+
+## 34. WhatsApp refund confirmation
+
+Example:
+
+Hello Ramesh Kumar,
+
+A refund of ₹300 has been recorded on 01 December 2026.
+
+Refund Reference: [existing refund reference]
+Refund Method: UPI
+
+Please contact us if you have any questions.
+
+Thank you,
+Shree Dairy
+
+Use existing posted refund records only.
+
+Do not claim a bank transfer has settled if the system only records a refund operation.
+
+Do not initiate a refund through WhatsApp sharing.
+
+## 35. WhatsApp outstanding payment reminders
+
+Provide manual reminder templates.
+
+Template types:
+
+- Friendly reminder.
+- Due today.
+- Overdue payment.
+- Monthly bill available.
+- Payment confirmation.
+- Refund confirmation.
+
+Friendly reminder example:
+
+Hello Ramesh Kumar,
+
+This is a friendly reminder that your milk account has an outstanding balance of ₹980 as of 01 December 2026.
+
+You may pay using UPI ID: [shop UPI ID].
+
+Thank you for your continued support.
+
+Shree Dairy
+
+Rules:
+
+- Retrieve current outstanding before generating the reminder.
+- Do not generate a dues reminder for a fully settled account.
+- Do not generate a dues reminder for an advance-only account.
+- Clearly identify the balance date.
+- Do not send repeated reminders automatically.
+- Do not implement scheduled reminders or bulk automated WhatsApp messaging in Phase 7.
+- Allow the owner to review the message and recipient.
+
+## 36. PDF attachment sharing limitations
+
+A wa.me text URL cannot automatically attach a local PDF file.
+
+Implement honest, supported sharing workflows.
+
+### Native file sharing
+
+When supported by the browser:
+
+- Generate the PDF.
+- Create a File object.
+- Check navigator.canShare with the file.
+- Use navigator.share from a valid user interaction.
+- Allow the user to choose WhatsApp or another supported sharing application.
+
+Handle user cancellation gracefully.
+
+Account for browser user-activation requirements.
+
+If necessary, prepare the PDF first and provide a separate Share PDF button.
+
+### Desktop and unsupported browser fallback
+
+- Download PDF.
+- Open WhatsApp with a prepared text message.
+- Instruct the owner to attach the downloaded PDF manually.
+
+Provide a Copy Message action.
+
+Do not claim PDF attachment was automatically sent.
+
+Do not claim WhatsApp delivery or read status.
+
+Do not create publicly accessible permanent invoice links merely to simplify sharing.
+
+WhatsApp Business Cloud API, MSG91, Twilio and other automated messaging providers are outside Phase 7.
+
+## 37. WhatsApp template settings
+
+Provide optional editable templates per shop.
+
+Supported template placeholders may include:
+
+- customerName.
+- customerCode.
+- shopName.
+- billingMonth.
+- invoiceNumber.
+- invoiceTotal.
+- previousDues.
+- advanceApplied.
+- payableAtIssue.
+- currentOutstanding.
+- paymentAmount.
+- paymentMethod.
+- receiptNumber.
+- refundAmount.
+- refundReference.
+- dueDate.
+- upiId.
+- balanceAsOfDate.
+
+Use a strict placeholder allowlist.
+
+Reject unknown placeholders or clearly highlight them.
+
+Do not execute template content as JavaScript or HTML.
+
+Provide a preview using sample data.
+
+Limit message length.
+
+Do not expose internal database identifiers.
+
+Support English, Hindi and Telugu templates.
+
+Do not automatically overwrite existing customized templates when defaults change.
+
+## 38. Bulk monthly invoice PDF downloads
+
+Implement bulk invoice export from the existing Monthly Invoices page.
+
+Allow Shop Owner to select:
+
+- Billing month.
+- Individual invoices.
+- All matching eligible invoices.
+- Customer status.
+- Delivery route, where supported.
+- Invoice payment status.
+- Document language.
+- Include or exclude delivery annexure.
+
+Generate one PDF per selected invoice.
+
+Package PDFs into a ZIP archive.
+
+Suggested file naming:
+
+DailyDoodh_ShreeDairy_2026-11_Invoices.zip
+
+Individual file names:
+
+INV-202611-0001_CUST-0001.pdf
+
+Use safe sanitized filenames.
+
+Avoid including unnecessary personal information in filenames.
+
+Prevent duplicate filenames and ZIP path traversal.
+
+Bulk export must use existing invoices only.
+
+Do not generate missing financial invoices as part of document export.
+
+Do not silently skip failed documents.
+
+## 39. Bulk export resource safety
+
+Do not render thousands of PDFs concurrently in memory.
+
+Implement bounded processing.
+
+Recommended initial limits, configurable after runtime testing:
+
+- Maximum 100 invoices per bulk export job.
+- Maximum 2–3 concurrent PDF render operations per job.
+- One active bulk document export per shop, unless resource testing supports more.
+- Maximum archive size limit.
+- Maximum execution duration.
+- Safe cancellation and retry.
+
+Use streaming ZIP generation where supported.
+
+If the runtime cannot support long-running jobs, provide bounded batch downloads instead of unreliable background execution.
+
+For durable jobs, create a BulkDocumentJob model if required.
+
+Suggested states:
+
+- QUEUED.
+- RUNNING.
+- COMPLETED.
+- PARTIALLY_COMPLETED.
+- FAILED.
+- CANCELLED.
+- EXPIRED.
+
+Track:
+
+- Requested count.
+- Completed count.
+- Failed count.
+- Progress.
+- Job ownership.
+- Created time.
+- Expiry time.
+- Sanitized failure reasons.
+
+Use existing durable job patterns where appropriate.
+
+Do not reuse or alter BulkBillingJob financial behavior.
+
+Store generated archives temporarily only.
+
+If durable file storage is unavailable, do not pretend an archive will survive a server restart.
+
+Use safe regeneration or a clearly documented synchronous export strategy.
+
+## 40. Bulk export results
+
+Display:
+
+- Total invoices selected.
+- PDFs generated.
+- PDFs failed.
+- Current progress.
+- Download ZIP.
+- Retry failed documents.
+- Cancel job, where supported.
+
+Include a manifest in partially completed archives.
+
+The manifest may contain:
+
+- Invoice number.
+- Customer code.
+- Export status.
+- Sanitized failure reason.
+
+Do not include unnecessary sensitive information.
+
+Bulk document generation must not modify invoice totals, statuses, ledger entries or financial counters.
+
+## 41. Regional language support
+
+Implement document language options:
+
+- English.
+- Hindi.
+- Telugu.
+
+Suggested locale identifiers:
+
+- en-IN.
+- hi-IN.
+- te-IN.
+
+Translate document labels and default message templates.
+
+Preserve customer names, shop names and product names as stored unless explicit localized names are available.
+
+Do not automatically transliterate or translate personal names.
+
+Use appropriate fonts for:
+
+- Latin.
+- Devanagari.
+- Telugu.
+
+Verify actual rendering of:
+
+- Conjunct characters.
+- Vowel marks.
+- Ligatures.
+- Currency symbols.
+- Line wrapping.
+- Mixed-language names.
+
+Example Hindi labels:
+
+- मासिक दूध बिल
+- भुगतान रसीद
+- ग्राहक का नाम
+- कुल देय राशि
+- प्राप्त भुगतान
+- शेष राशि
+
+Example Telugu labels:
+
+- నెలవారీ పాల బిల్లు
+- చెల్లింపు రసీదు
+- వినియోగదారుని పేరు
+- చెల్లించవలసిన మొత్తం
+- అందుకున్న చెల్లింపు
+- మిగిలిన మొత్తం
+
+Use Indian number formatting consistently.
+
+If the selected PDF renderer cannot reliably render a regional language, report the limitation and keep that PDF language unavailable until verified.
+
+Do not ship corrupted or unreadable regional-language PDFs.
+
+## 42. Backend API design
+
+Adapt route names to the existing repository.
+
+Suggested Shop Owner endpoints:
+
+GET /api/shop/document-settings
+
+PATCH /api/shop/document-settings
+
+POST /api/shop/document-settings/logo
+
+DELETE /api/shop/document-settings/logo
+
+GET /api/shop/invoices/:id/document-data
+
+POST /api/shop/invoices/:id/document-snapshot
+
+GET /api/shop/invoices/:id/pdf
+
+GET /api/shop/payments/:id/document-data
+
+POST /api/shop/payments/:id/document-snapshot
+
+GET /api/shop/payments/:id/pdf
+
+GET /api/shop/customer-refunds/:id/document-data
+
+POST /api/shop/customer-refunds/:id/document-snapshot
+
+GET /api/shop/customer-refunds/:id/pdf
+
+GET /api/shop/customers/:id/statement/pdf
+
+GET /api/shop/invoices/:id/payment-request
+
+GET /api/shop/customers/:id/payment-request
+
+POST /api/shop/documents/whatsapp-preview
+
+POST /api/shop/documents/share-event
+
+POST /api/shop/documents/bulk-export
+
+GET /api/shop/documents/bulk-export
+
+GET /api/shop/documents/bulk-export/:id
+
+GET /api/shop/documents/bulk-export/:id/download
+
+POST /api/shop/documents/bulk-export/:id/retry
+
+POST /api/shop/documents/bulk-export/:id/cancel
+
+GET /api/shop/documents/history
+
+Do not introduce redundant endpoints if equivalent endpoints already exist.
+
+Validate:
+
+- Object IDs.
+- Date ranges.
+- Language.
+- Paper size.
+- Document type.
+- Export limits.
+- Customer IDs.
+- Invoice IDs.
+- Payment IDs.
+- Refund IDs.
+
+Use strict Zod validation.
+
+GET document-data and financial summary endpoints must remain read-only.
+
+Any document preparation or audit mutation must be explicitly separated from financial mutations.
+
+## 43. PDF HTTP response requirements
+
+Return valid binary PDF responses.
+
+Use appropriate headers:
+
+- Content-Type: application/pdf.
+- Content-Disposition with a sanitized filename.
+- Cache-Control: private, no-store.
+- X-Content-Type-Options: nosniff.
+
+Use application/zip for ZIP downloads.
+
+Do not return base64-encoded PDFs in large JSON payloads unless a specific existing architecture requires it.
+
+Do not cache private financial documents in public CDNs.
+
+Do not allow service workers to persist financial document responses unintentionally.
+
+Preserve existing authentication cookie and CORS configuration.
+
+Handle generation errors without returning partially corrupted PDF files as successful responses.
+
+## 44. Tenant isolation and document authorization
+
+Every document request must derive shopId from the authenticated session.
+
+Never trust frontend-provided shopId.
+
+Verify source record ownership before rendering.
+
+Prevent:
+
+- Cross-shop invoice downloads.
+- Cross-shop payment receipt downloads.
+- Cross-shop refund receipt downloads.
+- Cross-shop statement downloads.
+- Cross-shop logo access.
+- Cross-shop bulk export downloads.
+- Cross-shop document history access.
+
+Reject unauthorized direct ObjectId requests.
+
+Use existing authorization middleware.
+
+Super Admin access must follow explicit existing platform policies.
+
+Do not grant unrestricted tenant financial document access merely because the user has a platform administrator role.
+
+Preserve existing subscription entitlement restrictions.
+
+Expired shops should retain authorized access to historical financial documents where existing read-only entitlement rules permit it.
+
+Document generation must not bypass restrictions on new financial writes.
+
+## 45. Delivery employee document permissions
+
+By default, Delivery Employees must not access:
+
+- Full customer statements.
+- Monthly invoice PDFs.
+- Other employees' payment receipts.
+- Customer refund receipts.
+- Shop-wide financial reports.
+- Bulk document exports.
+- Shop branding settings.
+
+If employee receipt sharing is introduced, limit it to explicitly authorized receipts for payments collected by that employee.
+
+Use existing:
+
+- canCollectPayment.
+- canViewAssignedCustomerBalance.
+- Shop-level employee collection setting.
+- Active employee status.
+- Assigned customer authorization.
+
+Add an optional dedicated permission such as canShareOwnPaymentReceipt only if required.
+
+Default any new permission to false for existing employees.
+
+Do not grant new permissions automatically.
+
+When canViewAssignedCustomerBalance=false, employee-facing receipts must omit:
+
+- Customer net balance.
+- Outstanding dues.
+- Available advance.
+- Allocation details.
+- Unpaid invoice information.
+- Other financial history.
+
+Temporary delivery coverage must not grant financial document access.
+
+Preserve authorization during retries and idempotent replay.
+
+Enforce all permissions on the backend.
+
+## 46. Frontend navigation
+
+Preserve the existing application navigation.
+
+Add document actions to existing pages rather than creating unnecessary duplicate screens.
+
+### Monthly Invoices page
+
+Add:
+
+- Download PDF.
+- Print.
+- WhatsApp.
+- Current payment request.
+- Bulk PDF download.
+
+### Invoice Detail page
+
+Add:
+
+- View original bill.
+- Download PDF.
+- Print A4.
+- Print compact bill.
+- Share PDF.
+- Open WhatsApp.
+- Show current UPI QR.
+- Optional detailed delivery annexure.
+
+### Payments page
+
+Add:
+
+- Download receipt.
+- Print receipt.
+- Share receipt.
+
+### Payment Detail page
+
+Add:
+
+- View receipt.
+- Download A4 receipt.
+- Print 58mm.
+- Print 80mm.
+- Share PDF.
+- Open WhatsApp.
+
+### Customer Ledger & Billing tab
+
+Add:
+
+- Download account statement.
+- Print statement.
+- Send payment reminder.
+- Show current account payment QR.
+- View refund receipt.
+
+### Shop Settings
+
+Add a Documents & Branding section.
+
+Include:
+
+- Logo.
+- Document colors.
+- Footer.
+- Language.
+- Paper size.
+- UPI configuration.
+- WhatsApp templates.
+- Live document preview.
+
+### Shop More page
+
+Add a Documents & Exports entry if appropriate.
+
+Avoid overcrowding mobile bottom navigation.
+
+## 47. Suggested frontend components
+
+Adapt to actual project structure.
+
+Potential components:
+
+- DocumentPreviewModal.tsx.
+- InvoiceDocumentPreview.tsx.
+- PaymentReceiptPreview.tsx.
+- RefundReceiptPreview.tsx.
+- CustomerStatementModal.tsx.
+- DocumentDownloadButton.tsx.
+- PrintDocumentButton.tsx.
+- PaperSizeSelector.tsx.
+- DocumentLanguageSelector.tsx.
+- UpiPaymentQrModal.tsx.
+- WhatsAppShareModal.tsx.
+- NativeFileShareButton.tsx.
+- BulkDocumentExportModal.tsx.
+- DocumentExportHistoryPage.tsx.
+- DocumentBrandingSettings.tsx.
+- ShopLogoUploader.tsx.
+- WhatsAppTemplateEditor.tsx.
+- DocumentStatusWatermark.tsx.
+
+Potential frontend service:
+
+- documentApi.ts.
+
+Use existing UI components, modal patterns, toast notifications, query utilities and error handling.
+
+Do not introduce a second unrelated UI design system.
+
+## 48. Responsive UI requirements
+
+Support:
+
+- 360px mobile.
+- 390px mobile.
+- 768px tablet.
+- 1366px desktop.
+
+Requirements:
+
+- Touch-friendly buttons.
+- No horizontal application overflow.
+- Scrollable PDF preview when needed.
+- Responsive modals.
+- Accessible form labels.
+- Keyboard navigation.
+- Visible focus indicators.
+- Loading skeletons.
+- Error messages.
+- Retry actions.
+- Disabled states during generation.
+- Safe mobile share behavior.
+
+Preserve existing payment customer selection functionality.
+
+Do not reintroduce the limit=200 customer API validation bug.
+
+Continue using supported server-side pagination.
+
+## 49. Document security requirements
+
+Protect against:
+
+- IDOR.
+- Cross-tenant data access.
+- XSS.
+- HTML injection.
+- Template injection.
+- SSRF.
+- Path traversal.
+- Malicious image uploads.
+- Oversized image decompression.
+- Excessive PDF generation.
+- ZIP archive abuse.
+- Unbounded date-range exports.
+- Malicious filenames.
+- Unauthorized WhatsApp recipient selection.
+- Sensitive information leakage.
+
+Apply appropriate rate limits to:
+
+- Individual PDF generation.
+- Bulk PDF export.
+- Logo upload.
+- Statement generation.
+- Payment QR generation.
+
+Do not log secrets or full financial documents.
+
+Do not expose MongoDB URIs, JWT secrets, administrator credentials or private keys in client bundles.
+
+Use existing CSRF protection for state-changing document operations.
+
+## 50. Financial acceptance example — Monthly invoice
+
+Use isolated test fixtures.
+
+Customer receives:
+
+- Cow milk: 26 litres at ₹60 = ₹1,560.
+- Extra milk: 2 litres at ₹60 = ₹120.
+- Curd: 2 kilograms at ₹75 = ₹150.
+
+Expected invoice total: ₹1,830.
+
+Previous outstanding: ₹350.
+
+Advance applied at invoice issue: ₹200.
+
+Expected total payable at issue: ₹1,980.
+
+Verify:
+
+- PDF invoice total is ₹1,830.
+- Previous outstanding is separately displayed.
+- Advance is separately displayed.
+- Total payable at issue is ₹1,980.
+- Previous dues are not posted again.
+- Advance is not deducted twice.
+- PDF generation does not modify ledger balances.
+- PDF generation does not create an additional invoice.
+- Original financial document remains stable after product price changes.
+
+## 51. Financial acceptance example — Current payment QR
+
+Continue the isolated example.
+
+Current account outstanding: ₹1,980.
+
+Record an actual test payment of ₹1,000 using the existing payment service.
+
+Expected current account outstanding: ₹980.
+
+Verify:
+
+- Original invoice PDF retains the original issue-time figures.
+- Fresh account payment request QR contains ₹980.00.
+- Current outstanding summary shows ₹980.
+- Payment receipt shows ₹1,000 received.
+- No additional payment is recorded during QR generation.
+
+Record the remaining ₹980 using the existing payment service.
+
+Expected account outstanding: ₹0.
+
+Verify:
+
+- Current payment request is unavailable or clearly shows no payment required.
+- No new dynamic payment QR is generated.
+- Original historical invoice remains downloadable.
+
+Test invoice-specific QR separately using the actual invoice outstanding rather than the total account outstanding.
+
+## 52. Historical document integrity tests
+
+Test:
+
+- Product price changed after invoice posting.
+- Customer name changed after invoice posting.
+- Customer address changed.
+- Shop logo changed.
+- Shop name changed.
+- Shop UPI ID changed.
+- Payment allocation changed.
+- Payment reversed.
+- Invoice voided.
+- Invoice reissued.
+- Customer partially refunded.
+
+Verify original financial snapshots remain unchanged.
+
+Verify current status overlays are accurate and clearly labeled.
+
+For legacy records without original snapshots, verify reconstructed documents identify their limitations.
+
+Do not modify historical financial records to make a document appear complete.
+
+## 53. Document generation regression tests
+
+Add targeted tests covering:
+
+- Valid invoice PDF response.
+- Valid payment receipt PDF.
+- Valid refund receipt PDF.
+- Valid customer statement PDF.
+- A4 page size.
+- 58mm paper dimensions.
+- 80mm paper dimensions.
+- Multi-page invoices.
+- Repeating table headers.
+- Long customer names.
+- Long addresses.
+- Large monetary amounts.
+- Indian number formatting.
+- Amount in words.
+- ₹ symbol rendering.
+- Historical rate snapshots.
+- Invoice void watermark.
+- Payment reversal watermark.
+- Supplemental invoice references.
+- Legacy snapshot handling.
+- Logo fallback.
+- Invalid logo rejection.
+- English document rendering.
+- Hindi document rendering.
+- Telugu document rendering.
+
+Verify actual generated PDF content where possible.
+
+Do not treat a valid PDF file header alone as proof of correct document rendering.
+
+## 54. UPI QR regression tests
+
+Test:
+
+- Valid UPI ID.
+- Invalid UPI ID.
+- Missing UPI settings.
+- Correct payee name encoding.
+- Exact two-decimal amount.
+- INR currency.
+- Invoice-specific outstanding amount.
+- Customer account outstanding amount.
+- Partial payment changes current amount.
+- Fully paid invoice has no payment-request QR.
+- Void invoice has no payment-request QR.
+- Advance-only account has no payment-request QR.
+- No negative amount.
+- No unexpected personal data in the URI.
+- No third-party QR generation request.
+- No financial writes during QR generation.
+
+Decode generated QR images in tests where practical and compare the actual encoded URI with expected values.
+
+## 55. WhatsApp regression tests
+
+Test:
+
+- Indian ten-digit mobile normalization.
+- Existing +91 number.
+- Existing 91 prefix.
+- International phone number.
+- Invalid phone number.
+- Missing phone number.
+- Correct message URL encoding.
+- Invoice message accuracy.
+- Payment receipt message accuracy.
+- Refund message accuracy.
+- Current outstanding reminder.
+- Zero outstanding reminder blocked.
+- Advance-only reminder blocked.
+- Reversed payment message handling.
+- Native file sharing capability detection.
+- Unsupported browser fallback.
+- Share cancellation handling.
+- Unknown template placeholder rejection.
+- Cross-shop document sharing rejection.
+
+Do not send real WhatsApp messages during automated tests.
+
+## 56. Financial non-mutation regression tests
+
+Before document generation, capture relevant financial state.
+
+After each operation, compare:
+
+- Invoice count.
+- Invoice totals.
+- Payment count.
+- Refund count.
+- Ledger entry count.
+- Ledger balances.
+- Payment allocations.
+- CustomerAccountBalance.
+- Financial counters.
+- Billing locks.
+- Billing period status.
+
+Operations to test:
+
+- Invoice preview.
+- Invoice PDF download.
+- Repeated invoice download.
+- Payment receipt download.
+- Refund receipt download.
+- Statement download.
+- Thermal print preparation.
+- QR generation.
+- WhatsApp preview.
+- Share request audit.
+- Bulk ZIP export.
+
+Expected result:
+
+Zero financial accounting changes.
+
+Only explicitly permitted document metadata, document snapshots, assets, export jobs and document audit records may change.
+
+## 57. Security and permission tests
+
+Test:
+
+- Shop Owner accesses own invoice.
+- Shop Owner cannot access another shop invoice.
+- Shop Owner cannot access another shop payment receipt.
+- Shop Owner cannot access another shop refund receipt.
+- Shop Owner cannot access another shop customer statement.
+- Unauthorized employee invoice access rejected.
+- Employee balance privacy preserved.
+- Temporary coverage financial access rejected.
+- Expired shop historical document access follows existing entitlement policy.
+- Unauthorized branding update rejected.
+- Invalid logo upload rejected.
+- Cross-tenant export download rejected.
+- Oversized export rejected.
+- Invalid date range rejected.
+- Unauthenticated PDF download rejected.
+
+Use existing authentication and security test infrastructure.
+
+## 58. Bulk document export tests
+
+Test:
+
+- One invoice.
+- Multiple invoices.
+- Maximum permitted batch size.
+- Batch size above configured limit.
+- Duplicate selected IDs.
+- Invalid invoice ID.
+- Cross-shop invoice ID.
+- Partial rendering failure.
+- Retry failed document.
+- Safe cancellation.
+- Archive filename sanitization.
+- Individual PDF filename uniqueness.
+- Archive expiry.
+- Unauthorized download.
+- Resource limits.
+- Restart behavior if durable jobs are implemented.
+
+Verify each generated PDF corresponds to the correct invoice.
+
+Verify no invoice or payment records are created during bulk export.
+
+## 59. Pending customer refund acceptance
+
+Customer refund manual acceptance is still pending from Phase 6.
+
+Use isolated test data only.
+
+Scenario:
+
+- Initial balance: ₹0.
+- Advance payment: ₹1,000.
+- Refund: ₹300.
+- Expected remaining refundable advance: ₹700.
+- Attempt additional refund of ₹800.
+- Expected rejection.
+
+Verify:
+
+- Refund action is available to authorized owner.
+- Refund is recorded exactly once.
+- Available advance reduces correctly.
+- Ledger entry is correct.
+- Financial report is correct.
+- Excess refund is rejected.
+- Duplicate operation replay does not create another refund.
+- Financial reconciliation remains healthy.
+- Refund receipt PDF matches the posted refund.
+
+Do not modify refund calculations unless a confirmed defect is discovered.
+
+If the refund test cannot be executed, retain it as a production release blocker.
+
+## 60. Isolated live MongoDB regression
+
+The previous 11 live integration tests passed before the customer selection fix.
+
+A fresh post-fix regression run remains required.
+
+Use only:
+
+MONGODB_TEST_URI
+
+MONGODB_TEST_DB_NAME=dailydoodh_test
+
+Validate:
+
+- Exact isolated database name.
+- Restricted test database credentials.
+- Replica-set transaction support.
+- No fallback to dailydoodh.
+- Safe test fixture setup and cleanup.
+
+Execute all existing 11 live tests.
+
+Add targeted live document tests where appropriate.
+
+Never print MongoDB credentials.
+
+If test credentials are unavailable in the agent shell, report NOT EXECUTED.
+
+Do not claim live verification based on mocked tests or runtime health alone.
+
+Do not expose secrets through temporary public endpoints.
+
+## 61. Browser and mobile acceptance
+
+Perform actual browser testing where supported.
+
+Shop Owner flows:
+
+1. Open an existing monthly invoice.
+2. Preview A4 bill.
+3. Download PDF.
+4. Open the downloaded PDF.
+5. Verify product quantities and rates.
+6. Verify previous dues and advance information.
+7. Print A4 invoice.
+8. Preview compact thermal bill.
+9. Download payment receipt.
+10. Print 58mm receipt.
+11. Print 80mm receipt.
+12. Generate current invoice payment QR.
+13. Generate current account payment QR.
+14. Decode QR and verify amount and payee.
+15. Open WhatsApp with prepared message.
+16. Verify manual PDF attachment fallback.
+17. Verify native file sharing on supported devices.
+18. Download customer statement.
+19. Download bulk invoice ZIP.
+20. Open individual PDFs from ZIP.
+21. Update shop branding.
+22. Upload and replace shop logo.
+23. Verify historical document stability.
+24. Preview Hindi documents.
+25. Preview Telugu documents.
+26. Verify customer refund receipt.
+27. Verify reversed payment receipt.
+28. Verify void invoice watermark.
+
+Test at:
+
+- 360px.
+- 390px.
+- 768px.
+- 1366px.
+
+Verify actual PDF rendering visually.
+
+Verify Indic script shaping visually.
+
+If physical thermal printers are unavailable, distinguish print layout verification from physical printer verification.
+
+Do not claim hardware printing passed unless actually tested.
+
+## 62. Existing application regression
+
+Verify all existing modules continue working:
+
+- Super Admin login.
+- Shop Owner login.
+- Delivery Employee login.
+- Shop management.
+- Customer management.
+- Employee management.
+- Delivery routes.
+- Product management.
+- Product pricing.
+- Customer subscriptions.
+- Daily delivery generation.
+- Delivery completion.
+- Customer vacations.
+- Temporary quantity changes.
+- Employee leave.
+- Temporary delivery coverage.
+- Shop holidays.
+- Monthly invoice generation.
+- Bulk billing.
+- Payment customer selection.
+- Partial payments.
+- Advance payments.
+- Payment allocation.
+- Payment unallocation.
+- Payment reversal.
+- Customer refunds.
+- Invoice void and reissue.
+- Expenses.
+- Financial reports.
+- CSV exports.
+- Financial reconciliation.
+
+Do not regress existing authentication, CSRF, tenant isolation or transaction safety.
+
+## 63. Performance requirements
+
+Ensure:
+
+- Normal invoice PDF generation completes within a reasonable runtime budget.
+- No unnecessary N+1 database queries.
+- Bulk export concurrency is bounded.
+- Large statements have safe date-range and row limits.
+- Font loading is efficient.
+- Logo images are optimized.
+- PDF dependencies are not unnecessarily included in the main frontend bundle.
+- Heavy document preview components are lazy-loaded where appropriate.
+- Repeated document downloads do not create excessive permanent database records.
+- Temporary assets expire safely.
+
+Measure actual generation time and memory consumption using representative test fixtures.
+
+Report measured results rather than inventing performance figures.
+
+## 64. Environment configuration
+
+Preserve all existing environment variables.
+
+Do not change:
+
+- MONGODB_URI.
+- MONGODB_DB_NAME.
+- JWT_SECRET.
+- Existing administrator credentials.
+- Existing authentication cookie settings.
+
+Keep:
+
+ENABLE_ADMIN_BOOTSTRAP=false
+
+Phase 7 should not require a paid external API for core PDF generation, QR generation or manual WhatsApp sharing.
+
+If additional optional environment variables are required, document them in .env.example with safe defaults.
+
+Possible configurable limits:
+
+- DOCUMENT_MAX_BULK_ITEMS.
+- DOCUMENT_RENDER_CONCURRENCY.
+- DOCUMENT_MAX_LOGO_BYTES.
+- DOCUMENT_EXPORT_TTL_MINUTES.
+- DOCUMENT_MAX_STATEMENT_ROWS.
+
+Use existing configuration conventions.
+
+Do not expose server-only configuration to the client unnecessarily.
+
+## 65. Database migration and indexes
+
+Use safe additive changes only.
+
+If new models are required, create only necessary collections and indexes.
+
+Potential models:
+
+- DocumentSettings.
+- DocumentAsset.
+- DocumentSnapshot.
+- DocumentAuditEvent.
+- BulkDocumentJob.
+
+Reuse existing Shop settings instead of introducing DocumentSettings if that is more consistent with the current architecture.
+
+Do not create all proposed models automatically without evaluating necessity.
+
+For existing shops:
+
+- Missing optional settings must resolve safely.
+- Existing invoices remain valid.
+- Existing payments remain valid.
+- Existing refunds remain valid.
+- Existing customer ledger records remain valid.
+
+Do not automatically backfill every historical document.
+
+Use existing non-destructive index verification infrastructure.
+
+TTL indexes may be used only for explicitly temporary document export artifacts or job metadata where appropriate.
+
+Never add TTL indexes to financial records, immutable snapshots or required audit history.
+
+## 66. Build and automated verification
+
+Run the existing project commands:
+
+npm test
+
+npm run lint
+
+npm run build
+
+bun audit
+
+Use the existing package manager and lockfile conventions.
+
+Verify:
+
+- All existing 93 passing tests remain passing.
+- New Phase 7 tests pass.
+- No TypeScript errors.
+- Production build succeeds.
+- No new dependency vulnerabilities.
+- Client bundle contains no secrets.
+- Application health ready: true.
+- MongoDB transaction support remains enabled.
+- Existing database name remains dailydoodh.
+- Foundation index issues remain zero.
+- ENABLE_ADMIN_BOOTSTRAP=false.
+
+Do not suppress failing tests to achieve a passing report.
+
+Do not remove existing test coverage.
+
+Report exact test counts.
+
+## 67. Production release gates
+
+Phase 7 development is authorized.
+
+Production release remains blocked until:
+
+1. Customer refund manual acceptance passes.
+2. All 11 existing isolated live MongoDB tests pass again after the customer selection fix and Phase 7 changes.
+3. New Phase 7 document tests pass.
+4. Actual PDF visual verification passes.
+5. UPI QR amount and recipient verification passes.
+6. Tenant isolation verification passes.
+7. Employee financial privacy verification passes.
+8. Browser and mobile acceptance passes.
+9. Financial non-mutation regression passes.
+10. Existing database integrity audit remains healthy.
+
+Do not perform production deployment.
+
+Do not automatically enable real customer payment collection, refund operations or public financial document access as part of this development phase.
+
+## 68. Out-of-scope functionality
+
+Do not implement:
+
+- Automatic WhatsApp Business API messaging.
+- SMS gateway integration.
+- Automated payment reminders.
+- Scheduled bulk WhatsApp messages.
+- Payment gateway integration.
+- Automatic UPI payment verification.
+- Bank reconciliation.
+- GST tax calculation engine.
+- Native Android Bluetooth printing.
+- Direct ESC/POS printer communication.
+- Offline synchronization.
+- New SaaS payment plans.
+- Production deployment.
+- Phase 8 analytics.
+- Phase 9 monetization.
+- Phase 10 mobile/offline implementation.
+
+Prepare reusable interfaces for future phases without implementing unrelated functionality.
+
+## 69. Final implementation report
+
+After completing Phase 7, provide a detailed report containing:
+
+1. Phase 7 implementation summary.
+2. Existing repository audit findings.
+3. Files created.
+4. Files modified.
+5. New dependencies and reasons.
+6. Database models created or extended.
+7. Additive indexes introduced.
+8. Data preservation confirmation.
+9. Invoice PDF implementation.
+10. Payment receipt implementation.
+11. Refund receipt implementation.
+12. Customer statement implementation.
+13. Original document snapshot strategy.
+14. Legacy document compatibility.
+15. Shop branding implementation.
+16. Logo upload and security.
+17. A4 print implementation.
+18. 58mm thermal layout.
+19. 80mm thermal layout.
+20. UPI QR implementation.
+21. QR amount and payee verification.
+22. WhatsApp message implementation.
+23. Native file sharing implementation.
+24. Manual attachment fallback.
+25. Bulk PDF ZIP implementation.
+26. Export resource limits.
+27. English document verification.
+28. Hindi document verification.
+29. Telugu document verification.
+30. Backend API endpoints.
+31. Frontend routes and components.
+32. Tenant isolation verification.
+33. Employee permission verification.
+34. Financial non-mutation verification.
+35. Customer refund acceptance result.
+36. Automated test results.
+37. Actual isolated live MongoDB test results.
+38. Browser and mobile verification.
+39. Actual PDF visual verification.
+40. Physical thermal printer verification, if performed.
+41. Build and TypeScript results.
+42. Dependency audit.
+43. Client bundle security scan.
+44. Runtime health.
+45. Administrator bootstrap status.
+46. Remaining limitations.
+47. Remaining production release blockers.
+48. Phase 8 readiness recommendation.
+
+Clearly distinguish:
+
+- Implemented.
+- Mocked test verified.
+- Live MongoDB verified.
+- Browser verified.
+- PDF visually verified.
+- Physical printer verified.
+- Not executed.
+- Failed.
+
+Do not claim unsupported verification.
+
+## 70. Final acceptance instruction
+
+Complete Phase 7 incrementally.
+
+Preserve all existing data and functionality.
+
+Use the existing financial engine as the only source of financial truth.
+
+Ensure document generation and sharing never create duplicate invoices, payments, refunds or ledger entries.
+
+Keep administrator bootstrap disabled.
+
+Retain all pending production release gates.
+
+Stop after Phase 7 implementation and verification.
+
+Do not start Phase 8.
+
+Do not perform production deployment.

@@ -1,0 +1,1030 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Copy,
+  KeyRound,
+  Phone,
+  RotateCcw,
+  ShieldCheck,
+  UserX,
+  X,
+} from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { LoadingState } from '../../components/LoadingState';
+import { StatusText } from '../../components/StatusText';
+import { useAuth } from '../../hooks/useAuth';
+import { AppShell } from '../../layouts/AppShell';
+import { ApiClientError } from '../../services/apiClient';
+import { routeApi } from '../../services/routeApi';
+import { shopEmployeeApi } from '../../services/shopEmployeeApi';
+import type { DeliveryShift, EmployeePermissions } from '../../types/api';
+import {
+  buildTelHref,
+  formatIstDate,
+  formatMobileDisplay,
+} from '../../utils/formatters';
+import { EmployeeLeaveTab } from './EmployeeLeaveTab';
+
+type EmpTab = 'profile' | 'customers' | 'leaves' | 'history';
+
+export function EmployeeDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const { subscriptionState } = useAuth();
+  const isReadOnly = subscriptionState?.isReadOnly ?? false;
+  const queryClient = useQueryClient();
+
+  const [tab, setTab] = useState<EmpTab>('profile');
+  const [banner, setBanner] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const [profileForm, setProfileForm] = useState({
+    fullName: '',
+    mobile: '',
+    email: '',
+    whatsappNumber: '',
+    locality: '',
+    address: '',
+    preferredShift: 'MORNING' as DeliveryShift,
+    joiningDate: '',
+    notes: '',
+    assignedRouteIds: [] as string[],
+  });
+
+  const [perms, setPerms] = useState<EmployeePermissions>({
+    canViewAssignedCustomers: true,
+    canMarkDelivery: true,
+    canUpdateDeliveredQuantity: false,
+    canRecordCustomerCancellation: false,
+    canCollectPayment: false,
+    canViewAssignedCustomerBalance: false,
+    canAddExtraDeliveryItems: false,
+    canUndoOwnDelivery: false,
+    canBulkMarkDelivery: false,
+  });
+
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetGenerate, setResetGenerate] = useState(true);
+  const [resetCustomPassword, setResetCustomPassword] = useState('');
+  const [generatedResetPw, setGeneratedResetPw] = useState<string | null>(null);
+  const [copiedPw, setCopiedPw] = useState(false);
+
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deactivateReason, setDeactivateReason] = useState('');
+  const [reassignmentAction, setReassignmentAction] = useState<
+    'REASSIGN' | 'UNASSIGN'
+  >('UNASSIGN');
+  const [targetEmployeeId, setTargetEmployeeId] = useState('');
+
+  const detailQuery = useQuery({
+    queryKey: ['shop-employee-detail', id],
+    queryFn: () => shopEmployeeApi.getDetail(id!),
+    enabled: Boolean(id),
+  });
+
+  const allEmployeesQuery = useQuery({
+    queryKey: ['shop-employees', 'ACTIVE', 'for-reassign'],
+    queryFn: () => shopEmployeeApi.list({ status: 'ACTIVE', limit: 100 }),
+  });
+
+  const routesQuery = useQuery({
+    queryKey: ['shop-routes', 'ACTIVE'],
+    queryFn: () => routeApi.list('ACTIVE'),
+  });
+
+  const customersQuery = useQuery({
+    queryKey: ['shop-employee-customers', id],
+    queryFn: () => shopEmployeeApi.getCustomers(id!),
+    enabled: Boolean(id) && tab === 'customers',
+  });
+
+  const historyQuery = useQuery({
+    queryKey: ['shop-employee-history', id],
+    queryFn: () => shopEmployeeApi.getHistory(id!),
+    enabled: Boolean(id) && tab === 'history',
+  });
+
+  useEffect(() => {
+    const emp = detailQuery.data?.employee;
+    if (!emp) return;
+    setProfileForm({
+      fullName: emp.fullName,
+      mobile: emp.mobile,
+      email: emp.email ?? '',
+      whatsappNumber: emp.whatsappNumber ?? '',
+      locality: emp.locality ?? '',
+      address: emp.address ?? '',
+      preferredShift: emp.preferredShift,
+      joiningDate: emp.joiningDate,
+      notes: emp.notes ?? '',
+      assignedRouteIds: emp.assignedRouteIds ?? [],
+    });
+    setPerms({ ...emp.permissions });
+  }, [detailQuery.data]);
+
+  const updateProfileMutation = useMutation({
+    mutationFn: () =>
+      shopEmployeeApi.update(id!, {
+        fullName: profileForm.fullName.trim(),
+        mobile: profileForm.mobile.trim(),
+        email: profileForm.email.trim() || null,
+        whatsappNumber: profileForm.whatsappNumber.trim() || null,
+        locality: profileForm.locality.trim() || null,
+        address: profileForm.address.trim() || null,
+        preferredShift: profileForm.preferredShift,
+        joiningDate: profileForm.joiningDate,
+        notes: profileForm.notes.trim() || null,
+        assignedRouteIds: profileForm.assignedRouteIds,
+      }),
+    onSuccess: async () => {
+      setBanner({ type: 'success', text: 'Employee profile updated.' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shop-employee-detail', id] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
+      ]);
+    },
+    onError: (err) => {
+      setBanner({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to update employee profile.',
+      });
+    },
+  });
+
+  const updatePermsMutation = useMutation({
+    mutationFn: () => shopEmployeeApi.updatePermissions(id!, perms),
+    onSuccess: async () => {
+      setBanner({ type: 'success', text: 'Employee permissions updated.' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shop-employee-detail', id] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['shop-employee-history', id],
+        }),
+      ]);
+    },
+    onError: (err) => {
+      setBanner({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to update permissions.',
+      });
+    },
+  });
+
+  const resetPwMutation = useMutation({
+    mutationFn: () =>
+      shopEmployeeApi.resetPassword(id!, {
+        generateTempPassword: resetGenerate,
+        temporaryPassword: resetGenerate ? undefined : resetCustomPassword,
+      }),
+    onSuccess: (res) => {
+      setResetModalOpen(false);
+      setResetCustomPassword('');
+      if (res.temporaryPassword) {
+        setGeneratedResetPw(res.temporaryPassword);
+      } else {
+        setBanner({ type: 'success', text: res.message });
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ['shop-employee-detail', id],
+      });
+    },
+    onError: (err) => {
+      setBanner({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to reset employee password.',
+      });
+    },
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: (payload: {
+      status: 'ACTIVE' | 'INACTIVE';
+      reason?: string;
+      reassignmentAction?: 'REASSIGN' | 'UNASSIGN';
+      targetEmployeeId?: string;
+    }) => shopEmployeeApi.updateStatus(id!, payload),
+    onSuccess: async (res) => {
+      setDeactivateOpen(false);
+      setBanner({
+        type: 'success',
+        text:
+          res.employee.status === 'INACTIVE'
+            ? `Employee deactivated.${
+                res.reassignedCustomersCount > 0
+                  ? ` Updated ${res.reassignedCustomersCount} customer assignment(s).`
+                  : ''
+              }`
+            : 'Employee reactivated. Note: previous customer assignments are not automatically restored.',
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shop-employee-detail', id] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
+        queryClient.invalidateQueries({ queryKey: ['customers'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-subscription'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['shop-employee-history', id],
+        }),
+      ]);
+    },
+    onError: (err) => {
+      setBanner({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to update employee status.',
+      });
+    },
+  });
+
+  const emp = detailQuery.data?.employee;
+  const account = detailQuery.data?.account;
+  const assignedCustomersCount = detailQuery.data?.assignedCustomersCount ?? 0;
+  const otherActiveEmployees = (allEmployeesQuery.data?.items ?? []).filter(
+    (e) => e._id !== id && e.status === 'ACTIVE'
+  );
+  const telHref = buildTelHref(emp?.mobile);
+
+  const handleDeactivateSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (
+      assignedCustomersCount > 0 &&
+      reassignmentAction === 'REASSIGN' &&
+      !targetEmployeeId
+    ) {
+      setBanner({
+        type: 'error',
+        text: 'Select an active employee to receive reassigned customers.',
+      });
+      return;
+    }
+    statusMutation.mutate({
+      status: 'INACTIVE',
+      reason: deactivateReason.trim() || undefined,
+      reassignmentAction:
+        assignedCustomersCount > 0 ? reassignmentAction : undefined,
+      targetEmployeeId:
+        assignedCustomersCount > 0 && reassignmentAction === 'REASSIGN'
+          ? targetEmployeeId
+          : undefined,
+    });
+  };
+
+  return (
+    <AppShell title={emp?.fullName ?? 'Employee Details'}>
+      <div className="space-y-5">
+        <Link
+          to="/shop/employees"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back to Employees</span>
+        </Link>
+
+        {detailQuery.isLoading && <LoadingState label="Loading employee details" />}
+
+        {detailQuery.isError && (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            {detailQuery.error instanceof Error
+              ? detailQuery.error.message
+              : 'Unable to load employee.'}
+          </div>
+        )}
+
+        {banner && (
+          <div
+            className={`rounded-2xl border p-3.5 text-xs font-medium flex items-center justify-between ${
+              banner.type === 'error'
+                ? 'border-red-200 bg-red-50 text-red-800'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            }`}
+            role="status"
+          >
+            <span>{banner.text}</span>
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              className="cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {emp && (
+          <>
+            {/* Header */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="font-mono text-xs font-semibold text-slate-500">
+                    {emp.employeeCode} · Joined {emp.joiningDate}
+                  </p>
+                  <h2 className="mt-1 text-xl font-bold text-slate-900">
+                    {emp.fullName}
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-600">
+                    <span className="font-mono">
+                      {formatMobileDisplay(emp.mobile)}
+                    </span>{' '}
+                    · Assigned Customers:{' '}
+                    <strong className="font-mono text-slate-900">
+                      {assignedCustomersCount}
+                    </strong>
+                    {account?.lastLoginAt
+                      ? ` · Last login: ${formatIstDate(account.lastLoginAt, true)}`
+                      : ' · Never logged in yet'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusText status={emp.status} />
+                  {telHref && (
+                    <a
+                      href={telHref}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                      <span>Call</span>
+                    </a>
+                  )}
+                  {!isReadOnly && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setResetModalOpen(true)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        <span>Reset Password</span>
+                      </button>
+
+                      {emp.status === 'ACTIVE' ? (
+                        <button
+                          type="button"
+                          onClick={() => setDeactivateOpen(true)}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                        >
+                          <UserX className="h-3.5 w-3.5" />
+                          <span>Deactivate</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={statusMutation.isPending}
+                          onClick={() =>
+                            statusMutation.mutate({ status: 'ACTIVE' })
+                          }
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>Reactivate Employee</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Tabs */}
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+              {(
+                [
+                  ['profile', 'Profile & Permissions'],
+                  ['customers', `Assigned Customers (${assignedCustomersCount})`],
+                  ['leaves', 'Leaves & Coverage'],
+                  ['history', 'Audit & Assignment History'],
+                ] as Array<[EmpTab, string]>
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                    tab === key
+                      ? 'bg-teal-700 text-white'
+                      : 'bg-white border border-slate-200 text-slate-700'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === 'profile' && (
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    updateProfileMutation.mutate();
+                  }}
+                  className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 space-y-4"
+                >
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Employee Information
+                  </h3>
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Full Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        disabled={isReadOnly}
+                        value={profileForm.fullName}
+                        onChange={(e) =>
+                          setProfileForm((f) => ({
+                            ...f,
+                            fullName: e.target.value,
+                          }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Login Mobile
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        disabled={isReadOnly}
+                        value={profileForm.mobile}
+                        onChange={(e) =>
+                          setProfileForm((f) => ({
+                            ...f,
+                            mobile: e.target.value,
+                          }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm disabled:bg-slate-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Preferred Shift
+                      </label>
+                      <select
+                        disabled={isReadOnly}
+                        value={profileForm.preferredShift}
+                        onChange={(e) =>
+                          setProfileForm((f) => ({
+                            ...f,
+                            preferredShift: e.target.value as DeliveryShift,
+                          }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-50"
+                      >
+                        <option value="MORNING">Morning</option>
+                        <option value="EVENING">Evening</option>
+                        <option value="BOTH">Both</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Joining Date
+                      </label>
+                      <input
+                        type="date"
+                        disabled={isReadOnly}
+                        value={profileForm.joiningDate}
+                        onChange={(e) =>
+                          setProfileForm((f) => ({
+                            ...f,
+                            joiningDate: e.target.value,
+                          }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm disabled:bg-slate-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        WhatsApp Number
+                      </label>
+                      <input
+                        type="tel"
+                        disabled={isReadOnly}
+                        value={profileForm.whatsappNumber}
+                        onChange={(e) =>
+                          setProfileForm((f) => ({
+                            ...f,
+                            whatsappNumber: e.target.value,
+                          }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm disabled:bg-slate-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Email
+                      </label>
+                      <input
+                        type="email"
+                        disabled={isReadOnly}
+                        value={profileForm.email}
+                        onChange={(e) =>
+                          setProfileForm((f) => ({
+                            ...f,
+                            email: e.target.value,
+                          }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Locality / Address
+                      </label>
+                      <input
+                        type="text"
+                        disabled={isReadOnly}
+                        value={profileForm.address}
+                        onChange={(e) =>
+                          setProfileForm((f) => ({
+                            ...f,
+                            address: e.target.value,
+                          }))
+                        }
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <p className="text-xs font-medium text-slate-700 mb-1.5">
+                        Assigned Delivery Routes
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {(routesQuery.data ?? []).map((r) => {
+                          const checked = profileForm.assignedRouteIds.includes(
+                            r._id
+                          );
+                          return (
+                            <label
+                              key={r._id}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                disabled={isReadOnly}
+                                checked={checked}
+                                onChange={(e) =>
+                                  setProfileForm((f) => ({
+                                    ...f,
+                                    assignedRouteIds: e.target.checked
+                                      ? [...f.assignedRouteIds, r._id]
+                                      : f.assignedRouteIds.filter(
+                                          (x) => x !== r._id
+                                        ),
+                                  }))
+                                }
+                                className="h-3.5 w-3.5 rounded text-teal-700"
+                              />
+                              <span>
+                                {r.routeCode} · {r.routeName}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                  {!isReadOnly && (
+                    <div className="pt-2">
+                      <button
+                        type="submit"
+                        disabled={updateProfileMutation.isPending}
+                        className="min-h-[42px] rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                      >
+                        {updateProfileMutation.isPending
+                          ? 'Saving...'
+                          : 'Save Profile'}
+                      </button>
+                    </div>
+                  )}
+                </form>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    updatePermsMutation.mutate();
+                  }}
+                  className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 space-y-4 h-fit"
+                >
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-teal-700" />
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Backend-Enforced Permissions
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Delivery action flags enforce least-privilege access on today&apos;s
+                    delivery sheet. Payment flags prepare Phase 5 access.
+                  </p>
+                  <div className="space-y-2.5 text-xs">
+                    {(
+                      [
+                        [
+                          'canViewAssignedCustomers',
+                          'Can view assigned customers & addresses',
+                        ],
+                        ['canMarkDelivery', 'Can mark daily delivery'],
+                        [
+                          'canUpdateDeliveredQuantity',
+                          'Can adjust delivered quantity',
+                        ],
+                        [
+                          'canRecordCustomerCancellation',
+                          'Can record customer holiday/cancellation',
+                        ],
+                        [
+                          'canAddExtraDeliveryItems',
+                          'Can add extra delivery items on route',
+                        ],
+                        [
+                          'canUndoOwnDelivery',
+                          'Can undo own delivery within 15 minutes',
+                        ],
+                        [
+                          'canBulkMarkDelivery',
+                          'Can bulk mark assigned deliveries',
+                        ],
+                        ['canCollectPayment', 'Can collect customer payments (Phase 5)'],
+                        [
+                          'canViewAssignedCustomerBalance',
+                          'Can view assigned customer opening balance',
+                        ],
+                      ] as Array<[keyof EmployeePermissions, string]>
+                    ).map(([key, label]) => (
+                      <label
+                        key={key}
+                        className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={isReadOnly}
+                          checked={perms[key]}
+                          onChange={(e) =>
+                            setPerms((p) => ({
+                              ...p,
+                              [key]: e.target.checked,
+                            }))
+                          }
+                          className="mt-0.5 h-4 w-4 rounded text-teal-700"
+                        />
+                        <span className="font-medium text-slate-800">
+                          {label}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {!isReadOnly && (
+                    <button
+                      type="submit"
+                      disabled={updatePermsMutation.isPending}
+                      className="min-h-[42px] w-full rounded-xl border border-teal-700 px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"
+                    >
+                      {updatePermsMutation.isPending
+                        ? 'Updating...'
+                        : 'Save Permissions'}
+                    </button>
+                  )}
+                </form>
+              </div>
+            )}
+
+            {tab === 'customers' && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5">
+                <h3 className="text-sm font-semibold text-slate-900 mb-3">
+                  Customers Assigned to {emp.fullName}
+                </h3>
+                {customersQuery.isLoading ? (
+                  <LoadingState label="Loading assigned customers" />
+                ) : (customersQuery.data?.customers.length ?? 0) === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    No customers are currently assigned to this employee.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {customersQuery.data!.customers.map((c) => (
+                      <Link
+                        key={c._id}
+                        to={`/shop/customers/${c._id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs hover:bg-slate-50"
+                      >
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            <span className="font-mono text-slate-500">
+                              {c.customerCode}
+                            </span>{' '}
+                            · {c.fullName}
+                          </p>
+                          <p className="text-slate-600 mt-0.5">
+                            {c.addressLine1}
+                            {c.locality ? `, ${c.locality}` : ''}
+                          </p>
+                        </div>
+                        <StatusText status={c.status} />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {tab === 'history' && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Assignment & Security Audit History
+                </h3>
+                {historyQuery.isLoading ? (
+                  <LoadingState label="Loading employee history" />
+                ) : (
+                  <div className="space-y-2.5 text-xs">
+                    {(historyQuery.data?.auditLogs ?? []).map((log) => (
+                      <div
+                        key={log._id}
+                        className="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2"
+                      >
+                        <span className="font-semibold text-slate-900">
+                          {log.action}
+                        </span>
+                        <span className="font-mono text-slate-500">
+                          {formatIstDate(log.createdAt, true)}
+                        </span>
+                      </div>
+                    ))}
+                    {(historyQuery.data?.assignmentEvents ?? []).map((ev) => (
+                      <div
+                        key={ev._id}
+                        className="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2"
+                      >
+                        <span>
+                          Customer reassignment ({ev.reason || 'Transfer'})
+                        </span>
+                        <span className="font-mono text-slate-500">
+                          {ev.effectiveDate}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {tab === 'leaves' && (
+              <EmployeeLeaveTab
+                employee={emp}
+                otherActiveEmployees={otherActiveEmployees}
+                routes={routesQuery.data ?? []}
+                isReadOnly={isReadOnly}
+              />
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Deactivate Employee Modal */}
+      {deactivateOpen && emp && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h2 className="text-base font-semibold text-slate-900">
+                Deactivate {emp.fullName}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDeactivateOpen(false)}
+                aria-label="Close"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleDeactivateSubmit} className="p-5 space-y-4">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 space-y-1.5">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                  <p className="font-semibold">
+                    Immediate Session Revocation & Slot Release
+                  </p>
+                </div>
+                <p>
+                  Deactivating revokes all active login sessions immediately,
+                  preserves historical records, and releases 1 employee plan
+                  slot. Customers are never deactivated when staff leave.
+                </p>
+              </div>
+
+              {assignedCustomersCount > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3 text-xs">
+                  <p className="font-semibold text-slate-900">
+                    This employee has{' '}
+                    <span className="font-mono text-red-700">
+                      {assignedCustomersCount}
+                    </span>{' '}
+                    assigned customer(s). Choose how to handle them:
+                  </p>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="reassignChoice"
+                      checked={reassignmentAction === 'REASSIGN'}
+                      onChange={() => setReassignmentAction('REASSIGN')}
+                      className="text-teal-700"
+                    />
+                    <span>Reassign all to another active employee</span>
+                  </label>
+                  {reassignmentAction === 'REASSIGN' && (
+                    <select
+                      required
+                      value={targetEmployeeId}
+                      onChange={(e) => setTargetEmployeeId(e.target.value)}
+                      className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                    >
+                      <option value="">Select replacement employee...</option>
+                      {otherActiveEmployees.map((other) => (
+                        <option key={other._id} value={other._id}>
+                          {other.employeeCode} · {other.fullName}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="reassignChoice"
+                      checked={reassignmentAction === 'UNASSIGN'}
+                      onChange={() => setReassignmentAction('UNASSIGN')}
+                      className="text-teal-700"
+                    />
+                    <span>Move customers to Unassigned state</span>
+                  </label>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Reason (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={deactivateReason}
+                  onChange={(e) => setDeactivateReason(e.target.value)}
+                  placeholder="e.g. Left job"
+                  className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeactivateOpen(false)}
+                  className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={statusMutation.isPending}
+                  className="min-h-[42px] rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 cursor-pointer"
+                >
+                  {statusMutation.isPending
+                    ? 'Deactivating...'
+                    : 'Confirm Deactivate'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {resetModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+            <h2 className="text-base font-semibold text-slate-900">
+              Reset Employee Password
+            </h2>
+            <p className="text-xs text-slate-600">
+              Previous sessions will be invalidated immediately and the employee
+              must change this temporary password on next sign-in.
+            </p>
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={resetGenerate}
+                onChange={(e) => setResetGenerate(e.target.checked)}
+                className="h-4 w-4 rounded text-teal-700"
+              />
+              <span>Generate strong temporary password automatically</span>
+            </label>
+            {!resetGenerate && (
+              <input
+                type="password"
+                minLength={8}
+                value={resetCustomPassword}
+                onChange={(e) => setResetCustomPassword(e.target.value)}
+                placeholder="Enter temporary password (min 8 chars)"
+                className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResetModalOpen(false)}
+                className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resetPwMutation.isPending}
+                onClick={() => resetPwMutation.mutate()}
+                className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
+              >
+                Reset Password
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* One-time Reset Password Display */}
+      {generatedResetPw && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+            <h2 className="text-base font-semibold text-slate-900">
+              Temporary Password Generated
+            </h2>
+            <p className="text-xs text-slate-600">
+              Share this temporary password privately. It is shown only once.
+            </p>
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <span className="font-mono text-sm font-bold text-slate-900">
+                {generatedResetPw}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(generatedResetPw);
+                  setCopiedPw(true);
+                  window.setTimeout(() => setCopiedPw(false), 2000);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                {copiedPw ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-700" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setGeneratedResetPw(null)}
+                className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AppShell>
+  );
+}

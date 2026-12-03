@@ -1,0 +1,2939 @@
+# DailyDoodh — Phase 6: Monthly Billing, Invoices, Payments, Customer Ledger, Expenses and Financial Reports
+
+## 1. Current application status
+
+DailyDoodh is an existing multi-tenant milk delivery management SaaS application.
+
+Brand: DailyDoodh.
+
+Tagline: Milk Delivery Made Simple.
+
+Existing technology stack:
+
+- React 19.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- TanStack Query.
+- React Router.
+- Lucide icons.
+- Node.js.
+- Express.
+- MongoDB Atlas.
+- Mongoose.
+- Zod.
+- JWT HTTP-only cookie authentication.
+- Vitest and existing API testing utilities.
+
+Completed phases:
+
+- Phase 1: Application foundation and authentication.
+- Phase 2: Shop, customer and employee management.
+- Phase 3: Products, effective-dated pricing and recurring customer milk subscriptions.
+- Phase 4: Daily delivery management.
+- Phase 4.1: Functional verification.
+- Phase 5: Customer vacations, temporary delivery changes, employee leave and shop holidays.
+- Phase 5.1: Operational integrity and concurrency verification.
+
+Latest reported verification:
+
+- 65 automated tests passed.
+- 8 live MongoDB integration tests skipped.
+- Production build passed.
+- TypeScript validation passed.
+- Dependency audit passed.
+- MongoDB connected.
+- MongoDB transaction support available.
+- Interactive browser verification remains pending.
+
+Proceed with Phase 6.
+
+Do not reimplement existing working functionality.
+
+## 2. Mandatory data preservation requirements
+
+This is an additive implementation in an existing application.
+
+Strictly preserve:
+
+- All existing MongoDB records.
+- All existing document IDs.
+- All shops and platform plans.
+- All customer records and customer status history.
+- All customer opening balances.
+- All customer assignment history.
+- All employee records.
+- All authentication credentials.
+- All password hashes.
+- All tokenVersion values.
+- All products and historical product rates.
+- All customer milk subscriptions and revisions.
+- All delivery stops and delivery items.
+- All completed delivery quantities.
+- All historical delivery price snapshots.
+- All existing actual delivery charges.
+- All delivery audit events.
+- All customer vacations and temporary exceptions.
+- All employee leave records.
+- All temporary replacement assignments.
+- All shop holidays.
+- All platform subscription trial dates.
+- All customized plan prices and limits.
+- All existing operational counters.
+
+Prohibited actions:
+
+- Database resets.
+- Collection drops.
+- Index drops.
+- Destructive migrations.
+- Destructive seed scripts.
+- Deleting existing business records.
+- Overwriting production records with sample data.
+- Resetting sequence counters.
+- Replacing existing authentication.
+- Weakening tenant isolation.
+- Calling syncIndexes().
+- Unsafe sequential transaction fallback.
+- Automatically creating invoices for all existing customers during application startup.
+- Automatically consuming opening balances during startup.
+- Automatically generating historical financial transactions without explicit authorization.
+
+Keep ENABLE_ADMIN_BOOTSTRAP=false.
+
+Use safe additive schema changes and additive indexes only.
+
+Prepare a backup and migration runbook before any existing-record migration.
+
+Do not deploy to production.
+
+## 3. Inspect existing architecture
+
+Before making changes, inspect actual repository files.
+
+Review:
+
+- Customer model.
+- OpeningBalanceHistory model.
+- Customer status history.
+- CustomerSubscription model.
+- CustomerSubscriptionRevision model.
+- Product model.
+- ProductPrice model.
+- DeliveryStop model.
+- DeliveryItem model.
+- DeliveryEvent model.
+- DeliveryOperationRequest model.
+- ShopCounter model.
+- AuditLog model.
+- OperationalExceptionEvent model.
+- Existing shop subscription entitlement service.
+- Existing transaction utilities.
+- Existing delivery charge calculation.
+- Existing delivery generation and reconciliation services.
+- Existing delivery correction and undo services.
+- Existing employee permission normalization.
+- Existing authentication and authorization middleware.
+- Existing frontend navigation.
+- Existing API response conventions.
+- Existing test fixtures.
+
+Inspect the Phase 4 billing lock placeholder fields, including billingLockStatus, lockedInvoiceId and lockedAt, if present.
+
+Reuse these fields where appropriate.
+
+Do not introduce a second competing billing lock mechanism.
+
+Confirm the existing opening balance representation, including:
+
+- Opening balance amount.
+- Opening balance type.
+- Opening balance effective date.
+- Opening balance consumed flag.
+- Opening balance history.
+
+Use actual repository field names rather than assuming proposed names are exact.
+
+## 4. Core financial architecture
+
+Separate these financial concepts:
+
+1. Operational delivery charges.
+2. Customer invoices.
+3. Customer ledger entries.
+4. Customer payments.
+5. Payment allocations.
+6. Customer advance credits.
+7. Financial adjustments.
+8. Shop expenses.
+9. Cash and bank movements.
+10. Platform SaaS subscription payments.
+
+Customer milk billing must remain independent from DailyDoodh platform subscription billing.
+
+Do not mix milk shop revenue with platform SaaS revenue.
+
+Use an immutable customer subledger as the authoritative source of customer account balances.
+
+Use immutable posted financial transactions and explicit reversal entries.
+
+Do not use editable customer balance fields as the sole financial source of truth.
+
+Cached balances may be maintained for performance only if updated atomically and reconcilable against the authoritative ledger.
+
+## 5. Financial precision
+
+Use INR as the default currency.
+
+Store all financial amounts as integer paise.
+
+Examples:
+
+₹60 = 6000 paise.
+
+₹1,500 = 150000 paise.
+
+₹0.50 = 50 paise.
+
+Do not use floating-point rupee calculations for persisted financial amounts.
+
+Validate:
+
+- Safe integer amounts.
+- Maximum supported transaction amount.
+- Non-negative payment amounts.
+- Non-negative expense amounts.
+- Valid currency.
+- Valid quantity base units.
+- Valid pricing quantities.
+
+Reuse the existing BigInt half-up rounding utility for delivery charges.
+
+Use safe integer or BigInt aggregation internally.
+
+Reject arithmetic overflow.
+
+Do not round intermediate amounts unnecessarily.
+
+Format rupees only at the frontend presentation boundary.
+
+## 6. Suggested MongoDB models
+
+Introduce financial models consistent with the existing repository architecture.
+
+Suggested models:
+
+- BillingPeriod.
+- Invoice.
+- InvoiceLine.
+- CustomerLedgerEntry.
+- CustomerAccountBalance.
+- CustomerPayment.
+- PaymentAllocation.
+- FinancialAdjustment.
+- ExpenseCategory.
+- Expense.
+- FinancialOperationRequest.
+- FinancialAuditEvent.
+
+Use existing AuditLog and idempotency infrastructure where practical.
+
+Do not introduce unnecessary duplicate collections.
+
+Every tenant-specific financial record must include shopId.
+
+Every financial mutation must identify the authenticated actor.
+
+Use stable document IDs and immutable source references.
+
+Document the exact final model design.
+
+## 7. BillingPeriod model
+
+Suggested fields:
+
+- _id.
+- shopId.
+- billingMonth.
+- periodStartDate.
+- periodEndDateExclusive.
+- status.
+- totalEligibleCustomers.
+- totalGeneratedInvoices.
+- totalPostedInvoices.
+- version.
+- createdBy.
+- closedBy.
+- closedAt.
+- createdAt.
+- updatedAt.
+
+Use billingMonth in YYYY-MM format.
+
+Support:
+
+- OPEN.
+- CLOSED.
+
+Billing previews do not need to create persistent billing periods.
+
+Use a unique shopId + billingMonth index.
+
+Billing periods follow actual calendar months in Asia/Kolkata.
+
+Examples:
+
+February 2027: 28 days.
+
+February 2028: 29 days.
+
+April: 30 days.
+
+January: 31 days.
+
+Do not use a fixed 30-day billing cycle.
+
+Platform SaaS subscription renewal dates remain independent.
+
+## 8. Invoice model
+
+Suggested fields:
+
+- _id.
+- shopId.
+- customerId.
+- billingPeriodId.
+- billingMonth.
+- invoiceNumber.
+- invoiceType.
+- invoiceStatus.
+- issueDate.
+- dueDate.
+- periodStartDate.
+- periodEndDateExclusive.
+- customerSnapshot.
+- shopSnapshot.
+- currency.
+- deliverySubtotalPaise.
+- additionalChargePaise.
+- discountPaise.
+- invoiceTotalPaise.
+- previousOutstandingSnapshotPaise.
+- availableAdvanceSnapshotPaise.
+- advanceAppliedPaiseAtIssue.
+- deliveredCalendarDaysCount.
+- deliveredVisitsCount.
+- sourceDeliveryItemCount.
+- version.
+- postedBy.
+- postedAt.
+- voidedBy.
+- voidedAt.
+- voidReason.
+- createdAt.
+- updatedAt.
+
+Separate invoice lifecycle from payment status.
+
+Invoice lifecycle:
+
+- DRAFT.
+- POSTED.
+- VOIDED.
+
+Derived payment status:
+
+- UNPAID.
+- PARTIALLY_PAID.
+- PAID.
+
+Do not use invoice lifecycle status to represent payment collection status.
+
+Overdue status must be derived from due date, remaining balance and current business date.
+
+Do not store mutable paid status as an independent financial truth.
+
+Use payment allocations and adjustments to calculate the outstanding invoice amount.
+
+## 9. Invoice numbering
+
+Provide unique human-readable invoice numbers per shop.
+
+Suggested format:
+
+INV-202611-000001
+
+Use a transaction-safe ShopCounter sequence.
+
+Invoice numbers must be allocated when an invoice is posted.
+
+Draft invoices may use an internal ID.
+
+Never reuse a posted invoice number.
+
+Voided invoice numbers remain reserved.
+
+Do not calculate the next invoice number by counting existing documents.
+
+Support configurable invoice prefix if compatible with the existing settings architecture.
+
+Enforce unique shopId + invoiceNumber for posted invoice numbers.
+
+Handle legacy ShopCounter documents safely.
+
+Do not reset existing counters.
+
+## 10. Invoice line model
+
+Suggested fields:
+
+- _id.
+- shopId.
+- invoiceId.
+- lineType.
+- productId.
+- productNameSnapshot.
+- productCodeSnapshot.
+- baseUnit.
+- displayUnit.
+- quantityBase.
+- ratePaise.
+- pricingQuantityBase.
+- lineAmountPaise.
+- deliveryItemIds or immutable source references.
+- deliveredOccurrenceCount.
+- description.
+- createdAt.
+
+Supported line types:
+
+- DELIVERY.
+- ADDITIONAL_CHARGE.
+- DISCOUNT.
+
+Group delivery lines only when financially compatible.
+
+Grouping keys should include:
+
+- Product.
+- Base unit.
+- Historical rate.
+- Pricing quantity.
+- Pricing mode where relevant.
+
+Example:
+
+Cow Milk delivered at ₹60/L for 15 days.
+
+Cow Milk delivered at ₹65/L for 15 days.
+
+These must appear as separate rate groups.
+
+Do not apply the latest product rate to all historical deliveries.
+
+Invoice line totals must equal the sum of actual stored delivery item charges.
+
+Do not recalculate grouped totals in a way that introduces rounding differences.
+
+Provide drill-down access to individual source delivery items.
+
+Use a separate immutable source-link collection if required to avoid unbounded arrays.
+
+## 11. Monthly billing eligibility
+
+Generate invoices using actual completed delivery items.
+
+Eligible source records must:
+
+- Belong to the authenticated shop.
+- Belong to the selected customer.
+- Have a delivery business date within the selected billing period.
+- Have status DELIVERED.
+- Have valid actual delivered quantity.
+- Have valid historical rate snapshots.
+- Have valid actualAmountPaise.
+- Not already belong to another active posted invoice.
+- Not be financially locked by another invoice.
+
+Exclude:
+
+- PENDING items.
+- CANCELLED items.
+- NOT_DELIVERED items.
+- Unresolved rate items.
+- Future delivery occurrences.
+- Duplicate source records.
+- Estimated subscription charges.
+
+Include:
+
+- Regular recurring milk deliveries.
+- Temporary quantity override deliveries.
+- Planned extra deliveries.
+- Immediate extra deliveries.
+- Other completed dairy product deliveries.
+
+Use actual delivered quantities.
+
+Do not use scheduled quantity as the actual billed quantity.
+
+Do not exclude historical deliveries merely because the customer is currently inactive.
+
+Inactive customers must remain billable for previously completed eligible deliveries.
+
+## 12. Calendar-month billing
+
+Use the actual selected calendar month.
+
+Example:
+
+Customer receives 1 litre daily at ₹60/L.
+
+30-day month.
+
+Four days were not delivered.
+
+Two additional litres were delivered.
+
+Expected actual milk quantity:
+
+26 regular litres + 2 extra litres = 28 litres.
+
+Expected milk delivery charges:
+
+28 × ₹60 = ₹1,680.
+
+However, the billing engine must obtain this result by summing actual completed delivery items.
+
+Do not calculate bills by multiplying monthly subscription quantity and subtracting vacation days.
+
+Phase 5 exceptions affect scheduling and actual deliveries.
+
+They must not be deducted again from completed delivery charges.
+
+## 13. Pending and unresolved delivery checks
+
+Before posting an invoice, check for:
+
+- Pending delivery items within the billing period.
+- Unresolved delivery rates.
+- Invalid actual charge snapshots.
+- Duplicate source references.
+- Existing billing locks.
+- Incomplete delivery reconciliation.
+- Conflicting historical corrections.
+
+Display actionable warnings.
+
+By default, block final monthly invoice posting when unresolved eligible operational records remain.
+
+Do not silently treat pending deliveries as cancelled.
+
+Allow the Shop Owner to navigate to the affected delivery records and resolve them.
+
+For the current unfinished month, support a live bill preview.
+
+Do not post the regular final monthly invoice before the month ends.
+
+If early finalization is needed in the future, design it as an explicit separate workflow rather than silently creating an incomplete monthly bill.
+
+Do not create estimated future invoice charges.
+
+## 14. Invoice preview
+
+Provide a read-only invoice preview endpoint.
+
+The preview must not:
+
+- Create ledger entries.
+- Consume opening balances.
+- Lock delivery records.
+- Allocate invoice numbers.
+- Consume advance credits.
+- Create payments.
+
+Display:
+
+- Shop details.
+- Customer details.
+- Billing month.
+- Calendar days.
+- Delivered calendar days.
+- Delivered visits.
+- Product-wise quantities.
+- Historical rate groups.
+- Regular delivery charges.
+- Extra delivery charges.
+- Discounts.
+- Additional charges.
+- Current month invoice total.
+- Previous outstanding balance.
+- Available advance credit.
+- Estimated amount payable.
+- Pending delivery warnings.
+- Unresolved pricing warnings.
+
+Preview results must be recalculated or revalidated when posting.
+
+Never trust financial totals submitted by the frontend.
+
+## 15. Individual invoice generation
+
+Allow Shop Owners to generate a monthly invoice for an individual customer.
+
+Workflow:
+
+1. Select billing month.
+2. Select customer.
+3. Load actual eligible completed deliveries.
+4. Calculate invoice preview.
+5. Review previous dues and advance credits.
+6. Add permitted invoice-level adjustments if required.
+7. Resolve outstanding operational warnings.
+8. Confirm invoice posting.
+9. Allocate unique invoice number.
+10. Persist immutable invoice lines.
+11. Lock source delivery items.
+12. Post customer ledger debit.
+13. Apply eligible existing advance credit.
+14. Record financial audit event.
+15. Return the posted invoice.
+
+All required financial writes must occur within a transaction.
+
+If any step fails, roll back the entire operation.
+
+Do not leave partially posted invoices or partially locked delivery items.
+
+## 16. Duplicate invoice prevention
+
+Allow only one active regular monthly invoice per customer and billing month.
+
+Use database-enforced uniqueness combined with transactional checks.
+
+Repeated invoice generation requests must return the existing invoice or a clear conflict.
+
+Do not create duplicate invoice ledger debits.
+
+Do not bill the same delivery item twice.
+
+Protect against:
+
+- Double-clicking Generate Invoice.
+- Browser refresh.
+- Network retries.
+- Multiple browser tabs.
+- Concurrent individual and bulk generation.
+- Multiple Shop Owner sessions.
+- Application restart during generation.
+
+Use idempotency keys.
+
+Use immutable delivery source references and atomic billing locks.
+
+A unique invoice number alone is insufficient to prevent duplicate billing.
+
+If a posted invoice is voided, any replacement invoice must have a new invoice number and an explicit link to the voided invoice.
+
+## 17. Bulk monthly invoice generation
+
+Provide a Shop Owner bulk billing workflow.
+
+Allow:
+
+- Generate invoices for all eligible customers.
+- Select specific customers.
+- Filter by employee.
+- Filter by route.
+- Filter by customer status.
+- Filter by invoice generation status.
+
+Before confirmation, display:
+
+- Selected billing month.
+- Eligible customers.
+- Already invoiced customers.
+- Customers with no completed deliveries.
+- Customers with pending delivery issues.
+- Customers with unresolved rate issues.
+- Estimated total invoice charges.
+
+Use bounded processing batches.
+
+Each customer invoice must be independently transaction-safe.
+
+A failed customer invoice must not corrupt successful invoices for other customers.
+
+Persist bulk job progress where necessary.
+
+Display:
+
+- Total selected.
+- Successfully generated.
+- Already generated.
+- Skipped.
+- Failed.
+- Remaining.
+
+Support retry of failed or unfinished items without duplicate invoices.
+
+Do not mark a partially completed batch as fully successful.
+
+Do not rely solely on an in-memory background task that can be lost during server restart.
+
+## 18. Billing locks
+
+Reuse existing DeliveryItem billing lock fields.
+
+When an invoice is posted:
+
+- Lock each included delivery item.
+- Set the linked invoice ID.
+- Record the lock timestamp.
+- Record the actor where appropriate.
+
+Prevent:
+
+- Quantity changes.
+- Rate changes.
+- Actual charge changes.
+- Delivery undo.
+- Delivery cancellation.
+- Delivery status correction.
+- Reconciliation that changes billed financial data.
+
+Apply the lock in all existing Phase 4 and Phase 5 mutation paths.
+
+Do not rely only on disabled frontend buttons.
+
+Enforce billing locks on the backend.
+
+Return a clear error such as DELIVERY_BILLING_LOCKED.
+
+Completed but unbilled delivery corrections must retain existing permission, reason and version requirements.
+
+Do not automatically unlock billed deliveries.
+
+Unlocking is permitted only through an authorized invoice void/reissue workflow when financially valid.
+
+## 19. Customer ledger architecture
+
+Create an immutable customer subledger.
+
+Suggested CustomerLedgerEntry fields:
+
+- _id.
+- shopId.
+- customerId.
+- entryNumber.
+- entryType.
+- direction.
+- amountPaise.
+- currency.
+- businessDate.
+- postedAt.
+- sourceType.
+- sourceId.
+- description.
+- reversalOfEntryId.
+- operationId.
+- createdBy.
+- createdAt.
+
+Direction:
+
+- DEBIT.
+- CREDIT.
+
+Positive net balance means the customer owes money.
+
+Negative net balance means the customer has available account credit.
+
+Zero means the account is settled.
+
+Ledger formula:
+
+Customer net balance = total debits − total credits.
+
+Do not store negative amounts in debit or credit entries.
+
+Represent financial direction explicitly.
+
+Supported entry types:
+
+- OPENING_DUE.
+- OPENING_ADVANCE.
+- INVOICE_POSTED.
+- PAYMENT_RECEIVED.
+- DEBIT_ADJUSTMENT.
+- CREDIT_ADJUSTMENT.
+- INVOICE_REVERSAL.
+- PAYMENT_REVERSAL.
+- ADJUSTMENT_REVERSAL.
+- CUSTOMER_REFUND.
+
+Every source financial event must post at most one corresponding ledger effect.
+
+Use unique source references to prevent duplicate posting.
+
+## 20. Previous outstanding dues
+
+Previous dues must be derived from authoritative ledger entries and outstanding invoice balances.
+
+Do not copy previous dues into each new invoice as a new financial charge.
+
+Example:
+
+October invoice: ₹1,800.
+
+October payment: ₹1,000.
+
+October outstanding: ₹800.
+
+November invoice: ₹1,500.
+
+Total outstanding before new payment:
+
+₹800 + ₹1,500 = ₹2,300.
+
+November invoice's own financial charge remains ₹1,500.
+
+The previous ₹800 may appear on the invoice as informational brought-forward balance.
+
+Do not create an additional ₹800 ledger debit.
+
+Do not charge previous dues twice.
+
+Distinguish:
+
+- Current invoice amount.
+- Previous outstanding amount.
+- Total account outstanding.
+- Current invoice remaining balance.
+
+Invoice snapshots may display previous dues at issue time.
+
+Current account balance must always be calculated from authoritative financial records.
+
+## 21. Existing opening balance integration
+
+Integrate existing Phase 2 opening balance fields.
+
+Support:
+
+- DUE.
+- ADVANCE.
+- NONE.
+
+Opening balances must be imported into the financial ledger exactly once.
+
+Use a unique source reference tied to the customer opening balance initialization.
+
+Do not consume opening balances automatically during application startup.
+
+Provide a read-only migration preview showing:
+
+- Customers with opening dues.
+- Customers with opening advances.
+- Opening balance effective dates.
+- Total opening dues.
+- Total opening advances.
+- Invalid or conflicting records.
+- Previously consumed opening balances.
+
+Require explicit Shop Owner confirmation before posting opening balances.
+
+Alternatively, initialize an individual customer's opening balance transactionally during their first financial operation, after explicit confirmation.
+
+Choose one consistent initialization approach and document it.
+
+When posting:
+
+- DUE creates an OPENING_DUE debit.
+- ADVANCE creates an OPENING_ADVANCE credit.
+- NONE creates no monetary entry.
+- Set the existing consumed flag only after successful posting.
+- Preserve original opening balance values and history.
+
+Do not post the same opening balance twice.
+
+If an opening balance is already marked consumed but no matching ledger entry exists, flag it for review.
+
+Do not silently invent a replacement entry.
+
+## 22. Opening balance effective-date protection
+
+Respect openingBalanceAsOfDate.
+
+The opening balance may already include historical deliveries and payments before that date.
+
+Do not automatically invoice deliveries already represented by the opening balance.
+
+Define and display the cutover convention clearly.
+
+Recommended convention:
+
+Opening balance represents the customer's financial position at the beginning of the effective business date.
+
+Delivery charges before that date are excluded from new automatic billing unless explicitly reviewed and authorized.
+
+Detect customers whose existing delivery history overlaps the opening balance cutover.
+
+Provide a read-only exception report.
+
+Require explicit review before including overlapping historical charges.
+
+After opening balance consumption, do not allow direct editing of the original financial amount.
+
+Use audited financial adjustments instead.
+
+## 23. Customer payment model
+
+Suggested fields:
+
+- _id.
+- shopId.
+- customerId.
+- paymentNumber.
+- amountPaise.
+- currency.
+- paymentDate.
+- paymentMethod.
+- referenceNumber.
+- paymentStatus.
+- notes.
+- collectedByUserId.
+- collectedByEmployeeId.
+- recordedByUserId.
+- version.
+- reversedBy.
+- reversedAt.
+- reversalReason.
+- createdAt.
+- updatedAt.
+
+Supported payment methods:
+
+- CASH.
+- UPI.
+- BANK_TRANSFER.
+- CHEQUE.
+- OTHER.
+
+Supported payment lifecycle:
+
+- POSTED.
+- REVERSED.
+
+Do not treat unverified online transactions as confirmed payments.
+
+This phase supports manual payment recording only.
+
+Do not integrate an online payment gateway.
+
+Do not automatically charge a customer.
+
+## 24. Payment numbering
+
+Provide unique payment receipt numbers per shop.
+
+Suggested format:
+
+PAY-202611-000001
+
+Use a transaction-safe ShopCounter sequence.
+
+Never reuse payment numbers.
+
+Reversed payments retain their original receipt numbers.
+
+Payment numbering must remain separate from invoice numbering.
+
+## 25. Payment recording workflow
+
+Allow Shop Owners to record a customer payment.
+
+Required inputs:
+
+- Customer.
+- Payment amount.
+- Payment date.
+- Payment method.
+
+Optional inputs:
+
+- UPI transaction reference.
+- Bank transaction reference.
+- Cheque number.
+- Notes.
+- Selected invoices.
+- Collected-by employee.
+
+Validate:
+
+- Positive integer paise.
+- Valid payment date.
+- Same-shop customer.
+- Same-shop invoice references.
+- Valid payment method.
+- Writable platform subscription.
+- Financial period restrictions.
+
+On confirmation:
+
+- Create CustomerPayment.
+- Allocate a payment receipt number.
+- Post PAYMENT_RECEIVED credit.
+- Allocate payment to eligible outstanding obligations.
+- Preserve any unapplied amount as advance credit.
+- Update any cached customer account balance.
+- Record audit events.
+
+All writes must be atomic.
+
+Never create a payment record without its corresponding ledger effect.
+
+## 26. Payment allocation model
+
+Suggested fields:
+
+- _id.
+- shopId.
+- customerId.
+- paymentId or creditSourceId.
+- invoiceId or obligationId.
+- allocatedAmountPaise.
+- allocationDate.
+- allocationStatus.
+- reversalOfAllocationId.
+- createdBy.
+- createdAt.
+
+Support allocation against:
+
+- Opening dues.
+- Posted invoices.
+- Other eligible debit obligations.
+
+Use immutable allocation and reversal records.
+
+Payment allocation must not create a second PAYMENT_RECEIVED credit.
+
+Allocation only links existing customer credit to existing debit obligations.
+
+Enforce:
+
+- Allocations cannot exceed available credit.
+- Allocations cannot exceed outstanding obligation amount.
+- Allocations must belong to the same shop and customer.
+- Reversed payments cannot be allocated.
+- Voided invoices cannot receive new allocations.
+
+## 27. Automatic payment allocation
+
+Default allocation strategy:
+
+Oldest outstanding eligible obligation first.
+
+Use deterministic ordering by:
+
+- Effective date or due date.
+- Issue timestamp.
+- Stable document ID.
+
+Example:
+
+Opening due: ₹200.
+
+October outstanding: ₹500.
+
+November outstanding: ₹1,500.
+
+Payment received: ₹1,000.
+
+Allocation:
+
+- Opening due: ₹200.
+- October invoice: ₹500.
+- November invoice: ₹300.
+
+Remaining November outstanding: ₹1,200.
+
+Provide a preview before saving.
+
+Allow Shop Owners to manually select invoice allocations where appropriate.
+
+Do not allocate the same payment amount multiple times.
+
+Do not automatically allocate to future or voided invoices.
+
+## 28. Partial payments
+
+Support multiple payments against the same invoice.
+
+Example:
+
+Invoice amount: ₹1,800.
+
+First payment: ₹500.
+
+Second payment: ₹700.
+
+Third payment: ₹600.
+
+Expected statuses:
+
+After first payment: PARTIALLY_PAID, outstanding ₹1,300.
+
+After second payment: PARTIALLY_PAID, outstanding ₹600.
+
+After third payment: PAID, outstanding ₹0.
+
+Do not modify the original invoice amount when payments are recorded.
+
+Payment status must be derived from valid allocations and applicable credit adjustments.
+
+Preserve complete payment history.
+
+## 29. Advance payments
+
+Allow customers to pay more than their current outstanding balance.
+
+Example:
+
+Current outstanding: ₹1,500.
+
+Payment received: ₹2,000.
+
+Allocate ₹1,500 to outstanding obligations.
+
+Remaining ₹500 becomes unapplied customer credit.
+
+When the next invoice is posted:
+
+New invoice: ₹1,800.
+
+Apply available ₹500 credit.
+
+Remaining invoice outstanding: ₹1,300.
+
+Do not create a new payment record for the ₹500 advance application.
+
+Do not post another ledger credit.
+
+The original ₹2,000 payment already created the credit.
+
+Track unapplied credit sources and remaining available amounts.
+
+Support opening advances and eligible credit adjustments using the same allocation principles.
+
+## 30. Customer advance refunds
+
+Allow an authorized Shop Owner to refund available unapplied customer credit.
+
+Require:
+
+- Customer.
+- Refund amount.
+- Refund date.
+- Refund method.
+- Reason.
+- Reference where applicable.
+
+Refund amount must not exceed available unapplied refundable credit.
+
+Create an immutable refund transaction.
+
+Post the corresponding CUSTOMER_REFUND debit.
+
+Reduce available credit.
+
+Record cash or bank outflow in financial reports.
+
+Do not modify or delete the original payment.
+
+Do not implement automated gateway refunds.
+
+## 31. Payment reversal
+
+Do not allow direct editing or deletion of posted payments.
+
+Provide Reverse Payment.
+
+Require:
+
+- Payment ID.
+- Reversal reason.
+- Expected version.
+- Explicit confirmation.
+
+Within one transaction:
+
+- Validate payment is posted.
+- Validate reversal has not already occurred.
+- Validate associated financial period restrictions.
+- Reverse affected allocations.
+- Reverse the original ledger credit with a corresponding debit.
+- Update outstanding obligation balances.
+- Mark payment reversed.
+- Record reversal metadata.
+- Record financial audit event.
+
+Do not physically delete the original payment.
+
+Prevent repeated reversal.
+
+If the original credit has already been refunded or otherwise consumed in a way that cannot be safely reversed, block reversal and provide an actionable explanation.
+
+Distinguish correcting an erroneous payment entry from refunding actual money.
+
+Do not report a payment correction as a physical cash refund unless money was actually returned.
+
+## 32. Financial adjustments
+
+Allow Shop Owners to record authorized account adjustments.
+
+Supported adjustments:
+
+- Discount.
+- Additional charge.
+- Billing correction.
+- Outstanding balance correction.
+- Promotional credit.
+- Other approved adjustment.
+
+Debit adjustments increase customer outstanding.
+
+Credit adjustments reduce customer outstanding or create available credit.
+
+Require:
+
+- Adjustment type.
+- Amount.
+- Effective business date.
+- Reason.
+- Related invoice when applicable.
+- Authorized actor.
+
+Do not allow arbitrary editing of posted invoice totals.
+
+For posted invoices, use linked financial adjustment records.
+
+For invoice-level discounts entered before posting, include the discount in the posted invoice total and do not post an additional duplicate credit.
+
+Prevent negative regular invoice totals.
+
+Excess credit must use an explicit credit adjustment.
+
+Support audited adjustment reversal.
+
+Do not delete financial adjustment records.
+
+## 33. Invoice void and reissue
+
+Provide a controlled invoice void workflow.
+
+Require:
+
+- Posted invoice.
+- Reason.
+- Expected version.
+- Explicit confirmation.
+
+Default policy:
+
+Only allow direct void when no active payment allocations or conflicting financial dependencies exist.
+
+If payments have been allocated, require a safe explicit unallocation or correction workflow before voiding.
+
+Do not automatically delete or reverse customer payments.
+
+Within one transaction:
+
+- Create an invoice reversal ledger credit.
+- Mark invoice VOIDED.
+- Preserve original invoice number.
+- Preserve invoice lines.
+- Preserve source delivery history.
+- Release source delivery billing locks only when safe.
+- Record audit events.
+
+Allow corrected invoice reissue with a new invoice number.
+
+Link the replacement invoice to the voided invoice.
+
+Prevent two active regular invoices for the same customer and billing month.
+
+Do not allow voiding to bypass a closed financial period.
+
+## 34. Late delivery corrections and supplemental billing
+
+A posted invoice must not silently absorb newly created historical deliveries.
+
+If an eligible historical delivery is added after its monthly invoice has been posted:
+
+- Flag it as unbilled historical delivery.
+- Display it in an exception report.
+- Do not mutate the posted invoice automatically.
+- Do not charge it twice.
+
+Provide a controlled supplemental invoice or linked debit adjustment workflow.
+
+If supplemental invoices are implemented:
+
+- Use a distinct invoice type.
+- Use a unique invoice number.
+- Link to the original billing period and invoice.
+- Lock only the newly billed delivery items.
+- Preserve source-level duplicate protection.
+
+Do not treat supplemental invoices as a second regular monthly invoice.
+
+Corrections to already billed delivery quantities must use an authorized void/reissue or financial adjustment workflow.
+
+## 35. Billing period closing
+
+Allow Shop Owners to close a completed billing month.
+
+Before closing, show:
+
+- Total eligible customers.
+- Posted invoices.
+- Unbilled completed deliveries.
+- Pending delivery records.
+- Unresolved rates.
+- Failed invoice generation jobs.
+- Outstanding financial reconciliation issues.
+
+Block closing if unresolved billing-critical records remain.
+
+Closing must not require all customers to have paid their invoices.
+
+Customers may pay old outstanding invoices after the billing period is closed.
+
+Distinguish:
+
+- Billing period closure.
+- Payment collection.
+- Financial transaction posting date.
+
+Do not prevent current-date payments against older invoices.
+
+Do not allow silent backdated financial changes into closed periods.
+
+Corrections must use current-period reversal or adjustment entries with references to the original transaction.
+
+If a reopen feature is implemented, require explicit authorization, reason, audit and version protection.
+
+## 36. Customer account balance
+
+Provide a customer account summary.
+
+Display:
+
+- Opening dues.
+- Opening advances.
+- Total posted invoice charges.
+- Total additional charges.
+- Total discounts and credits.
+- Total valid payments.
+- Total refunds.
+- Outstanding obligations.
+- Available unapplied advance credit.
+- Net customer balance.
+
+Use authoritative ledger and allocation records.
+
+Maintain these invariants:
+
+- Total customer balance equals ledger debits minus credits.
+- Outstanding obligations minus unapplied credits equals net customer balance.
+- No invoice outstanding amount is negative.
+- No credit source has negative available credit.
+- No allocation exceeds its source or target balance.
+
+If a cached balance is used, update it within the same financial transaction.
+
+Provide a read-only reconciliation utility that compares cached balances against authoritative records.
+
+Do not silently repair discrepancies.
+
+## 37. Customer ledger UI
+
+Extend the existing Customer Detail page.
+
+Add an Accounts or Ledger tab.
+
+Display:
+
+- Current outstanding dues.
+- Available advance credit.
+- Total billed.
+- Total payments.
+- Current month unbilled delivered charges.
+- Latest invoice.
+- Latest payment.
+
+Provide actions:
+
+- Generate Monthly Bill.
+- Record Payment.
+- Add Adjustment.
+- View Invoices.
+- View Payment History.
+- View Account Statement.
+- Export Ledger CSV.
+
+Ledger table columns:
+
+- Business date.
+- Transaction reference.
+- Description.
+- Debit.
+- Credit.
+- Running balance.
+
+Use deterministic ordering for transactions with the same business date.
+
+Clearly label whether the running balance is due or advance.
+
+Provide date-range filters.
+
+When filtering the ledger, calculate the opening balance before the selected range correctly.
+
+Do not reset the running balance to zero at the beginning of a filtered statement.
+
+## 38. Customer invoice UI
+
+Provide a dedicated Shop Owner Billing section.
+
+Suggested navigation:
+
+Shop Owner → Billing → Monthly Invoices.
+
+Display:
+
+- Billing month selector.
+- Total eligible customers.
+- Generated invoices.
+- Unbilled customers.
+- Total billed amount.
+- Outstanding invoice amount.
+- Individual invoice generation.
+- Bulk invoice generation.
+
+Invoice list filters:
+
+- Customer.
+- Billing month.
+- Route.
+- Employee.
+- Posted or voided status.
+- Unpaid.
+- Partially paid.
+- Paid.
+- Overdue.
+
+Invoice detail page:
+
+- Shop name and contact information.
+- Customer name and contact information.
+- Invoice number.
+- Billing period.
+- Issue date.
+- Due date.
+- Product-wise quantities.
+- Historical rate groups.
+- Delivery charges.
+- Additional charges.
+- Discounts.
+- Current invoice amount.
+- Previous balance snapshot.
+- Applied credit.
+- Payment allocations.
+- Current invoice outstanding.
+- Current account balance.
+- Delivery source details.
+- Audit history.
+
+Provide a clean print-friendly HTML invoice.
+
+Do not implement PDF generation or WhatsApp receipt sharing in Phase 6.
+
+Do not label the document a GST tax invoice unless appropriate tax functionality and required registration details are explicitly configured and validated.
+
+Use Monthly Milk Bill or Customer Invoice for the default document.
+
+## 39. Payment collection UI
+
+Provide a dedicated Payments or Collections page.
+
+Display:
+
+- Today's payments.
+- Selected month payments.
+- Cash collections.
+- UPI collections.
+- Bank transfer collections.
+- Cheque collections.
+- Other collections.
+- Customer advances received.
+- Payment reversals.
+- Customer refunds.
+
+Provide:
+
+- Record Payment.
+- Search customer.
+- View outstanding dues.
+- View available advance.
+- Select payment method.
+- Enter reference.
+- Preview allocation.
+- Confirm payment.
+- View payment history.
+- Reverse Payment.
+- Export payment CSV.
+
+For UPI payments, record the actual reference where available.
+
+Do not claim payment verification against a bank or payment gateway.
+
+## 40. Employee payment collection
+
+Reuse existing canCollectPayment and canViewAssignedCustomerBalance permissions.
+
+Do not automatically enable either permission.
+
+Default employee financial access remains disabled.
+
+When canCollectPayment is explicitly enabled:
+
+- Employee may record a payment only for an authorized assigned customer.
+- Employee may enter amount, payment method and reference.
+- Employee may view the result of their own collection operation.
+- Employee may not modify invoices.
+- Employee may not create adjustments.
+- Employee may not reverse payments.
+- Employee may not manage expenses.
+- Employee may not access shop-wide financial reports.
+
+When canViewAssignedCustomerBalance is disabled:
+
+- Do not expose full customer account balances.
+- Do not expose invoice pricing breakdowns.
+- Do not expose historical financial statements.
+
+If enabled, expose only explicitly authorized balance fields for eligible assigned customers.
+
+Preserve the non-financial DTO restrictions on existing delivery endpoints.
+
+Use separate collection endpoints and explicit DTOs for authorized financial access.
+
+Do not leak pricing through the general employee delivery response.
+
+## 41. Expense category model
+
+Introduce shop-scoped expense categories.
+
+Suggested fields:
+
+- _id.
+- shopId.
+- name.
+- normalizedName.
+- categoryCode.
+- status.
+- createdBy.
+- createdAt.
+- updatedAt.
+
+Suggested default categories:
+
+- Milk Purchase.
+- Dairy Product Purchase.
+- Employee Salary.
+- Delivery Fuel.
+- Vehicle Maintenance.
+- Shop Rent.
+- Electricity.
+- Water.
+- Packaging.
+- Equipment.
+- Cleaning.
+- Internet and Phone.
+- Miscellaneous.
+
+Default categories may be initialized additively for shops only when needed.
+
+Do not overwrite customized categories.
+
+Allow Shop Owners to create additional categories.
+
+Prevent duplicate normalized names within a shop.
+
+Allow category deactivation.
+
+Do not delete categories referenced by historical expenses.
+
+## 42. Expense model
+
+Suggested fields:
+
+- _id.
+- shopId.
+- expenseNumber.
+- expenseCategoryId.
+- categoryNameSnapshot.
+- expenseDate.
+- amountPaise.
+- currency.
+- paymentMethod.
+- vendorName.
+- referenceNumber.
+- description.
+- paymentStatus.
+- expenseStatus.
+- createdBy.
+- version.
+- reversedBy.
+- reversedAt.
+- reversalReason.
+- createdAt.
+- updatedAt.
+
+For Phase 6, support recording paid expenses.
+
+Expense status:
+
+- POSTED.
+- REVERSED.
+
+Do not introduce a full supplier payable or purchase-order system in this phase.
+
+If unpaid expenses are supported, they require a separate payable and settlement model. Do not silently mix unpaid expense records into cash outflow reports.
+
+Keep Phase 6 expense management simple and reliable.
+
+## 43. Expense management workflow
+
+Allow Shop Owners to:
+
+- Add expense.
+- Select category.
+- Enter amount.
+- Select expense date.
+- Select payment method.
+- Enter vendor.
+- Enter reference.
+- Add description.
+- View expense details.
+- Filter expenses.
+- Export expense records.
+- Reverse incorrect expense.
+
+Generate unique expense numbers.
+
+Suggested format:
+
+EXP-202611-000001
+
+Use transaction-safe numbering.
+
+Do not physically delete posted expenses.
+
+Do not allow direct editing of posted monetary amounts.
+
+For an incorrect expense:
+
+- Reverse the original expense with a reason.
+- Record a corrected expense if required.
+
+Preserve original records and audit history.
+
+Expense corrections must not alter customer ledger balances.
+
+Do not deduct shop expenses from customer invoices.
+
+## 44. Financial dashboard
+
+Extend the existing Shop Owner dashboard.
+
+Preserve all operational widgets.
+
+Add a financial summary section.
+
+Display:
+
+- Current month actual delivered charges.
+- Current month unbilled delivered charges.
+- Current month posted invoice charges.
+- Current month payment collections.
+- Previous-month dues collected.
+- Advance payments received.
+- Total outstanding customer obligations.
+- Total available customer credits.
+- Today's collections.
+- Current month expenses.
+- Current month customer refunds.
+- Net recorded cash movement.
+- Customers with overdue invoices.
+- Customers with unbilled completed deliveries.
+
+Clearly distinguish:
+
+- Delivered but unbilled charges.
+- Billed revenue.
+- Cash collections.
+- Customer advance liabilities.
+- Outstanding receivables.
+- Recorded expenses.
+
+Do not add delivered charges and invoice charges together as revenue.
+
+Do not classify all payment receipts as current-month earned revenue.
+
+Do not label collections minus expenses as net profit.
+
+Use Net Recorded Cash Movement for cash-based reporting.
+
+If displaying billed charges minus recorded expenses, label it clearly as a simplified operating surplus indicator, not audited accounting profit.
+
+## 45. Financial reports
+
+Provide a Finance Reports section.
+
+Implement the following reports.
+
+Monthly Billing Report:
+
+- Customer.
+- Invoice number.
+- Billing month.
+- Invoice amount.
+- Allocated payments.
+- Outstanding amount.
+- Payment status.
+
+Outstanding Dues Report:
+
+- Customer.
+- Opening dues remaining.
+- Unpaid invoice amounts.
+- Other outstanding debit adjustments.
+- Available credit.
+- Net account balance.
+- Oldest outstanding date.
+
+Payment Collection Report:
+
+- Payment date.
+- Customer.
+- Payment receipt number.
+- Payment method.
+- Amount.
+- Collected-by employee.
+- Allocated amount.
+- Unapplied amount.
+- Reversal status.
+
+Advance Credit Report:
+
+- Customer.
+- Credit source.
+- Original credit amount.
+- Applied amount.
+- Refunded amount.
+- Remaining available credit.
+
+Expense Report:
+
+- Expense date.
+- Category.
+- Vendor.
+- Amount.
+- Payment method.
+- Status.
+
+Cash Movement Report:
+
+- Actual customer payment inflows.
+- Actual customer refund outflows.
+- Paid expense outflows.
+- Relevant corrections.
+- Net recorded movement.
+
+Unbilled Delivery Report:
+
+- Customer.
+- Delivery date.
+- Product.
+- Actual quantity.
+- Actual charge.
+- Billing eligibility.
+- Reason not yet billed.
+
+Financial Reconciliation Report:
+
+- Ledger totals.
+- Invoice totals.
+- Allocation totals.
+- Payment totals.
+- Credit balances.
+- Cached balance differences.
+- Missing source references.
+- Duplicate source references.
+- Billing lock inconsistencies.
+
+All reports must be tenant-scoped.
+
+## 46. Outstanding dues aging
+
+Provide customer receivables aging.
+
+Suggested buckets:
+
+- Not yet due.
+- 1–30 days overdue.
+- 31–60 days overdue.
+- 61–90 days overdue.
+- More than 90 days overdue.
+
+Calculate invoice aging from invoice due date and remaining outstanding amount.
+
+Do not age fully paid or voided invoices.
+
+Opening dues without a valid due date must appear in a clearly identified separate category.
+
+Do not invent historical due dates.
+
+Allow Shop Owners to configure default invoice payment due days.
+
+Use a reasonable default, such as seven calendar days after invoice issue.
+
+Keep the setting configurable.
+
+## 47. Financial settings
+
+Extend Shop Settings with a Billing & Finance section.
+
+Suggested settings:
+
+- Default currency: INR.
+- Invoice prefix.
+- Payment receipt prefix.
+- Expense prefix.
+- Default invoice due days.
+- Default payment allocation strategy.
+- Allow authorized employee payment collection.
+- Show previous balance on invoice.
+- Show payment instructions.
+- Shop UPI ID.
+- UPI display name.
+- Bank payment instructions, optional.
+- Invoice footer note.
+
+Reuse existing shop profile and UPI fields.
+
+Do not overwrite configured values.
+
+Do not expose bank or payment configuration to unauthorized users.
+
+Do not implement automatic payment gateway integration.
+
+## 48. CSV exports
+
+Provide CSV export for:
+
+- Monthly invoices.
+- Customer ledger.
+- Customer account statements.
+- Payment history.
+- Outstanding dues.
+- Advance credits.
+- Expenses.
+- Cash movement.
+- Unbilled deliveries.
+
+Reuse existing CSV export utilities.
+
+Preserve formula-injection protection.
+
+Escape values beginning with spreadsheet formula characters, including values preceded by whitespace or control characters.
+
+Use consistent column headers.
+
+Export financial amounts in clearly identified rupee or paise columns.
+
+Preserve exact values.
+
+Use date-range limits and pagination or bounded streaming where appropriate.
+
+Do not expose other tenants' data.
+
+## 49. Suggested API endpoints
+
+Follow existing Express routing and response conventions.
+
+Billing:
+
+GET /api/shop/billing/periods
+
+GET /api/shop/billing/summary
+
+POST /api/shop/billing/preview
+
+POST /api/shop/billing/invoices
+
+POST /api/shop/billing/invoices/bulk
+
+GET /api/shop/billing/jobs/:id
+
+POST /api/shop/billing/jobs/:id/retry
+
+GET /api/shop/billing/invoices
+
+GET /api/shop/billing/invoices/:id
+
+POST /api/shop/billing/invoices/:id/void
+
+POST /api/shop/billing/invoices/:id/reissue
+
+POST /api/shop/billing/periods/:id/close
+
+Customer accounts:
+
+GET /api/shop/customers/:id/account
+
+GET /api/shop/customers/:id/ledger
+
+GET /api/shop/customers/:id/invoices
+
+GET /api/shop/customers/:id/payments
+
+GET /api/shop/customers/:id/statement
+
+Opening balances:
+
+POST /api/shop/finance/opening-balances/preview
+
+POST /api/shop/finance/opening-balances/initialize
+
+Payments:
+
+POST /api/shop/payments/preview
+
+POST /api/shop/payments
+
+GET /api/shop/payments
+
+GET /api/shop/payments/:id
+
+POST /api/shop/payments/:id/reverse
+
+POST /api/shop/payments/:id/allocate
+
+Adjustments and refunds:
+
+POST /api/shop/financial-adjustments
+
+GET /api/shop/financial-adjustments
+
+POST /api/shop/financial-adjustments/:id/reverse
+
+POST /api/shop/customer-refunds
+
+GET /api/shop/customer-refunds
+
+Expenses:
+
+GET /api/shop/expense-categories
+
+POST /api/shop/expense-categories
+
+PATCH /api/shop/expense-categories/:id
+
+GET /api/shop/expenses
+
+POST /api/shop/expenses
+
+GET /api/shop/expenses/:id
+
+POST /api/shop/expenses/:id/reverse
+
+Reports:
+
+GET /api/shop/finance/dashboard
+
+GET /api/shop/finance/reports/billing
+
+GET /api/shop/finance/reports/collections
+
+GET /api/shop/finance/reports/outstanding
+
+GET /api/shop/finance/reports/advances
+
+GET /api/shop/finance/reports/expenses
+
+GET /api/shop/finance/reports/cash-movement
+
+GET /api/shop/finance/reports/unbilled-deliveries
+
+GET /api/shop/finance/reports/reconciliation
+
+Employee:
+
+POST /api/employee/customers/:id/payments
+
+GET /api/employee/payments
+
+GET /api/employee/customers/:id/account-summary
+
+Adapt exact routes to existing repository conventions.
+
+Register static routes before conflicting parameterized routes.
+
+All GET endpoints must remain read-only.
+
+Preview POST endpoints must not persist financial records.
+
+## 50. Transaction safety
+
+Financial mutations must use MongoDB replica-set transactions.
+
+Reuse existing transaction utilities.
+
+Do not restore unsafe sequential fallback.
+
+For invoice posting, atomically persist:
+
+- Invoice.
+- Invoice lines.
+- Source delivery links.
+- Billing locks.
+- Invoice ledger debit.
+- Credit allocations.
+- Cached account balance updates.
+- Audit events.
+- Idempotency result.
+
+For payment recording, atomically persist:
+
+- Payment.
+- Payment receipt number.
+- Payment ledger credit.
+- Allocations.
+- Cached account balance updates.
+- Audit events.
+- Idempotency result.
+
+For reversals, atomically persist:
+
+- Reversal entries.
+- Reversed allocations.
+- Updated lifecycle metadata.
+- Updated account balances.
+- Audit events.
+
+For expenses, atomically persist:
+
+- Expense.
+- Expense sequence allocation.
+- Audit events.
+- Idempotency result.
+
+Fail safely when required transaction support is unavailable.
+
+Use existing transaction error handling.
+
+Do not execute parallel Mongoose operations within the same transaction session.
+
+## 51. Financial concurrency protection
+
+MongoDB snapshot isolation alone does not prevent all write-skew conflicts.
+
+Implement a shared customer financial serialization mechanism.
+
+For example:
+
+- CustomerAccountBalance version.
+- Customer financial lock version.
+- Dedicated customer finance counter.
+
+Every financial mutation affecting the same customer must participate in the same locking discipline.
+
+Include:
+
+- Invoice posting.
+- Payment recording.
+- Advance allocation.
+- Opening balance initialization.
+- Financial adjustment.
+- Refund.
+- Payment reversal.
+- Invoice void.
+- Supplemental billing.
+
+Protect against concurrent requests with different idempotency keys.
+
+Use atomic conditional updates and version checks.
+
+Prevent:
+
+- Double opening balance posting.
+- Double invoice posting.
+- Duplicate delivery billing.
+- Over-allocation.
+- Double refunds.
+- Concurrent payment reversal.
+- Negative unapplied credit.
+- Stale account balances.
+
+Also protect invoice posting against concurrent delivery correction, delivery undo and Phase 5 reconciliation.
+
+Use a consistent lock acquisition order to minimize transaction conflicts.
+
+Retry only recognized transient transaction errors using bounded retries.
+
+## 52. Financial idempotency
+
+Reuse existing idempotency infrastructure or create a dedicated financial operation model.
+
+Suggested uniqueness:
+
+shopId + actorUserId + operationType + idempotencyKey.
+
+Persist:
+
+- Canonical payload hash.
+- Operation type.
+- Result references.
+- Response status.
+- Created timestamp.
+
+Rules:
+
+- Same key and same payload returns the original result.
+- Same key and different payload returns HTTP 409.
+- Concurrent identical operations execute once.
+- Different idempotency keys must still respect business uniqueness.
+- Failed transactions must not leave successful idempotency records.
+- Retried operations must not allocate additional invoice or payment numbers unnecessarily.
+
+Do not rely on frontend button disabling as the only duplicate protection.
+
+## 53. Financial audit history
+
+Create immutable financial audit events.
+
+Track:
+
+- Opening balance initialization.
+- Invoice preview where required for operational audit.
+- Invoice posting.
+- Bulk invoice generation.
+- Invoice void.
+- Invoice reissue.
+- Supplemental invoice posting.
+- Payment recording.
+- Payment allocation.
+- Advance application.
+- Payment reversal.
+- Customer refund.
+- Financial adjustment.
+- Adjustment reversal.
+- Expense posting.
+- Expense reversal.
+- Billing period closure.
+- Billing period reopening if supported.
+
+Include:
+
+- shopId.
+- Actor user ID.
+- Actor role.
+- Related customer ID.
+- Entity type.
+- Entity ID.
+- Operation ID.
+- Business date.
+- Technical timestamp.
+- Previous values.
+- New values.
+- Reason.
+
+Do not log credentials or unnecessary sensitive payment information.
+
+Financial audit events must be atomic with the corresponding posted financial transaction.
+
+## 54. MongoDB indexes
+
+Add non-destructive indexes based on actual query patterns.
+
+Required uniqueness and lookup protection should include:
+
+- BillingPeriod: shopId + billingMonth.
+- Invoice: shopId + invoiceNumber.
+- Invoice: one active regular invoice per shop/customer/month.
+- Invoice source links: one active billed source per delivery item.
+- CustomerPayment: shopId + paymentNumber.
+- Expense: shopId + expenseNumber.
+- CustomerLedgerEntry: unique source financial event.
+- CustomerAccountBalance: shopId + customerId.
+- PaymentAllocation: source and target lookup indexes.
+- FinancialOperationRequest: unique operation idempotency scope.
+
+Add indexes for:
+
+- Customer ledger date ordering.
+- Outstanding invoice queries.
+- Payment date reports.
+- Expense date and category reports.
+- Financial audit queries.
+
+Use appropriate partial unique indexes where required.
+
+Validate existing data before creating uniqueness constraints.
+
+If duplicates or conflicts are discovered, report them without deleting or merging existing records automatically.
+
+Extend verifyAndEnsureMissingIndexes.
+
+Do not call syncIndexes().
+
+## 55. Security and authorization
+
+Preserve existing:
+
+- JWT HTTP-only cookies.
+- tokenVersion revocation.
+- CSRF protection.
+- Exact-origin CORS.
+- Strict Zod validation.
+- ObjectId validation.
+- NoSQL injection protection.
+- Explicit field allowlisting.
+- Tenant isolation.
+- Platform entitlement checks.
+- Employee assignment restrictions.
+
+Shop Owner may manage their own shop finances.
+
+Delivery Employee financial access must remain permission-based and narrowly scoped.
+
+Super Admin must not automatically gain unrestricted access to customer financial details through tenant routes.
+
+Do not expose financial records across shops.
+
+Do not accept shopId from untrusted request bodies as an authorization source.
+
+Use req.tenantShopId or the existing trusted tenant context.
+
+Never trust frontend-calculated:
+
+- Invoice totals.
+- Outstanding amounts.
+- Available credit.
+- Payment allocation amounts without server validation.
+- Delivery eligibility.
+- Billing lock state.
+
+Recalculate and validate financial values on the backend.
+
+## 56. Platform subscription restrictions
+
+Preserve existing DailyDoodh SaaS entitlement behavior.
+
+For expired read-only shops:
+
+- Existing financial records remain readable.
+- Customer ledger remains readable.
+- Invoices remain readable.
+- Payment history remains readable.
+- Reports and permitted exports remain available.
+
+Block unauthorized financial mutations according to existing writable subscription rules.
+
+Do not modify free trial dates.
+
+Do not change platform plan prices.
+
+Do not count invoices or payments as additional customers.
+
+Do not reactivate inactive customers when recording historical payments.
+
+Do not implement Phase 9 platform monetization.
+
+## 57. Frontend navigation
+
+Extend the existing Shop Owner navigation.
+
+Suggested sections:
+
+Overview.
+
+Customers.
+
+Employees.
+
+Products.
+
+Milk Subscriptions.
+
+Deliveries.
+
+Daily Forecast.
+
+Operations Calendar.
+
+Billing.
+
+Payments.
+
+Expenses.
+
+Reports.
+
+Settings.
+
+On mobile, group financial modules under an accessible Finance or More section if necessary.
+
+Do not overcrowd the existing bottom navigation.
+
+Reuse existing AppShell and responsive layout.
+
+Preserve all existing navigation routes.
+
+Do not remove working pages.
+
+## 58. Suggested frontend components
+
+Create or extend components consistent with the existing architecture.
+
+Suggested components:
+
+- BillingDashboardPage.
+- MonthlyInvoicesPage.
+- InvoicePreviewModal.
+- InvoiceDetailPage.
+- BulkInvoiceGenerationModal.
+- BillingJobProgressPanel.
+- CustomerAccountsTab.
+- CustomerLedgerPanel.
+- CustomerStatementPage.
+- PaymentFormModal.
+- PaymentAllocationPreview.
+- PaymentsPage.
+- PaymentDetailPage.
+- PaymentReversalModal.
+- FinancialAdjustmentModal.
+- CustomerRefundModal.
+- ExpensesPage.
+- ExpenseFormModal.
+- ExpenseCategoriesPage.
+- FinanceReportsPage.
+- OutstandingDuesReport.
+- AdvanceCreditReport.
+- CashMovementReport.
+- UnbilledDeliveriesReport.
+- FinancialReconciliationReport.
+- BillingSettingsPage.
+
+Reuse existing UI primitives.
+
+Do not create duplicate components when suitable existing components can be extended.
+
+## 59. Responsive UI requirements
+
+Preserve DailyDoodh branding.
+
+Use the existing teal color theme.
+
+Maintain mobile-first design.
+
+Test at:
+
+- 360px.
+- 390px.
+- 768px.
+- 1366px.
+
+Provide:
+
+- Clear rupee formatting.
+- Indian number grouping.
+- Accessible financial tables.
+- Mobile-friendly invoice summaries.
+- Large payment entry controls.
+- Loading states.
+- Empty states.
+- Actionable error messages.
+- Confirmation dialogs for posting and reversal.
+- Duplicate submission protection.
+- Visible transaction progress.
+- Keyboard accessibility.
+- Clear debit and credit labels.
+
+Do not rely on color alone to indicate payment status.
+
+Do not redesign unrelated operational pages.
+
+## 60. Financial query cache invalidation
+
+Use existing TanStack Query conventions.
+
+After invoice posting, payment recording, adjustment, refund or reversal, invalidate affected:
+
+- Customer account summary.
+- Customer ledger.
+- Customer invoice list.
+- Invoice detail.
+- Payment list.
+- Outstanding dues.
+- Advance credits.
+- Financial dashboard.
+- Relevant reports.
+- Delivery history billing lock information.
+- Billing period summary.
+- Unbilled delivery reports.
+
+After expense mutations, invalidate:
+
+- Expense list.
+- Expense category totals.
+- Financial dashboard.
+- Expense reports.
+- Cash movement reports.
+
+Avoid stale financial balances after successful mutations.
+
+Do not use optimistic financial totals that could display uncommitted money as confirmed.
+
+## 61. Read-only financial reconciliation utility
+
+Create a read-only reconciliation service.
+
+Verify:
+
+- Every posted invoice has the correct ledger debit.
+- Every valid payment has the correct ledger credit.
+- Every reversed payment has the correct reversal entry.
+- Every voided invoice has the correct reversal entry.
+- Every invoice line total matches its source charges.
+- Every billed delivery item references a valid posted invoice.
+- Every active invoice source has the correct billing lock.
+- No delivery item is billed twice.
+- Every payment allocation has a valid source and target.
+- No credit source is over-allocated.
+- No invoice is overpaid through allocations.
+- Opening balances are posted at most once.
+- Cached customer balances equal authoritative ledger balances.
+- Outstanding obligations minus unapplied credit equals net account balance.
+
+Report discrepancies.
+
+Do not automatically delete, overwrite or repair financial records.
+
+Any future repair must require a separate explicitly authorized audited workflow.
+
+## 62. Automated billing tests
+
+Add dedicated Phase 6 test suites.
+
+Test:
+
+- 28-day month.
+- 29-day leap-year February.
+- 30-day month.
+- 31-day month.
+- Subscription beginning mid-month.
+- Inactive customer with historical deliveries.
+- Vacation days excluded through actual delivery status.
+- Shop holidays excluded.
+- Temporary quantity overrides.
+- Planned extra milk.
+- Immediate extra milk.
+- Multiple products.
+- Morning and evening deliveries.
+- Delivered calendar days versus delivered visits.
+- Multiple historical product rates.
+- Customer-specific rates.
+- Actual quantity different from scheduled quantity.
+- Integer paise rounding.
+- Pending delivery blocking.
+- Unresolved rate blocking.
+- Future billing blocking.
+- Duplicate invoice prevention.
+- Duplicate delivery source prevention.
+- Billing lock enforcement.
+- Invoice preview performs no writes.
+- Bulk invoice retry.
+- Invoice void.
+- Invoice reissue.
+- Supplemental billing.
+- Closed billing period restrictions.
+
+Do not remove existing tests.
+
+## 63. Automated payment and ledger tests
+
+Test:
+
+- Opening due initialization.
+- Opening advance initialization.
+- Opening balance initialized once.
+- Opening balance cutover overlap detection.
+- Invoice ledger debit.
+- Previous dues not duplicated.
+- Full payment.
+- Partial payment.
+- Multiple payments.
+- Oldest-due-first allocation.
+- Manual allocation.
+- Advance payment.
+- Advance application.
+- Advance application creates no duplicate credit.
+- Customer refund.
+- Excess refund rejection.
+- Payment reversal.
+- Duplicate reversal rejection.
+- Credit adjustment.
+- Debit adjustment.
+- Adjustment reversal.
+- Invoice void with payment allocation restrictions.
+- Ledger running balance.
+- Filtered statement opening balance.
+- Customer balance reconciliation.
+- Over-allocation prevention.
+- Negative credit prevention.
+- Reversed payment exclusion.
+- Cross-tenant financial access rejection.
+
+## 64. Automated expense and report tests
+
+Test:
+
+- Expense category creation.
+- Duplicate category rejection.
+- Category deactivation.
+- Expense posting.
+- Expense reversal.
+- Duplicate expense submission.
+- Invalid expense amount.
+- Cross-tenant expense access.
+- Payment-method breakdown.
+- Monthly billing totals.
+- Collection totals.
+- Previous dues collection classification.
+- Advance credit totals.
+- Outstanding aging.
+- Expense category totals.
+- Cash movement totals.
+- Unbilled delivery totals.
+- CSV export.
+- CSV formula injection protection.
+- Reconciliation discrepancy detection.
+
+Verify that expenses do not change customer ledger balances.
+
+## 65. Live MongoDB transaction tests
+
+Use only:
+
+MONGODB_TEST_URI
+
+MONGODB_TEST_DB_NAME=dailydoodh_test
+
+Never fall back to MONGODB_URI or the existing dailydoodh application database.
+
+Verify that the test credentials are restricted to the isolated test database.
+
+Preserve and execute the eight existing live integration tests.
+
+Add real MongoDB concurrency tests for:
+
+- Two concurrent invoice posting requests.
+- Individual invoice posting versus bulk posting.
+- Concurrent opening balance initialization.
+- Concurrent payments against the same outstanding invoice.
+- Concurrent advance credit allocation.
+- Concurrent customer refunds.
+- Concurrent payment reversals.
+- Invoice posting versus delivery correction.
+- Invoice posting versus delivery undo.
+- Invoice posting versus holiday reconciliation.
+- Invoice void versus payment allocation.
+- Transaction rollback after partial writes.
+- Audit atomicity.
+- Billing lock consistency.
+- Ledger balance reconciliation.
+
+Use actual replica-set transaction behavior.
+
+Do not claim mocked tests prove real MongoDB concurrency safety.
+
+If isolated test secrets are unavailable, report live tests as NOT EXECUTED.
+
+Financial implementation may continue in development, but real customer billing must not be launched until live financial integration tests pass.
+
+## 66. End-to-end acceptance scenario A: Monthly bill
+
+Use isolated test fixtures.
+
+Customer:
+
+- Cow Milk.
+- Regular quantity: 1000 ML daily.
+- Rate: 6000 paise per 1000 ML.
+- Billing month: 30 days.
+- Actual delivered regular days: 26.
+- Additional delivered milk: 2000 ML.
+- Other completed dairy product charges: 15000 paise.
+
+Expected:
+
+Regular milk charges: 156000 paise.
+
+Additional milk charges: 12000 paise.
+
+Other products: 15000 paise.
+
+Current invoice total: 183000 paise.
+
+Post the invoice.
+
+Verify:
+
+- Exactly one active regular invoice.
+- Unique invoice number.
+- Correct immutable invoice lines.
+- Correct source delivery links.
+- Source delivery items locked.
+- Exactly one invoice ledger debit.
+- Repeated generation creates no duplicate charge.
+
+## 67. End-to-end acceptance scenario B: Previous dues and advance
+
+Opening due: ₹350.
+
+Current invoice: ₹1,830.
+
+Payment received: ₹2,380.
+
+Expected allocation:
+
+Opening due: ₹350.
+
+Current invoice: ₹1,830.
+
+Remaining advance credit: ₹200.
+
+Expected net customer balance:
+
+₹200 credit.
+
+Next month invoice: ₹1,500.
+
+Apply ₹200 advance.
+
+Expected outstanding: ₹1,300.
+
+Verify:
+
+- No duplicate opening due.
+- No duplicate advance credit.
+- No new payment created when advance is applied.
+- Ledger and allocation balances reconcile.
+
+## 68. End-to-end acceptance scenario C: Partial payments
+
+Invoice: ₹1,800.
+
+First payment: ₹500.
+
+Expected outstanding: ₹1,300.
+
+Second payment: ₹700.
+
+Expected outstanding: ₹600.
+
+Third payment: ₹600.
+
+Expected outstanding: ₹0.
+
+Verify:
+
+- Three valid payment records.
+- Three unique payment numbers.
+- Correct allocations.
+- Invoice status PAID.
+- Original invoice amount unchanged.
+- Net customer balance zero.
+
+Reverse the second payment as an erroneous entry.
+
+Expected outstanding: ₹700.
+
+Verify the original payment and reversal remain auditable.
+
+## 69. End-to-end acceptance scenario D: Historical pricing
+
+Customer receives:
+
+10 litres at ₹60/L.
+
+15 litres at ₹65/L.
+
+Expected invoice:
+
+10 × ₹60 = ₹600.
+
+15 × ₹65 = ₹975.
+
+Total: ₹1,575.
+
+Change the current product rate to ₹70/L.
+
+Verify:
+
+- Posted invoice remains ₹1,575.
+- Historical rate groups remain unchanged.
+- Delivery source charges remain unchanged.
+- Customer ledger remains unchanged.
+
+## 70. End-to-end acceptance scenario E: Expense and cash movement
+
+Customer payments received: ₹50,000.
+
+Customer refunds paid: ₹2,000.
+
+Milk purchase expenses: ₹30,000.
+
+Delivery fuel expenses: ₹3,000.
+
+Employee salary expenses: ₹5,000.
+
+Expected paid expenses: ₹38,000.
+
+Expected net recorded cash movement:
+
+₹50,000 − ₹2,000 − ₹38,000 = ₹10,000.
+
+Verify:
+
+- Expense records are separate from customer accounts.
+- Customer refunds are not counted as expenses twice.
+- Payment allocation does not create additional cash movement.
+- Advance application does not create additional cash movement.
+- Cash movement is not mislabeled as profit.
+
+## 71. End-to-end acceptance scenario F: Billing lock
+
+Generate and complete a milk delivery.
+
+Post a monthly invoice containing that delivery.
+
+Attempt:
+
+- Delivery quantity correction.
+- Delivery undo.
+- Delivery cancellation.
+- Product rate modification affecting the historical item.
+- Vacation reconciliation affecting the billed item.
+- Holiday reconciliation affecting the billed item.
+
+Verify:
+
+- All unauthorized billed-record mutations are blocked.
+- Historical quantity remains unchanged.
+- Historical rate remains unchanged.
+- Actual charge remains unchanged.
+- Invoice amount remains unchanged.
+- Customer ledger remains unchanged.
+
+## 72. Build and regression verification
+
+Run existing commands:
+
+npm test
+
+npm run build
+
+npm run lint
+
+Run the established dependency audit.
+
+Use bun audit if Bun remains the existing package manager.
+
+Verify:
+
+- Application startup.
+- GET /api/health.
+- MongoDB connectivity.
+- Transaction support.
+- Existing Super Admin authentication.
+- Existing Shop Owner authentication.
+- Existing employee authentication.
+- Customer management.
+- Employee management.
+- Product management.
+- Product pricing.
+- Customer milk subscriptions.
+- Daily forecast.
+- Monthly estimates.
+- Daily delivery generation.
+- Mark Delivered.
+- Customer vacations.
+- Temporary quantity changes.
+- Planned extra requirements.
+- Employee leave.
+- Temporary coverage.
+- Shop holidays.
+- Operations calendar.
+- New financial workflows.
+- Existing billing lock enforcement.
+- Client bundle secret scan.
+- Additive index creation.
+- ENABLE_ADMIN_BOOTSTRAP=false.
+
+Do not weaken existing regression tests.
+
+## 73. Interactive browser verification
+
+Perform actual browser testing if tools are available.
+
+Verify:
+
+Shop Owner:
+
+- Billing dashboard.
+- Monthly invoice preview.
+- Individual invoice posting.
+- Bulk invoice posting.
+- Invoice detail.
+- Record payment.
+- Partial payment.
+- Advance payment.
+- Customer ledger.
+- Opening balance initialization.
+- Payment reversal.
+- Expense posting.
+- Expense reversal.
+- Outstanding dues report.
+- Financial reports.
+- CSV exports.
+
+Delivery Employee:
+
+- Existing delivery workflow.
+- Unauthorized financial access rejection.
+- Authorized collection workflow when explicitly enabled.
+
+Verify responsive mobile layouts.
+
+Do not claim browser testing passed unless interactive tests were actually executed.
+
+If unavailable, provide exact manual verification steps.
+
+## 74. Phase boundaries
+
+Do not implement:
+
+- PDF invoice generation.
+- WhatsApp receipt sharing.
+- Automated SMS reminders.
+- Automated WhatsApp reminders.
+- Online payment gateway.
+- Platform SaaS subscription payment collection.
+- GST return filing.
+- Full statutory accounting.
+- General ledger accounting software.
+- Supplier purchase orders.
+- Supplier credit management.
+- Employee payroll processing.
+- Bank reconciliation integration.
+- Customer login application.
+- Android APK.
+- Offline synchronization.
+- Production deployment.
+
+Phase 6 is limited to operational customer billing, customer accounts, manual payments, expenses and core financial reports.
+
+PDF receipts and WhatsApp sharing belong to Phase 7.
+
+Advanced business analytics belong to Phase 8.
+
+## 75. Final completion report
+
+After implementation, provide a detailed report containing:
+
+1. Phase 6 implementation summary.
+2. Existing architecture compatibility findings.
+3. Files inspected.
+4. Files created.
+5. Files modified.
+6. New MongoDB models.
+7. Additive schema changes.
+8. Index verification results.
+9. Billing period implementation.
+10. Monthly invoice calculation.
+11. Invoice numbering.
+12. Individual invoice generation.
+13. Bulk invoice generation.
+14. Duplicate invoice prevention.
+15. Delivery source duplicate protection.
+16. Billing lock enforcement.
+17. Customer ledger implementation.
+18. Previous dues handling.
+19. Opening balance initialization.
+20. Opening balance cutover protection.
+21. Payment recording.
+22. Partial payment handling.
+23. Payment allocation.
+24. Advance credit handling.
+25. Customer refund handling.
+26. Payment reversal.
+27. Financial adjustments.
+28. Invoice void and reissue.
+29. Supplemental billing.
+30. Billing period closure.
+31. Customer account reconciliation.
+32. Expense management.
+33. Financial dashboard.
+34. Financial reports.
+35. CSV exports.
+36. Implemented API endpoints.
+37. Implemented frontend screens.
+38. Exact navigation paths.
+39. Employee permission enforcement.
+40. Tenant isolation.
+41. Transaction safety.
+42. Concurrency protection.
+43. Idempotency.
+44. Financial audit history.
+45. Automated test results.
+46. Live MongoDB integration results.
+47. Browser and mobile verification results.
+48. Production build results.
+49. TypeScript validation results.
+50. Dependency audit results.
+51. Existing data preservation confirmation.
+52. Known limitations.
+53. Remaining financial reconciliation issues.
+54. Exact manual acceptance instructions.
+55. Phase 7 readiness recommendation.
+
+Explicitly distinguish:
+
+- Implemented.
+- Verified through automated tests.
+- Verified through live MongoDB tests.
+- Verified through browser testing.
+- Not executed.
+- Pending.
+
+Do not claim financial production readiness if required live transaction tests remain skipped.
+
+Stop after Phase 6.
+
+Do not implement Phase 7 without explicit approval.

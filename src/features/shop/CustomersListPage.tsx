@@ -1,0 +1,1119 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  Download,
+  Edit3,
+  Eye,
+  FileSpreadsheet,
+  MessageCircle,
+  PauseCircle,
+  Phone,
+  PlayCircle,
+  Plus,
+  RotateCcw,
+  Search,
+  UserCheck,
+  UserX,
+  X,
+} from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { EmptyState } from '../../components/EmptyState';
+import { LoadingState } from '../../components/LoadingState';
+import { StatusText } from '../../components/StatusText';
+import { useAuth } from '../../hooks/useAuth';
+import { AppShell } from '../../layouts/AppShell';
+import { ApiClientError } from '../../services/apiClient';
+import { customerApi } from '../../services/customerApi';
+import { routeApi } from '../../services/routeApi';
+import { shopApi } from '../../services/shopApi';
+import { shopEmployeeApi } from '../../services/shopEmployeeApi';
+import type { CustomerRecord, CustomerStatus } from '../../types/api';
+import {
+  buildTelHref,
+  buildWhatsAppHref,
+  formatMobileDisplay,
+  formatPaiseToInr,
+} from '../../utils/formatters';
+import { CustomerCsvImportModal } from './CustomerCsvImportModal';
+import { CustomerDeactivateModal } from './CustomerDeactivateModal';
+import { CustomerFormModal } from './CustomerFormModal';
+import { CustomerReactivateModal } from './CustomerReactivateModal';
+
+const STATUS_TABS: Array<{ value: 'ALL' | CustomerStatus; label: string }> = [
+  { value: 'ALL', label: 'All' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'PAUSED', label: 'Paused' },
+  { value: 'INACTIVE', label: 'Inactive' },
+];
+
+export function CustomersListPage() {
+  const { subscriptionState } = useAuth();
+  const isReadOnly = subscriptionState?.isReadOnly ?? false;
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | CustomerStatus>('ALL');
+  const [employeeFilter, setEmployeeFilter] = useState('');
+  const [routeFilter, setRouteFilter] = useState('');
+  const [localityFilter, setLocalityFilter] = useState('');
+  const [unassignedOnly, setUnassignedOnly] = useState(
+    searchParams.get('unassigned') === '1'
+  );
+  const [page, setPage] = useState(1);
+
+  const [formOpen, setFormOpen] = useState(searchParams.get('add') === '1');
+  const [editingCustomer, setEditingCustomer] = useState<CustomerRecord | null>(
+    null
+  );
+  const [importOpen, setImportOpen] = useState(
+    searchParams.get('import') === '1'
+  );
+  const [deactivatingCustomer, setDeactivatingCustomer] =
+    useState<CustomerRecord | null>(null);
+  const [reactivatingCustomer, setReactivatingCustomer] =
+    useState<CustomerRecord | null>(null);
+  const [assigningCustomer, setAssigningCustomer] =
+    useState<CustomerRecord | null>(null);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [assignEmpId, setAssignEmpId] = useState('');
+  const [assignRouteId, setAssignRouteId] = useState('');
+  const [assignReason, setAssignReason] = useState('');
+  const [actionBanner, setActionBanner] = useState<{
+    type: 'error' | 'success';
+    text: string;
+  } | null>(null);
+
+  // Sync URL action triggers on initial navigation and clear one-shot params
+  useEffect(() => {
+    const hasAdd = searchParams.get('add') === '1';
+    const hasImport = searchParams.get('import') === '1';
+    if (hasAdd) setFormOpen(true);
+    if (hasImport) setImportOpen(true);
+    if (hasAdd || hasImport) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('add');
+      next.delete('import');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  // Debounce search by 300ms
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const customersQuery = useQuery({
+    queryKey: [
+      'customers',
+      debouncedSearch,
+      statusFilter,
+      employeeFilter,
+      routeFilter,
+      localityFilter,
+      unassignedOnly,
+      page,
+    ],
+    queryFn: () =>
+      customerApi.list({
+        search: debouncedSearch || undefined,
+        status: statusFilter,
+        assignedEmployeeId: employeeFilter || undefined,
+        routeId: routeFilter || undefined,
+        locality: localityFilter || undefined,
+        unassignedOnly,
+        page,
+        limit: 20,
+      }),
+  });
+
+  const employeesQuery = useQuery({
+    queryKey: ['shop-employees', 'for-select'],
+    queryFn: () => shopEmployeeApi.list({ status: 'ALL', limit: 100 }),
+  });
+
+  const routesQuery = useQuery({
+    queryKey: ['shop-routes', 'ALL'],
+    queryFn: () => routeApi.list('ALL'),
+  });
+
+  const shopProfileQuery = useQuery({
+    queryKey: ['shop-profile'],
+    queryFn: () => shopApi.getProfile(),
+  });
+
+  const pauseResumeMutation = useMutation({
+    mutationFn: ({
+      id,
+      nextStatus,
+    }: {
+      id: string;
+      nextStatus: 'PAUSED' | 'ACTIVE';
+    }) =>
+      customerApi.updateStatus(id, {
+        status: nextStatus,
+        reason:
+          nextStatus === 'PAUSED'
+            ? 'Temporarily paused by shop owner'
+            : 'Service resumed by shop owner',
+      }),
+    onSuccess: async (updated) => {
+      setActionBanner({
+        type: 'success',
+        text: `${updated.fullName} is now ${updated.status}.`,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['customers'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-subscription'] }),
+      ]);
+    },
+    onError: (err) => {
+      setActionBanner({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to update customer status.',
+      });
+    },
+  });
+
+  const singleAssignMutation = useMutation({
+    mutationFn: () => {
+      if (!assigningCustomer) throw new Error('No customer selected');
+      return customerApi.assign(assigningCustomer._id, {
+        assignedEmployeeId: assignEmpId || null,
+        routeId: assignRouteId || null,
+        reason: assignReason.trim() || undefined,
+      });
+    },
+    onSuccess: async () => {
+      setAssigningCustomer(null);
+      setActionBanner({
+        type: 'success',
+        text: 'Customer assignment updated.',
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['customers'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-routes'] }),
+      ]);
+    },
+    onError: (err) => {
+      setActionBanner({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to assign customer.',
+      });
+    },
+  });
+
+  const bulkAssignMutation = useMutation({
+    mutationFn: () =>
+      customerApi.bulkAssign({
+        customerIds: selectedIds,
+        assignedEmployeeId: assignEmpId || null,
+        routeId: assignRouteId || null,
+        reason: assignReason.trim() || 'Bulk customer assignment',
+      }),
+    onSuccess: async (res) => {
+      setBulkModalOpen(false);
+      setSelectedIds([]);
+      setActionBanner({
+        type: 'success',
+        text: `Updated assignments for ${res.updatedCount} customer(s).`,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['customers'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-routes'] }),
+      ]);
+    },
+    onError: (err) => {
+      setActionBanner({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Bulk assignment failed.',
+      });
+    },
+  });
+
+  const handleExportCsv = async () => {
+    setActionBanner(null);
+    try {
+      await customerApi.exportCsv({
+        search: debouncedSearch || undefined,
+        status: statusFilter,
+        assignedEmployeeId: employeeFilter || undefined,
+        routeId: routeFilter || undefined,
+        locality: localityFilter || undefined,
+        unassignedOnly,
+      });
+    } catch (err) {
+      setActionBanner({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to export customers CSV.',
+      });
+    }
+  };
+
+  const handleRequestReactivateById = async (customerId: string) => {
+    try {
+      const detail = await customerApi.getDetail(customerId);
+      setFormOpen(false);
+      setEditingCustomer(null);
+      setReactivatingCustomer(detail.customer);
+    } catch {
+      setActionBanner({
+        type: 'error',
+        text: 'Unable to load inactive customer record for reactivation.',
+      });
+    }
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const employees = employeesQuery.data?.items ?? [];
+  const activeEmployees = employees.filter((e) => e.status === 'ACTIVE');
+  const routes = routesQuery.data ?? [];
+  const activeRoutes = routes.filter((r) => r.status === 'ACTIVE');
+  const items = customersQuery.data?.items ?? [];
+  const usage = customersQuery.data?.usage;
+
+  const openSingleAssign = (customer: CustomerRecord) => {
+    setAssignEmpId(customer.assignedEmployeeId ?? '');
+    setAssignRouteId(customer.routeId ?? '');
+    setAssignReason('');
+    setAssigningCustomer(customer);
+  };
+
+  const openBulkAssign = () => {
+    setAssignEmpId('');
+    setAssignRouteId('');
+    setAssignReason('');
+    setBulkModalOpen(true);
+  };
+
+  return (
+    <AppShell title="Customers">
+      <div className="space-y-5">
+        {isReadOnly && (
+          <div
+            className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 flex items-start gap-2.5"
+            role="alert"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" />
+            <div>
+              <p className="font-semibold">
+                Read-Only Mode ({subscriptionState?.effectiveStatus})
+              </p>
+              <p className="mt-0.5">
+                You can search, view history, and export customer CSVs. Creating
+                or modifying customers is disabled until your subscription is
+                renewed.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Top Header + Actions + Capacity */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Customer Directory
+              </h2>
+              {usage && (
+                <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                  Plan capacity:{' '}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {usage.activeOrPausedCustomers} / {usage.customerLimit}
+                  </span>{' '}
+                  active & paused ({usage.remainingCustomerSlots} slots left)
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleExportCsv()}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="h-4 w-4 text-slate-600" />
+                <span>Export CSV</span>
+              </button>
+
+              {!isReadOnly && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setImportOpen(true)}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FileSpreadsheet className="h-4 w-4 text-teal-700" />
+                    <span>Import CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCustomer(null);
+                      setFormOpen(true);
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Add Customer</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Status Tabs */}
+          <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
+            {STATUS_TABS.map((tab) => {
+              const active = statusFilter === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(tab.value);
+                    setPage(1);
+                  }}
+                  className={`min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-teal-700 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Search & Filters */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="relative lg:col-span-2">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search name, code, mobile, locality..."
+                className="w-full min-h-[42px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+
+            <select
+              aria-label="Filter by employee"
+              value={employeeFilter}
+              onChange={(e) => {
+                setEmployeeFilter(e.target.value);
+                setUnassignedOnly(false);
+                setPage(1);
+              }}
+              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+            >
+              <option value="">All Employees</option>
+              {employees.map((emp) => (
+                <option key={emp._id} value={emp._id}>
+                  {emp.employeeCode} · {emp.fullName}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by route"
+              value={routeFilter}
+              onChange={(e) => {
+                setRouteFilter(e.target.value);
+                setPage(1);
+              }}
+              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+            >
+              <option value="">All Routes</option>
+              {routes.map((r) => (
+                <option key={r._id} value={r._id}>
+                  {r.routeCode} · {r.routeName}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex gap-2">
+              <select
+                aria-label="Filter by locality"
+                value={localityFilter}
+                onChange={(e) => {
+                  setLocalityFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="flex-1 min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+              >
+                <option value="">All Localities</option>
+                {(customersQuery.data?.localities ?? []).map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={unassignedOnly}
+                onChange={(e) => {
+                  setUnassignedOnly(e.target.checked);
+                  if (e.target.checked) setEmployeeFilter('');
+                  setPage(1);
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-teal-700"
+              />
+              <span>Show Unassigned Customers Only</span>
+            </label>
+
+            {selectedIds.length > 0 && !isReadOnly && (
+              <div className="flex items-center gap-2 rounded-xl bg-teal-50 border border-teal-200 px-3 py-1.5">
+                <span className="text-xs font-semibold text-teal-900">
+                  {selectedIds.length} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={openBulkAssign}
+                  className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer whitespace-nowrap"
+                >
+                  Bulk Assign
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="text-xs text-slate-600 hover:text-slate-900 px-1.5 cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {actionBanner && (
+          <div
+            className={`rounded-2xl border p-3.5 text-xs font-medium flex items-center justify-between ${
+              actionBanner.type === 'error'
+                ? 'border-red-200 bg-red-50 text-red-800'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            }`}
+            role="status"
+          >
+            <span>{actionBanner.text}</span>
+            <button
+              type="button"
+              onClick={() => setActionBanner(null)}
+              className="text-current opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {customersQuery.isLoading && <LoadingState label="Loading customers" />}
+
+        {customersQuery.isError && (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            {customersQuery.error instanceof Error
+              ? customersQuery.error.message
+              : 'Unable to load customers.'}
+          </div>
+        )}
+
+        {customersQuery.data && items.length === 0 && (
+          <EmptyState
+            title="No customers match your filters"
+            description="Add your first milk customer manually or import an existing register CSV file."
+            action={
+              !isReadOnly ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCustomer(null);
+                    setFormOpen(true);
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add Customer</span>
+                </button>
+              ) : undefined
+            }
+          />
+        )}
+
+        {customersQuery.data && items.length > 0 && (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden lg:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                  <tr>
+                    {!isReadOnly && (
+                      <th className="px-3 py-3 w-10">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all on page"
+                          checked={
+                            items.length > 0 &&
+                            items.every((c) => selectedIds.includes(c._id))
+                          }
+                          onChange={(e) =>
+                            setSelectedIds(
+                              e.target.checked ? items.map((c) => c._id) : []
+                            )
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-teal-700"
+                        />
+                      </th>
+                    )}
+                    <th className="px-4 py-3">Code</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Mobile</th>
+                    <th className="px-4 py-3">Locality</th>
+                    <th className="px-4 py-3">Assigned Employee</th>
+                    <th className="px-4 py-3">Route</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((c) => {
+                    const telHref = buildTelHref(c.mobile);
+                    const waHref = buildWhatsAppHref(
+                      c.whatsappNumber || c.mobile
+                    );
+                    return (
+                      <tr key={c._id} className="hover:bg-slate-50/70">
+                        {!isReadOnly && (
+                          <td className="px-3 py-3">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${c.fullName}`}
+                              checked={selectedIds.includes(c._id)}
+                              onChange={() => toggleSelect(c._id)}
+                              className="h-4 w-4 rounded border-slate-300 text-teal-700"
+                            />
+                          </td>
+                        )}
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                          <Link
+                            to={`/shop/customers/${c._id}`}
+                            className="hover:text-teal-700 underline-offset-2 hover:underline"
+                          >
+                            {c.customerCode}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Link
+                            to={`/shop/customers/${c._id}`}
+                            className="font-semibold text-slate-900 hover:text-teal-700"
+                          >
+                            {c.fullName}
+                          </Link>
+                          {c.openingBalanceType !== 'NONE' && (
+                            <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                              Opening: {formatPaiseToInr(c.openingBalancePaise)}{' '}
+                              ({c.openingBalanceType})
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
+                          {formatMobileDisplay(c.mobile)}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          {c.locality || c.city}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-700">
+                          {c.assignedEmployee ? (
+                            <span>{c.assignedEmployee.fullName}</span>
+                          ) : (
+                            <span className="text-amber-700 font-medium">
+                              Unassigned
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-700">
+                          {c.route ? c.route.routeName : '—'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusText status={c.status} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1">
+                            <Link
+                              to={`/shop/customers/${c._id}`}
+                              title="View customer"
+                              aria-label={`View ${c.fullName}`}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                            {telHref && (
+                              <a
+                                href={telHref}
+                                title="Call customer"
+                                aria-label={`Call ${c.fullName}`}
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                              >
+                                <Phone className="h-4 w-4" />
+                              </a>
+                            )}
+                            {waHref && (
+                              <a
+                                href={waHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="WhatsApp customer"
+                                aria-label={`WhatsApp ${c.fullName}`}
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50"
+                              >
+                                <MessageCircle className="h-4 w-4" />
+                              </a>
+                            )}
+                            {!isReadOnly && (
+                              <>
+                                <button
+                                  type="button"
+                                  title="Edit customer"
+                                  onClick={() => {
+                                    setEditingCustomer(c);
+                                    setFormOpen(true);
+                                  }}
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                >
+                                  <Edit3 className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Assign employee / route"
+                                  onClick={() => openSingleAssign(c)}
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-sky-700 hover:bg-sky-50 cursor-pointer"
+                                >
+                                  <UserCheck className="h-4 w-4" />
+                                </button>
+                                {c.status === 'ACTIVE' && (
+                                  <button
+                                    type="button"
+                                    title="Pause customer"
+                                    onClick={() =>
+                                      pauseResumeMutation.mutate({
+                                        id: c._id,
+                                        nextStatus: 'PAUSED',
+                                      })
+                                    }
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-amber-700 hover:bg-amber-50 cursor-pointer"
+                                  >
+                                    <PauseCircle className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {c.status === 'PAUSED' && (
+                                  <button
+                                    type="button"
+                                    title="Resume customer"
+                                    onClick={() =>
+                                      pauseResumeMutation.mutate({
+                                        id: c._id,
+                                        nextStatus: 'ACTIVE',
+                                      })
+                                    }
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                                  >
+                                    <PlayCircle className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {c.status !== 'INACTIVE' ? (
+                                  <button
+                                    type="button"
+                                    title="Deactivate customer"
+                                    onClick={() => setDeactivatingCustomer(c)}
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-700 hover:bg-red-50 cursor-pointer"
+                                  >
+                                    <UserX className="h-4 w-4" />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    title="Reactivate customer"
+                                    onClick={() => setReactivatingCustomer(c)}
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-teal-700 hover:bg-teal-50 cursor-pointer"
+                                  >
+                                    <RotateCcw className="h-4 w-4" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Touch Cards */}
+            <div className="space-y-3 lg:hidden">
+              {items.map((c) => {
+                const telHref = buildTelHref(c.mobile);
+                const waHref = buildWhatsAppHref(c.whatsappNumber || c.mobile);
+                return (
+                  <article
+                    key={c._id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {!isReadOnly && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${c.fullName}`}
+                            checked={selectedIds.includes(c._id)}
+                            onChange={() => toggleSelect(c._id)}
+                            className="mt-1 h-4 w-4 rounded border-slate-300 text-teal-700"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <Link
+                            to={`/shop/customers/${c._id}`}
+                            className="text-sm font-bold text-slate-900 hover:text-teal-700 block truncate"
+                          >
+                            {c.fullName}
+                          </Link>
+                          <p className="font-mono text-xs text-slate-500 tabular-nums">
+                            {c.customerCode} · {formatMobileDisplay(c.mobile)}
+                          </p>
+                        </div>
+                      </div>
+                      <StatusText status={c.status} />
+                    </div>
+
+                    <div className="text-xs text-slate-600 space-y-1">
+                      <p className="truncate">
+                        {c.locality ? `${c.locality} · ` : ''}
+                        {c.addressLine1}
+                      </p>
+                      <p>
+                        Staff:{' '}
+                        <span className="font-medium text-slate-800">
+                          {c.assignedEmployee
+                            ? c.assignedEmployee.fullName
+                            : 'Unassigned'}
+                        </span>
+                        {c.route ? ` · ${c.route.routeName}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {telHref && (
+                        <a
+                          href={telHref}
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                          <span>Call</span>
+                        </a>
+                      )}
+                      {waHref && (
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          <span>WhatsApp</span>
+                        </a>
+                      )}
+                      <Link
+                        to={`/shop/customers/${c._id}`}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>View</span>
+                      </Link>
+                      {!isReadOnly && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openSingleAssign(c)}
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer"
+                          >
+                            <UserCheck className="h-3.5 w-3.5" />
+                            <span>Assign</span>
+                          </button>
+                          {c.status === 'ACTIVE' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                pauseResumeMutation.mutate({
+                                  id: c._id,
+                                  nextStatus: 'PAUSED',
+                                })
+                              }
+                              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 cursor-pointer"
+                            >
+                              <PauseCircle className="h-3.5 w-3.5" />
+                              <span>Pause</span>
+                            </button>
+                          )}
+                          {c.status === 'PAUSED' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                pauseResumeMutation.mutate({
+                                  id: c._id,
+                                  nextStatus: 'ACTIVE',
+                                })
+                              }
+                              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800 cursor-pointer"
+                            >
+                              <PlayCircle className="h-3.5 w-3.5" />
+                              <span>Resume</span>
+                            </button>
+                          )}
+                          {c.status === 'INACTIVE' ? (
+                            <button
+                              type="button"
+                              onClick={() => setReactivatingCustomer(c)}
+                              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              <span>Reactivate</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setDeactivatingCustomer(c)}
+                              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 cursor-pointer"
+                            >
+                              <UserX className="h-3.5 w-3.5" />
+                              <span>Deactivate</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Pagination */}
+            {customersQuery.data.pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs">
+                <span className="text-slate-600 tabular-nums">
+                  Page {customersQuery.data.pagination.page} of{' '}
+                  {customersQuery.data.pagination.totalPages} (
+                  {customersQuery.data.pagination.total} customers)
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="min-h-[38px] rounded-xl border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page >= customersQuery.data.pagination.totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="min-h-[38px] rounded-xl border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Create / Edit Modal */}
+      {formOpen && (
+        <CustomerFormModal
+          customer={editingCustomer}
+          usage={usage}
+          employees={employees}
+          routes={routes}
+          defaultCity={shopProfileQuery.data?.shop.city}
+          defaultState={shopProfileQuery.data?.shop.state}
+          onClose={() => {
+            setFormOpen(false);
+            setEditingCustomer(null);
+          }}
+          onRequestReactivate={(id) => void handleRequestReactivateById(id)}
+        />
+      )}
+
+      {/* CSV Import Wizard */}
+      {importOpen && (
+        <CustomerCsvImportModal onClose={() => setImportOpen(false)} />
+      )}
+
+      {/* Deactivate Modal */}
+      {deactivatingCustomer && (
+        <CustomerDeactivateModal
+          customer={deactivatingCustomer}
+          onClose={() => setDeactivatingCustomer(null)}
+        />
+      )}
+
+      {/* Reactivate Modal */}
+      {reactivatingCustomer && (
+        <CustomerReactivateModal
+          customer={reactivatingCustomer}
+          usage={usage}
+          employees={employees}
+          routes={routes}
+          onClose={() => setReactivatingCustomer(null)}
+        />
+      )}
+
+      {/* Single / Bulk Assign Modal */}
+      {(assigningCustomer || bulkModalOpen) && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h2 className="text-base font-semibold text-slate-900">
+                {bulkModalOpen
+                  ? `Bulk Assign (${selectedIds.length} Customers)`
+                  : `Assign ${assigningCustomer?.fullName}`}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setAssigningCustomer(null);
+                  setBulkModalOpen(false);
+                }}
+                aria-label="Close"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e: FormEvent) => {
+                e.preventDefault();
+                if (bulkModalOpen) bulkAssignMutation.mutate();
+                else singleAssignMutation.mutate();
+              }}
+              className="p-5 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Delivery Employee
+                </label>
+                <select
+                  value={assignEmpId}
+                  onChange={(e) => setAssignEmpId(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">Unassigned</option>
+                  {activeEmployees.map((emp) => (
+                    <option key={emp._id} value={emp._id}>
+                      {emp.employeeCode} · {emp.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Delivery Route
+                </label>
+                <select
+                  value={assignRouteId}
+                  onChange={(e) => setAssignRouteId(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">No Route</option>
+                  {activeRoutes.map((r) => (
+                    <option key={r._id} value={r._id}>
+                      {r.routeCode} · {r.routeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Transfer / Assignment Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={assignReason}
+                  onChange={(e) => setAssignReason(e.target.value)}
+                  placeholder="e.g. Morning shift route coverage"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAssigningCustomer(null);
+                    setBulkModalOpen(false);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    singleAssignMutation.isPending ||
+                    bulkAssignMutation.isPending
+                  }
+                  className="min-h-[44px] rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                >
+                  Save Assignment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </AppShell>
+  );
+}
