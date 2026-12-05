@@ -11,9 +11,9 @@ export default defineConfig(() => {
       tailwindcss(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // in production builds, and strips workspace-only attachments from dist/.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'prepare-production-dist-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
@@ -24,6 +24,33 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+
+          // Exclude AI Studio prompt attachments & temporary workspace artifacts from dist/
+          // while preserving original workspace files intact on disk.
+          const excludedDistDirs = [
+            path.resolve(distDir, 'assets/aistudio'),
+            path.resolve(distDir, 'src/assets/aistudio'),
+          ];
+          for (const target of excludedDistDirs) {
+            if (fs.existsSync(target)) {
+              fs.rmSync(target, {recursive: true, force: true});
+            }
+          }
+
+          if (fs.existsSync(distDir)) {
+            for (const entry of fs.readdirSync(distDir)) {
+              if (
+                entry.startsWith('.env') ||
+                entry.endsWith('.log') ||
+                entry === '.DS_Store'
+              ) {
+                fs.rmSync(path.resolve(distDir, entry), {
+                  recursive: true,
+                  force: true,
+                });
+              }
+            }
           }
         },
       },

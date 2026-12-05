@@ -1,11 +1,17 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
+import type http from 'node:http';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
-import { connectDatabase } from './server/src/config/database.ts';
+import {
+  connectDatabase,
+  disconnectDatabase,
+} from './server/src/config/database.ts';
 import { env } from './server/src/config/env.ts';
 import { createApiApp } from './server/src/app.ts';
+import {
+  setRuntimeShuttingDown,
+} from './server/src/controllers/healthController.ts';
 import {
   logManagedEnvironmentStatus,
   runManagedBootstrap,
@@ -81,6 +87,66 @@ async function initializeDatabaseAndBootstrap(): Promise<void> {
   }
 }
 
+function registerGracefulShutdown(server: http.Server): void {
+  let shutdownPromise: Promise<void> | null = null;
+
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shutdownPromise) {
+      return;
+    }
+
+    setRuntimeShuttingDown(true);
+    console.log(
+      `[DailyDoodh] Received ${signal}. Starting graceful shutdown...`
+    );
+
+    const forceExitTimer = setTimeout(() => {
+      console.error(
+        '[DailyDoodh] Graceful shutdown timed out after 10s; exiting forcefully.'
+      );
+      process.exit(1);
+    }, 10_000);
+    forceExitTimer.unref();
+
+    shutdownPromise = (async () => {
+      try {
+        const closePromise = new Promise<void>((resolve) => {
+          server.close((err) => {
+            if (err) {
+              console.warn(
+                '[DailyDoodh] HTTP server close warning:',
+                err.message
+              );
+            }
+            resolve();
+          });
+        });
+        if (typeof server.closeIdleConnections === 'function') {
+          server.closeIdleConnections();
+        }
+        await closePromise;
+        await Promise.race([
+          disconnectDatabase(),
+          new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+        ]);
+        clearTimeout(forceExitTimer);
+        console.log('[DailyDoodh] Graceful shutdown complete.');
+        process.exit(0);
+      } catch (error) {
+        clearTimeout(forceExitTimer);
+        console.error(
+          '[DailyDoodh] Error during graceful shutdown:',
+          error instanceof Error ? error.message : error
+        );
+        process.exit(1);
+      }
+    })();
+  };
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
+}
+
 async function startServer(): Promise<void> {
   const app = createApiApp();
 
@@ -89,13 +155,71 @@ async function startServer(): Promise<void> {
 
   if (env.isProduction) {
     const distDir = path.resolve(process.cwd(), 'dist');
-    if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'));
-      });
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    if (!fs.existsSync(indexHtmlPath)) {
+      throw new Error(
+        `Missing production frontend build at "${indexHtmlPath}". Run "npm run build" before starting in production.`
+      );
     }
+
+    app.use((req, res, next) => {
+      if (
+        req.path === '/assets/aistudio' ||
+        req.path.startsWith('/assets/aistudio/')
+      ) {
+        res.status(404).end();
+        return;
+      }
+      next();
+    });
+
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders(res, filePath) {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (
+            normalized.endsWith('/index.html') ||
+            normalized.endsWith('/manifest.webmanifest')
+          ) {
+            res.setHeader(
+              'Cache-Control',
+              'no-store, no-cache, must-revalidate'
+            );
+            return;
+          }
+          if (
+            normalized.includes('/assets/') &&
+            !normalized.includes('/assets/brand/')
+          ) {
+            res.setHeader(
+              'Cache-Control',
+              'public, max-age=31536000, immutable'
+            );
+            return;
+          }
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+        },
+      })
+    );
+
+    app.get('*', (req, res, next) => {
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      if (
+        req.path.startsWith('/assets/') &&
+        !req.path.startsWith('/assets/brand/')
+      ) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.sendFile(indexHtmlPath);
+    });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -121,14 +245,20 @@ async function startServer(): Promise<void> {
     new Promise<void>((resolve) => setTimeout(resolve, 4000)),
   ]);
 
-  await new Promise<void>((resolve) => {
-    app.listen(env.port, '0.0.0.0', () => {
+  const server = await new Promise<http.Server>((resolve) => {
+    const httpServer = app.listen(env.port, '0.0.0.0', () => {
       console.log(
         `[DailyDoodh] Server listening on http://0.0.0.0:${env.port} (${env.nodeEnv})`
       );
-      resolve();
+      resolve(httpServer);
     });
   });
+
+  // Align Node HTTP keep-alive timeouts safely above standard 60s reverse-proxy idle timeouts.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+
+  registerGracefulShutdown(server);
 
   await initPromise;
 }

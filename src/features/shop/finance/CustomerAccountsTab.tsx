@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   FileText,
+  MessageCircle,
   Printer,
   RotateCcw,
   SlidersHorizontal,
@@ -27,11 +28,16 @@ import {
   formatSignedPaiseAccountLabel,
   getPreviousIstMonth,
 } from '../../../utils/formatters';
+import { AccountStatementModal } from './AccountStatementModal';
 import { CustomerRefundModal } from './CustomerRefundModal';
 import { FinancialAdjustmentModal } from './FinancialAdjustmentModal';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PaymentFormModal } from './PaymentFormModal';
 import { ReceiptPdfPreviewModal } from './ReceiptPdfPreviewModal';
+import {
+  WhatsAppShareModal,
+  type WhatsAppShareTarget,
+} from './WhatsAppShareModal';
 
 type SubView = 'ledger' | 'invoices' | 'payments' | 'adjustments';
 
@@ -49,6 +55,7 @@ export function CustomerAccountsTab({
   const [ledgerPage, setLedgerPage] = useState(1);
 
   const [billModalOpen, setBillModalOpen] = useState(false);
+  const [statementModalOpen, setStatementModalOpen] = useState(false);
   const [billMonth, setBillMonth] = useState(getPreviousIstMonth());
   const [payModal, setPayModal] = useState<{
     amountPaise?: number;
@@ -69,6 +76,8 @@ export function CustomerAccountsTab({
     dateLabel?: string | null;
     autoPrint: boolean;
   } | null>(null);
+  const [whatsappTarget, setWhatsappTarget] =
+    useState<WhatsAppShareTarget | null>(null);
 
   const handleDownloadReceiptPdf = async (
     kind: 'payment' | 'refund',
@@ -324,6 +333,51 @@ export function CustomerAccountsTab({
               )}
             </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setStatementModalOpen(true)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+            >
+              <FileText className="h-3.5 w-3.5 text-teal-700" />
+              <span>Account Statement</span>
+            </button>
+
+            {account.netBalancePaise > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setWhatsappTarget({
+                    type: 'OUTSTANDING_REMINDER',
+                    customerId: customer._id,
+                    titleHint: `Payment Reminder · ${customer.fullName}`,
+                  })
+                }
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>Send Payment Reminder (WhatsApp)</span>
+              </button>
+            )}
+
+            {account.netBalancePaise < 0 && account.unappliedAdvancePaise > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setWhatsappTarget({
+                    type: 'ADVANCE_BALANCE',
+                    customerId: customer._id,
+                    titleHint: `Advance Update · ${customer.fullName}`,
+                  })
+                }
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>Share Advance Balance (WhatsApp)</span>
+              </button>
+            )}
+          </div>
         </section>
       )}
 
@@ -386,6 +440,14 @@ export function CustomerAccountsTab({
                 aria-label="Ledger to date"
                 className="min-h-[36px] rounded-xl border border-slate-300 px-2.5 font-mono text-xs bg-white"
               />
+              <button
+                type="button"
+                onClick={() => setStatementModalOpen(true)}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-100 cursor-pointer"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>Statement PDF / Share</span>
+              </button>
               <button
                 type="button"
                 onClick={() =>
@@ -636,22 +698,40 @@ export function CustomerAccountsTab({
                           : inv.paymentStatus.replace(/_/g, ' ')}
                       </td>
                       <td className="px-3 py-2 text-right">
-                        {!isReadOnly &&
-                          inv.invoiceStatus === 'POSTED' &&
-                          inv.remainingAmountPaise > 0 && (
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {inv.invoiceStatus === 'POSTED' && (
                             <button
                               type="button"
                               onClick={() =>
-                                setPayModal({
-                                  amountPaise: inv.remainingAmountPaise,
-                                  targetInvoiceId: inv._id,
+                                setWhatsappTarget({
+                                  type: 'MONTHLY_INVOICE',
+                                  invoiceId: inv._id,
+                                  titleHint: `Share ${inv.invoiceNumber ?? 'Monthly Bill'}`,
                                 })
                               }
-                              className="text-teal-700 font-semibold hover:underline cursor-pointer"
+                              className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                             >
-                              Pay Bill
+                              <MessageCircle className="h-3 w-3" aria-hidden="true" />
+                              <span>WhatsApp</span>
                             </button>
                           )}
+                          {!isReadOnly &&
+                            inv.invoiceStatus === 'POSTED' &&
+                            inv.remainingAmountPaise > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPayModal({
+                                    amountPaise: inv.remainingAmountPaise,
+                                    targetInvoiceId: inv._id,
+                                  })
+                                }
+                                className="text-teal-700 font-semibold hover:underline cursor-pointer"
+                              >
+                                Pay Bill
+                              </button>
+                            )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -761,6 +841,22 @@ export function CustomerAccountsTab({
                             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Print</span>
                           </button>
+                          {p.paymentStatus === 'POSTED' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setWhatsappTarget({
+                                  type: 'PAYMENT_RECEIPT',
+                                  paymentId: p._id,
+                                  titleHint: `Share ${p.paymentNumber}`,
+                                })
+                              }
+                              className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>WhatsApp</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -916,6 +1012,22 @@ export function CustomerAccountsTab({
                         <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Print A4</span>
                       </button>
+                      {rf.refundStatus === 'POSTED' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWhatsappTarget({
+                              type: 'REFUND_RECEIPT',
+                              refundId: rf._id,
+                              titleHint: `Share ${rf.refundNumber}`,
+                            })
+                          }
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>WhatsApp</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1047,6 +1159,20 @@ export function CustomerAccountsTab({
           dateLabel={receiptPreview.dateLabel}
           autoPrint={receiptPreview.autoPrint}
           onClose={() => setReceiptPreview(null)}
+        />
+      )}
+      {whatsappTarget && (
+        <WhatsAppShareModal
+          target={whatsappTarget}
+          onClose={() => setWhatsappTarget(null)}
+        />
+      )}
+      {statementModalOpen && (
+        <AccountStatementModal
+          customer={customer}
+          initialFromDate={fromDate || undefined}
+          initialToDate={toDate || undefined}
+          onClose={() => setStatementModalOpen(false)}
         />
       )}
     </div>

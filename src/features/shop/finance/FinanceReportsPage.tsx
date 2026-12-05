@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  FileText,
+  MessageCircle,
   RefreshCw,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -19,6 +21,14 @@ import {
   getPreviousIstMonth,
   getTodayIstIsoDate,
 } from '../../../utils/formatters';
+import {
+  AccountStatementModal,
+  type AccountStatementCustomerTarget,
+} from './AccountStatementModal';
+import {
+  WhatsAppShareModal,
+  type WhatsAppShareTarget,
+} from './WhatsAppShareModal';
 
 type ReportTab =
   | 'billing'
@@ -58,6 +68,10 @@ export function FinanceReportsPage() {
 
   const currentMonth = getCurrentIstMonth();
   const [billingMonth, setBillingMonth] = useState(getPreviousIstMonth());
+  const [whatsappTarget, setWhatsappTarget] =
+    useState<WhatsAppShareTarget | null>(null);
+  const [statementCustomer, setStatementCustomer] =
+    useState<AccountStatementCustomerTarget | null>(null);
   const [unbilledMonth, setUnbilledMonth] = useState('');
   const [fromDate, setFromDate] = useState(`${currentMonth}-01`);
   const [toDate, setToDate] = useState(getTodayIstIsoDate());
@@ -365,6 +379,9 @@ export function FinanceReportsPage() {
                         <th className="px-3 py-2 font-semibold text-right">
                           Net Due
                         </th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          Action
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -395,6 +412,48 @@ export function FinanceReportsPage() {
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
                             {formatPaiseToInr(row.netBalancePaise)}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStatementCustomer({
+                                    _id: row.customerId,
+                                    customerCode: row.customerCode,
+                                    fullName: row.fullName,
+                                    status: row.status,
+                                    mobile: row.mobile,
+                                  })
+                                }
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                              >
+                                <FileText
+                                  className="h-3.5 w-3.5 text-teal-700"
+                                  aria-hidden="true"
+                                />
+                                <span>Statement</span>
+                              </button>
+                              {row.netBalancePaise > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWhatsappTarget({
+                                      type: 'OUTSTANDING_REMINDER',
+                                      customerId: row.customerId,
+                                      titleHint: `Payment Reminder · ${row.fullName}`,
+                                    })
+                                  }
+                                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                                >
+                                  <MessageCircle
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Remind</span>
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -550,6 +609,9 @@ export function FinanceReportsPage() {
                           Unapplied Advance
                         </th>
                         <th className="px-3 py-2 font-semibold">Sources</th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          Action
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -576,6 +638,48 @@ export function FinanceReportsPage() {
                                   `${cs.label}${cs.isRefundable === false ? ' [Promo / Non-Refundable]' : ''}: ${formatPaiseToInr(cs.availableAmountPaise)}`
                               )
                               .join(' · ')}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStatementCustomer({
+                                    _id: row.customerId,
+                                    customerCode: row.customerCode,
+                                    fullName: row.fullName,
+                                    status: row.status,
+                                    mobile: row.mobile,
+                                  })
+                                }
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                              >
+                                <FileText
+                                  className="h-3.5 w-3.5 text-teal-700"
+                                  aria-hidden="true"
+                                />
+                                <span>Statement</span>
+                              </button>
+                              {row.unappliedAdvancePaise > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWhatsappTarget({
+                                      type: 'ADVANCE_BALANCE',
+                                      customerId: row.customerId,
+                                      titleHint: `Advance Update · ${row.fullName}`,
+                                    })
+                                  }
+                                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                                >
+                                  <MessageCircle
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Notify</span>
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1141,6 +1245,18 @@ export function FinanceReportsPage() {
           </section>
         )}
       </div>
+      {whatsappTarget && (
+        <WhatsAppShareModal
+          target={whatsappTarget}
+          onClose={() => setWhatsappTarget(null)}
+        />
+      )}
+      {statementCustomer && (
+        <AccountStatementModal
+          customer={statementCustomer}
+          onClose={() => setStatementCustomer(null)}
+        />
+      )}
     </AppShell>
   );
 }

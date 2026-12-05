@@ -13,6 +13,8 @@ import { ApiClientError } from '../../services/apiClient';
 import { shopApi } from '../../services/shopApi';
 import type { DocumentSettingsRecord, ShopRecord } from '../../types/api';
 import { SampleInvoicePreviewCard } from './SampleInvoicePreviewCard';
+import { UpiPaymentQrSection } from './UpiPaymentQrSection';
+import { WhatsAppSettingsSection } from './WhatsAppSettingsSection';
 
 const PRIMARY_PRESET_COLORS = [
   { label: 'DailyDoodh Teal', hex: '#00897B' },
@@ -368,11 +370,16 @@ export function DocumentBrandingSection({
     removeLogoMutation.isPending;
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.95fr)] gap-6 items-start">
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-6"
-      >
+    <div className="space-y-6">
+      {settings && (
+        <UpiPaymentQrSection settings={settings} isReadOnly={isReadOnly} />
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.95fr)] gap-6 items-start">
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-6"
+        >
         {feedback && (
           <div
             role="status"
@@ -898,11 +905,24 @@ export function DocumentBrandingSection({
           showPaymentInstructionsOnInvoice={
             form.showPaymentInstructionsOnInvoice
           }
-          upiId={shop?.upiId}
-          bankPaymentInstructions={shop?.bankPaymentInstructions}
+          upiId={settings?.upiId ?? shop?.upiId}
+          upiDisplayName={
+            settings?.effectiveUpiPayeeName ?? shop?.upiDisplayName
+          }
+          bankPaymentInstructions={
+            settings?.bankPaymentInstructions ?? shop?.bankPaymentInstructions
+          }
+          enableUpiQr={settings?.enableUpiQr}
+          showUpiQrOnInvoices={settings?.showUpiQrOnInvoices}
+          upiQrDataUrl={settings?.upiQrDataUrl}
           hasUnsavedChanges={hasUnsavedChanges}
         />
       </div>
+      </div>
+
+      {settings && (
+        <WhatsAppSettingsSection settings={settings} isReadOnly={isReadOnly} />
+      )}
     </div>
   );
 }

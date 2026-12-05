@@ -1023,7 +1023,8 @@ function binaryParser(
  */
 function parseToUnicodeCmap(cmapText: string): Map<string, string> {
   const map = new Map<string, string>();
-  const hexToString = (uniHex: string): string => {
+  const hexToString = (uniHexRaw: string): string => {
+    const uniHex = uniHexRaw.replace(/\s+/g, '');
     const codeUnits: number[] = [];
     for (let i = 0; i < uniHex.length; i += 4) {
       codeUnits.push(parseInt(uniHex.slice(i, i + 4), 16));
@@ -1031,7 +1032,7 @@ function parseToUnicodeCmap(cmapText: string): Map<string, string> {
     return String.fromCharCode(...codeUnits);
   };
   for (const block of cmapText.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
-    for (const pair of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+    for (const pair of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f\s]+)>/g)) {
       map.set(pair[1].toUpperCase(), hexToString(pair[2]));
     }
   }
@@ -1043,7 +1044,7 @@ function parseToUnicodeCmap(cmapText: string): Map<string, string> {
       (_full, startHex: string, _endHex: string, listStr: string) => {
         const start = parseInt(startHex, 16);
         const padLen = startHex.length;
-        const targets = Array.from(listStr.matchAll(/<([0-9A-Fa-f]+)>/g)).map(
+        const targets = Array.from(listStr.matchAll(/<([0-9A-Fa-f\s]+)>/g)).map(
           (m) => m[1]
         );
         for (let offset = 0; offset < targets.length; offset += 1) {
@@ -1055,11 +1056,11 @@ function parseToUnicodeCmap(cmapText: string): Map<string, string> {
     );
     // Form 2: <start> <end> <destStart>
     for (const range of remaining.matchAll(
-      /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g
+      /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f\s]+)>/g
     )) {
       const start = parseInt(range[1], 16);
       const end = parseInt(range[2], 16);
-      const destStart = parseInt(range[3], 16);
+      const destStart = parseInt(range[3].replace(/\s+/g, ''), 16);
       const padLen = range[1].length;
       for (let offset = 0; offset <= end - start; offset += 1) {
         const gid = (start + offset).toString(16).toUpperCase().padStart(padLen, '0');
@@ -1969,8 +1970,8 @@ describe('Phase 7.3 — Payment & Refund Receipt PDFs & Pending Refund Acceptanc
         `/api/shop/finance/dashboard?month=${businessDate.slice(0, 7)}`
       );
       expect(dashboardRes.status).toBe(200);
-      expect(dashboardRes.body.data.totalCustomerAdvanceCreditsPaise).toBe(70000);
-      expect(dashboardRes.body.data.totalRefundsThisMonthPaise).toBe(30000);
+      expect(dashboardRes.body.data.metrics.totalCustomerAdvanceCreditsPaise).toBe(70000);
+      expect(dashboardRes.body.data.metrics.monthRefundsTotalPaise).toBe(30000);
 
       const reconReport = await runFinancialReconciliationReport(fx.shopAId);
       expect(reconReport.healthy).toBe(true);

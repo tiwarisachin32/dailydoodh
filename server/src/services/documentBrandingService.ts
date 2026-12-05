@@ -9,6 +9,17 @@ import {
 import { recordAuditLog } from './auditService.ts';
 import { AppError } from '../utils/errors.ts';
 import { isValidIndianMobile, normalizeMobile } from '../utils/sanitize.ts';
+import {
+  generateFixedUpiQrDataUrl,
+  normalizeUpiId,
+  resolveShopUpiSettings,
+  validateUpiId,
+} from './upiQrService.ts';
+import {
+  resolveShopWhatsAppSettings,
+  validateWhatsAppTemplate,
+  type ResolvedShopWhatsAppSettings,
+} from './whatsappShareService.ts';
 
 export const DEFAULT_BRAND_PRIMARY_COLOR = '#00897B';
 export const DEFAULT_BRAND_ACCENT_COLOR = '#0F172A';
@@ -51,6 +62,18 @@ export interface ResolvedDocumentSettings {
   showPoweredByDailyDoodh: boolean;
   showPreviousBalanceOnInvoice: boolean;
   showPaymentInstructionsOnInvoice: boolean;
+  enableUpiQr: boolean;
+  upiId: string | null;
+  upiDisplayName: string | null;
+  effectiveUpiPayeeName: string;
+  showUpiQrOnInvoices: boolean;
+  bankPaymentInstructions: string | null;
+  isUpiConfigValid: boolean;
+  upiValidationError: string | null;
+  upiPaymentUri: string | null;
+  upiQrDataUrl: string | null;
+  upiOwnershipDisclaimer: string;
+  whatsappSharing: ResolvedShopWhatsAppSettings;
   initials: string;
   defaults: {
     primaryColor: string;
@@ -173,6 +196,7 @@ export function resolveShopDocumentSettings(
     : legacySafeUrl;
 
   const displayName = displayNameOverride ?? shopName;
+  const resolvedUpi = resolveShopUpiSettings(shop, displayName);
 
   return {
     displayName,
@@ -222,11 +246,39 @@ export function resolveShopDocumentSettings(
     showPreviousBalanceOnInvoice: shop.showPreviousBalanceOnInvoice !== false,
     showPaymentInstructionsOnInvoice:
       shop.showPaymentInstructionsOnInvoice !== false,
+    enableUpiQr: resolvedUpi.enableUpiQr,
+    upiId: resolvedUpi.upiId,
+    upiDisplayName: resolvedUpi.upiDisplayName,
+    effectiveUpiPayeeName: resolvedUpi.effectivePayeeName,
+    showUpiQrOnInvoices: resolvedUpi.showUpiQrOnInvoices,
+    bankPaymentInstructions: resolvedUpi.bankPaymentInstructions,
+    isUpiConfigValid: resolvedUpi.isUpiConfigValid,
+    upiValidationError: resolvedUpi.upiValidationError,
+    upiPaymentUri: resolvedUpi.upiPaymentUri,
+    upiQrDataUrl: null,
+    upiOwnershipDisclaimer: resolvedUpi.upiOwnershipDisclaimer,
+    whatsappSharing: resolveShopWhatsAppSettings(shop),
     initials: getShopInitials(displayName),
     defaults: {
       primaryColor: DEFAULT_BRAND_PRIMARY_COLOR,
       accentColor: DEFAULT_BRAND_ACCENT_COLOR,
     },
+  };
+}
+
+async function withLocalUpiQrPreview(
+  resolved: ResolvedDocumentSettings
+): Promise<ResolvedDocumentSettings> {
+  if (!resolved.enableUpiQr || !resolved.isUpiConfigValid || !resolved.upiPaymentUri) {
+    return {
+      ...resolved,
+      upiQrDataUrl: null,
+    };
+  }
+  const upiQrDataUrl = await generateFixedUpiQrDataUrl(resolved.upiPaymentUri, 280);
+  return {
+    ...resolved,
+    upiQrDataUrl,
   };
 }
 
@@ -278,7 +330,9 @@ export function buildShopBrandingSnapshot(shop: Record<string, unknown>) {
     showCustomerMobileAndAddress: branding.showCustomerMobileAndAddress,
     showDeliverySummary: branding.showDeliverySummary,
     showPoweredByDailyDoodh: branding.showPoweredByDailyDoodh,
-    brandingSnapshotVersion: 2,
+    brandingSnapshotVersion: 3,
+    platformBrandingVersion: 2,
+    platformTagline: 'Fresh Milk to Your Doorstep',
   };
 }
 
@@ -301,9 +355,11 @@ export async function getShopDocumentSettings(
         .lean()
     : null;
 
-  return resolveShopDocumentSettings(
-    shop as unknown as Record<string, unknown>,
-    activeLogoAsset
+  return withLocalUpiQrPreview(
+    resolveShopDocumentSettings(
+      shop as unknown as Record<string, unknown>,
+      activeLogoAsset
+    )
   );
 }
 
@@ -323,6 +379,20 @@ export interface UpdateDocumentSettingsInput {
   showPoweredByDailyDoodh?: boolean;
   showPreviousBalanceOnInvoice?: boolean;
   showPaymentInstructionsOnInvoice?: boolean;
+  enableUpiQr?: boolean;
+  upiId?: string | null;
+  upiDisplayName?: string | null;
+  showUpiQrOnInvoices?: boolean;
+  bankPaymentInstructions?: string | null;
+  whatsappIncludeUpiInstructions?: boolean;
+  whatsappTemplates?: {
+    monthlyInvoice?: string | null;
+    paymentReceipt?: string | null;
+    refundReceipt?: string | null;
+    outstandingReminder?: string | null;
+    advanceBalance?: string | null;
+    accountStatement?: string | null;
+  };
   resetToDefaults?: boolean;
 }
 
@@ -356,6 +426,11 @@ export async function updateShopDocumentSettings(
       showCustomerMobileAndAddress: true,
       showDeliverySummary: true,
       showPoweredByDailyDoodh: true,
+      enableUpiQr: currentBranding.enableUpiQr,
+      showUpiQrOnInvoices: currentBranding.showUpiQrOnInvoices,
+      whatsappIncludeUpiInstructions:
+        currentBranding.whatsappIncludeUpiInstructions,
+      whatsappTemplates: currentBranding.whatsappTemplates,
     };
     shop.invoiceFooterNote = null;
     shop.showPreviousBalanceOnInvoice = true;
@@ -473,6 +548,98 @@ export async function updateShopDocumentSettings(
       updatedFields.push('showPaymentInstructionsOnInvoice');
     }
 
+    if (input.upiId !== undefined) {
+      const normalizedUpi = normalizeUpiId(input.upiId);
+      if (!normalizedUpi) {
+        shop.upiId = null;
+      } else {
+        const check = validateUpiId(normalizedUpi);
+        if (!check.valid || !check.normalized) {
+          throw new AppError(
+            400,
+            'INVALID_UPI_ID',
+            check.reason ?? 'Please enter a valid UPI ID.'
+          );
+        }
+        shop.upiId = check.normalized;
+      }
+      updatedFields.push('upiId');
+    }
+
+    if (input.upiDisplayName !== undefined) {
+      shop.upiDisplayName = input.upiDisplayName?.trim() || null;
+      updatedFields.push('upiDisplayName');
+    }
+
+    if (input.bankPaymentInstructions !== undefined) {
+      shop.bankPaymentInstructions =
+        input.bankPaymentInstructions?.trim() || null;
+      updatedFields.push('bankPaymentInstructions');
+    }
+
+    if (input.enableUpiQr !== undefined) {
+      currentBranding.enableUpiQr = input.enableUpiQr;
+      updatedFields.push('enableUpiQr');
+    }
+
+    if (input.showUpiQrOnInvoices !== undefined) {
+      currentBranding.showUpiQrOnInvoices = input.showUpiQrOnInvoices;
+      updatedFields.push('showUpiQrOnInvoices');
+    }
+
+    if (input.whatsappIncludeUpiInstructions !== undefined) {
+      currentBranding.whatsappIncludeUpiInstructions =
+        input.whatsappIncludeUpiInstructions;
+      updatedFields.push('whatsappIncludeUpiInstructions');
+    }
+
+    if (input.whatsappTemplates !== undefined) {
+      const nextTemplates = {
+        ...(currentBranding.whatsappTemplates ?? {}),
+      };
+      const keys = [
+        'monthlyInvoice',
+        'paymentReceipt',
+        'refundReceipt',
+        'outstandingReminder',
+        'advanceBalance',
+        'accountStatement',
+      ] as const;
+
+      for (const key of keys) {
+        const incoming = input.whatsappTemplates[key];
+        if (incoming === undefined) continue;
+        if (incoming === null || incoming.trim() === '') {
+          nextTemplates[key] = null;
+        } else {
+          const validation = validateWhatsAppTemplate(incoming);
+          if (!validation.valid) {
+            throw new AppError(
+              400,
+              'INVALID_WHATSAPP_TEMPLATE',
+              validation.error ?? `Invalid WhatsApp template for ${key}.`
+            );
+          }
+          nextTemplates[key] = validation.normalized;
+        }
+      }
+
+      currentBranding.whatsappTemplates = nextTemplates;
+      updatedFields.push('whatsappTemplates');
+    }
+
+    // Require valid UPI ID whenever UPI QR is enabled
+    if (currentBranding.enableUpiQr === true) {
+      const effectiveCheck = validateUpiId(shop.upiId);
+      if (!effectiveCheck.valid) {
+        throw new AppError(
+          400,
+          'UPI_ID_REQUIRED',
+          'Please provide a valid shop UPI ID (for example, dairyshop@okicici) before enabling UPI QR.'
+        );
+      }
+    }
+
     shop.documentBranding = currentBranding;
   }
 
@@ -496,9 +663,11 @@ export async function updateShopDocumentSettings(
         .lean()
     : null;
 
-  return resolveShopDocumentSettings(
-    shop.toJSON() as unknown as Record<string, unknown>,
-    activeLogoAsset
+  return withLocalUpiQrPreview(
+    resolveShopDocumentSettings(
+      shop.toJSON() as unknown as Record<string, unknown>,
+      activeLogoAsset
+    )
   );
 }
 

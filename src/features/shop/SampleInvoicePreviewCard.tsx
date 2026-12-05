@@ -1,4 +1,4 @@
-import { Milk } from 'lucide-react';
+import { DailyDoodhLogo } from '../../components/DailyDoodhLogo';
 
 export interface SampleInvoicePreviewProps {
   displayName: string;
@@ -19,7 +19,11 @@ export interface SampleInvoicePreviewProps {
   showPreviousBalanceOnInvoice: boolean;
   showPaymentInstructionsOnInvoice: boolean;
   upiId?: string | null;
+  upiDisplayName?: string | null;
   bankPaymentInstructions?: string | null;
+  enableUpiQr?: boolean;
+  showUpiQrOnInvoices?: boolean;
+  upiQrDataUrl?: string | null;
   hasUnsavedChanges: boolean;
 }
 
@@ -138,19 +142,16 @@ export function SampleInvoicePreviewCard(props: SampleInvoicePreviewProps) {
 
             <div className="text-right shrink-0 space-y-0.5">
               {props.showPoweredByDailyDoodh && (
-                <div className="inline-flex items-center justify-end gap-1 mb-1">
-                  <span
-                    className="inline-flex h-4 w-4 items-center justify-center rounded"
-                    style={{ backgroundColor: primary, color: onPrimary }}
-                  >
-                    <Milk className="h-2.5 w-2.5" aria-hidden="true" />
-                  </span>
-                  <span
-                    className="text-[10.5px] font-bold"
-                    style={{ color: primary }}
-                  >
-                    DailyDoodh
-                  </span>
+                <div className="inline-flex items-center justify-end gap-1.5 mb-1">
+                  <DailyDoodhLogo variant="icon" size="xs" alt="DailyDoodh" />
+                  <div className="text-left leading-none">
+                    <div className="text-[10.5px] font-bold tracking-tight text-[#193E52]">
+                      <span className="text-[#347EAA]">daily</span>doodh
+                    </div>
+                    <div className="text-[7.5px] font-medium text-[#347EAA]">
+                      Fresh Milk to Your Doorstep
+                    </div>
+                  </div>
                 </div>
               )}
               <div
@@ -287,7 +288,42 @@ export function SampleInvoicePreviewCard(props: SampleInvoicePreviewProps) {
           {/* Summary & Notes */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div className="space-y-2 text-[10px]">
-              {props.showPaymentInstructionsOnInvoice &&
+              {props.enableUpiQr &&
+              props.showUpiQrOnInvoices &&
+              props.upiQrDataUrl &&
+              props.upiId ? (
+                <div
+                  className="rounded-lg border p-2 flex items-start gap-2"
+                  style={{
+                    borderColor: `${primary}55`,
+                    backgroundColor: `${primary}0D`,
+                  }}
+                >
+                  <img
+                    src={props.upiQrDataUrl}
+                    alt="Fixed shop UPI QR preview"
+                    className="h-12 w-12 shrink-0 rounded border border-slate-200 bg-white p-0.5 object-contain"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <div
+                      className="font-bold text-[9px] tracking-wide"
+                      style={{ color: primary }}
+                    >
+                      SCAN &amp; PAY · CURRENT SHOP UPI
+                    </div>
+                    <div className="font-semibold text-[9.5px] text-slate-900 truncate">
+                      {props.upiDisplayName || props.displayName || 'Shop'}
+                    </div>
+                    <div className="font-mono text-[9.5px] text-slate-700 break-all">
+                      {props.upiId}
+                    </div>
+                    <div className="text-[8.5px] text-slate-500">
+                      Enter payable amount manually
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                props.showPaymentInstructionsOnInvoice &&
                 (props.upiId || props.bankPaymentInstructions) && (
                   <div>
                     <div
@@ -307,7 +343,8 @@ export function SampleInvoicePreviewCard(props: SampleInvoicePreviewProps) {
                       </div>
                     )}
                   </div>
-                )}
+                )
+              )}
 
               {props.termsAndConditions.trim() && (
                 <div>
@@ -369,7 +406,9 @@ export function SampleInvoicePreviewCard(props: SampleInvoicePreviewProps) {
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[9.5px] text-slate-400">
             <span>
               Thank you for your business!
-              {props.showPoweredByDailyDoodh ? ' · Powered by DailyDoodh' : ''}
+              {props.showPoweredByDailyDoodh
+                ? ' · Powered by DailyDoodh — Fresh Milk to Your Doorstep'
+                : ''}
             </span>
             <span className="font-semibold">Page 1 of 1</span>
           </div>

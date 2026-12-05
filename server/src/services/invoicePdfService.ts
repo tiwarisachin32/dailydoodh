@@ -29,6 +29,17 @@ import {
   normalizeAssetBuffer,
   normalizeHexColor,
 } from './documentBrandingService.ts';
+import {
+  drawDailyDoodhPlatformHeaderBadge,
+  loadDailyDoodhPlatformIconBuffer,
+  PLATFORM_BRAND_COLORS,
+  PLATFORM_BRAND_NAME,
+  PLATFORM_BRAND_TAGLINE,
+} from '../utils/pdfShared.ts';
+import {
+  generateFixedUpiQrPngBuffer,
+  resolveShopUpiSettings,
+} from './upiQrService.ts';
 
 const PAGE_WIDTH = 595.28; // A4 portrait width in pt
 const PAGE_HEIGHT = 841.89; // A4 portrait height in pt
@@ -296,45 +307,6 @@ export function sanitizePdfFilename(rawName: string): string {
   return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`;
 }
 
-function drawDailyDoodhVectorMark(
-  doc: PDFKit.PDFDocument,
-  x: number,
-  y: number,
-  size: number,
-  fillColor: string
-) {
-  doc.save();
-  doc.roundedRect(x, y, size, size, size * 0.24).fill(fillColor);
-
-  // Clean geometric milk drop inside the square
-  const cx = x + size / 2;
-  const topY = y + size * 0.2;
-  const botY = y + size * 0.78;
-  const halfW = size * 0.24;
-
-  doc
-    .moveTo(cx, topY)
-    .bezierCurveTo(
-      cx + halfW * 1.1,
-      y + size * 0.45,
-      cx + halfW,
-      botY,
-      cx,
-      botY
-    )
-    .bezierCurveTo(
-      cx - halfW,
-      botY,
-      cx - halfW * 1.1,
-      y + size * 0.45,
-      cx,
-      topY
-    )
-    .closePath()
-    .fill(getOnColor(fillColor));
-  doc.restore();
-}
-
 export interface GeneratedInvoicePdfResult {
   buffer: Buffer;
   filename: string;
@@ -403,12 +375,13 @@ export async function generateInvoicePdfBuffer(
   const needCustFallback =
     !rawCustSnap.fullName || !rawCustSnap.customerCode || !rawCustSnap.addressLine1;
 
-  const [fallbackShop, fallbackCustomer] = await Promise.all([
-    needShopFallback ? ShopModel.findById(shopId).lean() : Promise.resolve(null),
+  const [currentShopDoc, fallbackCustomer] = await Promise.all([
+    ShopModel.findById(shopId).lean(),
     needCustFallback
       ? CustomerModel.findOne({ _id: invoice.customerId, shopId }).lean()
       : Promise.resolve(null),
   ]);
+  const fallbackShop = needShopFallback ? currentShopDoc : null;
 
   if (
     (!rawShopSnap.shopName && fallbackShop) ||
@@ -424,6 +397,11 @@ export async function generateInvoicePdfBuffer(
   const hasSnapshotBrandingVersion =
     typeof rawShopSnap.brandingSnapshotVersion === 'number' &&
     rawShopSnap.brandingSnapshotVersion >= 2;
+  const useUpdatedPlatformBranding =
+    (typeof rawShopSnap.platformBrandingVersion === 'number' &&
+      rawShopSnap.platformBrandingVersion >= 2) ||
+    (typeof rawShopSnap.brandingSnapshotVersion === 'number' &&
+      rawShopSnap.brandingSnapshotVersion >= 3);
 
   const shopCode = String(rawShopSnap.shopCode ?? fallbackShop?.shopCode ?? '');
   const shopName = String(
@@ -585,6 +563,7 @@ export async function generateInvoicePdfBuffer(
     showDeliverySummary,
     showPoweredByDailyDoodh,
     hasSnapshotBrandingVersion,
+    useUpdatedPlatformBranding,
   };
 
   const customerInfo = {
@@ -744,6 +723,30 @@ export async function generateInvoicePdfBuffer(
     }
   }
 
+  // Phase 7.5: Current authorized shop fixed UPI QR (separate from immutable historical invoice snapshots).
+  // Never render payment-request QR codes on voided or fully paid invoices.
+  const currentUpiConfig = currentShopDoc
+    ? resolveShopUpiSettings(
+        currentShopDoc as unknown as Record<string, unknown>,
+        shopInfo.displayName
+      )
+    : null;
+  const canRenderCurrentUpiQr = Boolean(
+    !isVoided &&
+      invoiceTotalPaise !== null &&
+      invoiceTotalPaise > 0 &&
+      currentRemainingPaise > 0 &&
+      currentUpiConfig &&
+      currentUpiConfig.enableUpiQr &&
+      currentUpiConfig.showUpiQrOnInvoices &&
+      currentUpiConfig.isUpiConfigValid &&
+      currentUpiConfig.upiPaymentUri
+  );
+  const currentUpiQrBuffer =
+    canRenderCurrentUpiQr && currentUpiConfig?.upiPaymentUri
+      ? await generateFixedUpiQrPngBuffer(currentUpiConfig.upiPaymentUri, 260)
+      : null;
+
   const doc = new PDFDocument({
     size: 'A4',
     margins: {
@@ -873,16 +876,14 @@ export async function generateInvoicePdfBuffer(
   let rightOffsetY = 0;
 
   if (shopInfo.showPoweredByDailyDoodh) {
-    drawDailyDoodhVectorMark(doc, rightBoxX + rightBoxW - 96, y, 18, primaryColor);
-    doc
-      .font('BodyBold')
-      .fontSize(10.5)
-      .fillColor(primaryText)
-      .text('DailyDoodh', rightBoxX + rightBoxW - 74, y + 2, {
-        width: 74,
-        align: 'right',
-      });
-    rightOffsetY = 24;
+    rightOffsetY = drawDailyDoodhPlatformHeaderBadge(doc, {
+      rightBoxX,
+      rightBoxW,
+      y,
+      primaryColor,
+      primaryText,
+      useUpdatedPlatformBranding: shopInfo.useUpdatedPlatformBranding,
+    });
   }
 
   const billHeading =
@@ -1335,7 +1336,43 @@ export async function generateInvoicePdfBuffer(
     (shopInfo.showPreviousBalanceOnInvoice ? 2 : 1) +
     2; // current payment status section
   let estimatedLeftHeight = 36;
-  if (
+  const qrBoxSize = 58;
+  const qrTextWidth = leftNoteW - 82;
+  let estimatedQrBoxHeight = 0;
+
+  if (currentUpiQrBuffer && currentUpiConfig && currentUpiConfig.upiId) {
+    const payeeTextH = doc
+      .font('BodyBold')
+      .fontSize(7.8)
+      .heightOfString(`Payee: ${currentUpiConfig.effectivePayeeName}`, {
+        width: qrTextWidth,
+      });
+    const upiTextH = doc
+      .font('BodyBold')
+      .fontSize(7.6)
+      .heightOfString(`UPI ID: ${currentUpiConfig.upiId}`, {
+        width: qrTextWidth,
+      });
+    const manualTextH = doc
+      .font('Body')
+      .fontSize(7.2)
+      .heightOfString('Enter payable amount manually', {
+        width: qrTextWidth,
+      });
+    const instrTextH = currentUpiConfig.bankPaymentInstructions
+      ? doc
+          .font('Body')
+          .fontSize(7)
+          .heightOfString(currentUpiConfig.bankPaymentInstructions, {
+            width: qrTextWidth,
+          }) + 3
+      : 0;
+    const rightColH = payeeTextH + 2 + upiTextH + 2 + manualTextH + instrTextH;
+    estimatedQrBoxHeight = 26 + Math.max(qrBoxSize, rightColH) + 20;
+    estimatedLeftHeight += estimatedQrBoxHeight + 8;
+  } else if (
+    !isVoided &&
+    currentRemainingPaise > 0 &&
     shopInfo.showPaymentInstructionsOnInvoice &&
     (shopInfo.upiId || shopInfo.bankPaymentInstructions)
   ) {
@@ -1375,9 +1412,82 @@ export async function generateInvoicePdfBuffer(
 
   const summaryStartY = y;
 
-  // Left: Payment Instructions, Invoice Notes, Terms & Conditions & Thank-you message
+  // Left: Current Shop UPI Scan & Pay (if eligible), Payment Instructions, Bill Notes, Terms & Thank-you
   let ly = summaryStartY;
-  if (
+  if (currentUpiQrBuffer && currentUpiConfig && currentUpiConfig.upiId) {
+    const qrBoxTop = ly;
+    doc
+      .roundedRect(MARGIN_X, qrBoxTop, leftNoteW, estimatedQrBoxHeight, 5)
+      .fillAndStroke(primaryTint, primaryBorder);
+
+    doc
+      .font('BodyBold')
+      .fontSize(7.8)
+      .fillColor(primaryText)
+      .text('SCAN & PAY · CURRENT PAYMENT DETAILS', MARGIN_X + 8, qrBoxTop + 7, {
+        width: leftNoteW - 16,
+      });
+
+    const qrContentTop = qrBoxTop + 21;
+    doc.image(currentUpiQrBuffer, MARGIN_X + 8, qrContentTop, {
+      width: qrBoxSize,
+      height: qrBoxSize,
+    });
+
+    const qrTextX = MARGIN_X + 74;
+    let ty = qrContentTop;
+    doc
+      .font('BodyBold')
+      .fontSize(7.8)
+      .fillColor(accentColor)
+      .text(`Payee: ${currentUpiConfig.effectivePayeeName}`, qrTextX, ty, {
+        width: qrTextWidth,
+      });
+    ty = doc.y + 2;
+
+    doc
+      .font('BodyBold')
+      .fontSize(7.6)
+      .fillColor(primaryText)
+      .text(`UPI ID: ${currentUpiConfig.upiId}`, qrTextX, ty, {
+        width: qrTextWidth,
+      });
+    ty = doc.y + 2;
+
+    doc
+      .font('Body')
+      .fontSize(7.2)
+      .fillColor(COLORS.slateText)
+      .text('Enter payable amount manually', qrTextX, ty, {
+        width: qrTextWidth,
+      });
+    ty = doc.y + 2;
+
+    if (currentUpiConfig.bankPaymentInstructions) {
+      doc
+        .font('Body')
+        .fontSize(7)
+        .fillColor(COLORS.slateMuted)
+        .text(currentUpiConfig.bankPaymentInstructions, qrTextX, ty, {
+          width: qrTextWidth,
+        });
+    }
+
+    doc
+      .font('Body')
+      .fontSize(6.8)
+      .fillColor(COLORS.slateMuted)
+      .text(
+        'Current shop UPI info (not part of historical invoice amounts).',
+        MARGIN_X + 8,
+        qrBoxTop + estimatedQrBoxHeight - 13,
+        { width: leftNoteW - 16 }
+      );
+
+    ly = qrBoxTop + estimatedQrBoxHeight + 8;
+  } else if (
+    !isVoided &&
+    currentRemainingPaise > 0 &&
     shopInfo.showPaymentInstructionsOnInvoice &&
     (shopInfo.upiId || shopInfo.bankPaymentInstructions)
   ) {
@@ -1613,9 +1723,17 @@ export async function generateInvoicePdfBuffer(
 
   // Post-pass over buffered pages: VOID watermark + page numbers + optional DailyDoodh footer
   const pageRange = doc.bufferedPageRange();
+  const useUpdatedBrandFooter = Boolean(
+    shopInfo.showPoweredByDailyDoodh && shopInfo.useUpdatedPlatformBranding
+  );
   const footerLeftText = shopInfo.showPoweredByDailyDoodh
-    ? 'Thank you for your business!  ·  Powered by DailyDoodh'
+    ? useUpdatedBrandFooter
+      ? `Thank you for your business!  ·  Powered by ${PLATFORM_BRAND_NAME} — ${PLATFORM_BRAND_TAGLINE}`
+      : `Thank you for your business!  ·  Powered by ${PLATFORM_BRAND_NAME}`
     : 'Thank you for your business!';
+  const footerIconBuf = useUpdatedBrandFooter
+    ? loadDailyDoodhPlatformIconBuffer()
+    : null;
 
   for (let idx = 0; idx < pageRange.count; idx += 1) {
     doc.switchToPage(pageRange.start + idx);
@@ -1640,12 +1758,28 @@ export async function generateInvoicePdfBuffer(
       .strokeColor(COLORS.borderLight)
       .stroke();
 
+    let footerTextX = MARGIN_X;
+    if (footerIconBuf) {
+      try {
+        doc.image(footerIconBuf, MARGIN_X, FOOTER_Y - 1, {
+          fit: [10, 10],
+          align: 'center',
+          valign: 'center',
+        });
+        footerTextX = MARGIN_X + 14;
+      } catch {
+        footerTextX = MARGIN_X;
+      }
+    }
+
     doc
       .font('Body')
-      .fontSize(7.8)
-      .fillColor(COLORS.slateMuted)
-      .text(footerLeftText, MARGIN_X, FOOTER_Y, {
-        width: CONTENT_WIDTH - 90,
+      .fontSize(7.6)
+      .fillColor(
+        useUpdatedBrandFooter ? PLATFORM_BRAND_COLORS.navy : COLORS.slateMuted
+      )
+      .text(footerLeftText, footerTextX, FOOTER_Y, {
+        width: CONTENT_WIDTH - 90 - (footerTextX - MARGIN_X),
         lineBreak: false,
       });
 

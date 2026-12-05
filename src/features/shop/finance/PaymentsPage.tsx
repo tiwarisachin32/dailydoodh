@@ -1,5 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { Download, Eye, Plus, Printer, Search } from 'lucide-react';
+import {
+  Download,
+  Eye,
+  MessageCircle,
+  Plus,
+  Printer,
+  Search,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
@@ -15,6 +22,10 @@ import {
 } from '../../../utils/formatters';
 import { PaymentFormModal } from './PaymentFormModal';
 import { ReceiptPdfPreviewModal } from './ReceiptPdfPreviewModal';
+import {
+  WhatsAppShareModal,
+  type WhatsAppShareTarget,
+} from './WhatsAppShareModal';
 
 export function PaymentsPage() {
   const { subscriptionState } = useAuth();
@@ -34,6 +45,8 @@ export function PaymentsPage() {
     payment: CustomerPaymentRecord;
     autoPrint: boolean;
   } | null>(null);
+  const [whatsappTarget, setWhatsappTarget] =
+    useState<WhatsAppShareTarget | null>(null);
 
   const handleDownloadPdf = async (p: CustomerPaymentRecord) => {
     if (downloadingId) return;
@@ -327,6 +340,23 @@ export function PaymentsPage() {
                               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Print</span>
                             </button>
+                            {p.paymentStatus === 'POSTED' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWhatsappTarget({
+                                    type: 'PAYMENT_RECEIPT',
+                                    paymentId: p._id,
+                                    titleHint: `Share ${p.paymentNumber}`,
+                                  })
+                                }
+                                aria-label={`Share ${p.paymentNumber} on WhatsApp`}
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>WhatsApp</span>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -378,6 +408,13 @@ export function PaymentsPage() {
           dateLabel={previewTarget.payment.paymentDate}
           autoPrint={previewTarget.autoPrint}
           onClose={() => setPreviewTarget(null)}
+        />
+      )}
+
+      {whatsappTarget && (
+        <WhatsAppShareModal
+          target={whatsappTarget}
+          onClose={() => setWhatsappTarget(null)}
         />
       )}
     </AppShell>

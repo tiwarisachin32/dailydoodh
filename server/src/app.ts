@@ -18,8 +18,8 @@ export function createApiApp(): express.Express {
 function createApiAppBase(): express.Express {
   const app = express();
 
-  // Trust internal reverse proxies (loopback, link-local, VPC) across multiple hops without trusting untrusted client headers.
-  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
+  // Trust configured internal reverse proxies or explicit hop count without trusting arbitrary client headers.
+  app.set('trust proxy', env.trustProxy);
 
   app.use(
     helmet({

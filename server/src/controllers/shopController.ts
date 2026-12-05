@@ -24,6 +24,7 @@ import { getIstBusinessDateString } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import { sendSuccess } from '../utils/response.ts';
 import { isValidIndianMobile, normalizeMobile } from '../utils/sanitize.ts';
+import { validateUpiId } from '../services/upiQrService.ts';
 
 export async function getShopProfile(
   req: Request,
@@ -93,6 +94,18 @@ export async function updateShopProfile(
     if (updates[nullableStr] === '') {
       updates[nullableStr] = null;
     }
+  }
+
+  if (typeof updates.upiId === 'string') {
+    const check = validateUpiId(updates.upiId);
+    if (!check.valid || !check.normalized) {
+      throw new AppError(
+        400,
+        'INVALID_UPI_ID',
+        check.reason ?? 'Please enter a valid UPI ID.'
+      );
+    }
+    updates.upiId = check.normalized;
   }
 
   Object.assign(shop, updates);

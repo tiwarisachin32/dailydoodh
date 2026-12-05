@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   FilePlus2,
+  MessageCircle,
   Printer,
   RotateCcw,
   Trash2,
@@ -27,6 +28,10 @@ import {
 import { InvoicePdfPreviewModal } from './InvoicePdfPreviewModal';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PaymentFormModal } from './PaymentFormModal';
+import {
+  WhatsAppShareModal,
+  type WhatsAppShareTarget,
+} from './WhatsAppShareModal';
 
 export function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -45,6 +50,8 @@ export function InvoiceDetailPage() {
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [pdfDownloading, setPdfDownloading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [whatsappTarget, setWhatsappTarget] =
+    useState<WhatsAppShareTarget | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ['invoice-detail', id],
@@ -169,6 +176,40 @@ export function InvoiceDetailPage() {
                 <Printer className="h-4 w-4" />
                 <span>Print A4</span>
               </button>
+
+              {inv.invoiceStatus === 'POSTED' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWhatsappTarget({
+                      type: 'MONTHLY_INVOICE',
+                      invoiceId: inv._id,
+                      titleHint: `Share ${inv.invoiceNumber ?? 'Monthly Bill'}`,
+                    })
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  <span>Share via WhatsApp</span>
+                </button>
+              )}
+
+              {inv.invoiceStatus === 'POSTED' && inv.remainingAmountPaise > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWhatsappTarget({
+                      type: 'OUTSTANDING_REMINDER',
+                      customerId: inv.customerId,
+                      titleHint: `Payment Reminder · ${inv.customerSnapshot.fullName}`,
+                    })
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap cursor-pointer"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  <span>Remind Due</span>
+                </button>
+              )}
 
               {!isReadOnly &&
                 inv.invoiceStatus === 'POSTED' &&
@@ -834,6 +875,12 @@ export function InvoiceDetailPage() {
             setPdfModalOpen(false);
             window.setTimeout(() => window.print(), 150);
           }}
+        />
+      )}
+      {whatsappTarget && (
+        <WhatsAppShareModal
+          target={whatsappTarget}
+          onClose={() => setWhatsappTarget(null)}
         />
       )}
     </AppShell>

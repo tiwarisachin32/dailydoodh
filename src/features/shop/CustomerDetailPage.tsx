@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Edit3,
+  FileText,
   MessageCircle,
   Palmtree,
   PauseCircle,
@@ -34,6 +35,7 @@ import { CustomerExceptionsTab } from './CustomerExceptionsTab';
 import { CustomerFormModal } from './CustomerFormModal';
 import { CustomerReactivateModal } from './CustomerReactivateModal';
 import { CustomerSubscriptionsTab } from './CustomerSubscriptionsTab';
+import { AccountStatementModal } from './finance/AccountStatementModal';
 import { CustomerAccountsTab } from './finance/CustomerAccountsTab';
 
 type DetailTab =
@@ -56,6 +58,7 @@ export function CustomerDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [reactivateOpen, setReactivateOpen] = useState(false);
+  const [statementOpen, setStatementOpen] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
   const detailQuery = useQuery({
@@ -265,6 +268,14 @@ export function CustomerDetailPage() {
                       <span>WhatsApp</span>
                     </a>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setStatementOpen(true)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <FileText className="h-3.5 w-3.5 text-teal-700" />
+                    <span>Statement</span>
+                  </button>
                   {!isReadOnly && (
                     <>
                       <button
@@ -648,6 +659,12 @@ export function CustomerDetailPage() {
           employees={employeesQuery.data?.items ?? []}
           routes={routesQuery.data ?? []}
           onClose={() => setReactivateOpen(false)}
+        />
+      )}
+      {statementOpen && customer && (
+        <AccountStatementModal
+          customer={customer}
+          onClose={() => setStatementOpen(false)}
         />
       )}
     </AppShell>

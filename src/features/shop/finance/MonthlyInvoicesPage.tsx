@@ -8,6 +8,7 @@ import {
   Layers,
   Lock,
   LockOpen,
+  MessageCircle,
   Printer,
   RefreshCw,
   Search,
@@ -33,6 +34,10 @@ import {
 import { BulkInvoiceGenerationModal } from './BulkInvoiceGenerationModal';
 import { InvoicePdfPreviewModal } from './InvoicePdfPreviewModal';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
+import {
+  WhatsAppShareModal,
+  type WhatsAppShareTarget,
+} from './WhatsAppShareModal';
 
 function formatEligibilityLabel(
   status: BillingCustomerSummaryRow['eligibilityStatus']
@@ -112,6 +117,8 @@ export function MonthlyInvoicesPage() {
     invoiceNumber?: string | null;
     message: string;
   } | null>(null);
+  const [whatsappTarget, setWhatsappTarget] =
+    useState<WhatsAppShareTarget | null>(null);
 
   const handleDownloadInvoicePdf = async (
     invoiceId: string,
@@ -732,6 +739,21 @@ export function MonthlyInvoicesPage() {
                                       : 'Save'}
                                   </span>
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWhatsappTarget({
+                                      type: 'MONTHLY_INVOICE',
+                                      invoiceId: row.regularInvoiceId!,
+                                      titleHint: `Share ${row.regularInvoiceNumber ?? row.fullName}`,
+                                    })
+                                  }
+                                  aria-label={`Share ${row.regularInvoiceNumber ?? row.fullName} on WhatsApp`}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" />
+                                  <span>WhatsApp</span>
+                                </button>
                               </>
                             )}
                             {row.regularInvoiceId &&
@@ -1069,6 +1091,23 @@ export function MonthlyInvoicesPage() {
                               <Printer className="h-3.5 w-3.5" />
                               <span>Print</span>
                             </button>
+                            {inv.invoiceStatus === 'POSTED' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWhatsappTarget({
+                                    type: 'MONTHLY_INVOICE',
+                                    invoiceId: inv._id,
+                                    titleHint: `Share ${inv.invoiceNumber ?? inv.customerSnapshot.fullName}`,
+                                  })
+                                }
+                                aria-label={`Share ${inv.invoiceNumber ?? ''} on WhatsApp`}
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                                <span>WhatsApp</span>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1128,7 +1167,7 @@ export function MonthlyInvoicesPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-1">
+                    <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() =>
@@ -1160,6 +1199,22 @@ export function MonthlyInvoicesPage() {
                           {downloadingPdfId === inv._id ? 'Saving...' : 'PDF'}
                         </span>
                       </button>
+                      {inv.invoiceStatus === 'POSTED' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWhatsappTarget({
+                              type: 'MONTHLY_INVOICE',
+                              invoiceId: inv._id,
+                              titleHint: `Share ${inv.invoiceNumber ?? inv.customerSnapshot.fullName}`,
+                            })
+                          }
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          <span>WhatsApp</span>
+                        </button>
+                      )}
                       <Link
                         to={`/shop/invoices/${inv._id}`}
                         className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -1370,6 +1425,12 @@ export function MonthlyInvoicesPage() {
           billingMonth={pdfModalTarget.billingMonth}
           autoPrint={pdfModalTarget.autoPrint}
           onClose={() => setPdfModalTarget(null)}
+        />
+      )}
+      {whatsappTarget && (
+        <WhatsAppShareModal
+          target={whatsappTarget}
+          onClose={() => setWhatsappTarget(null)}
         />
       )}
     </AppShell>

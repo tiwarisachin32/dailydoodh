@@ -876,6 +876,7 @@ export async function generatePaymentReceiptPdfBuffer(
 
   const pageCount = finalizePdfPagesFooter(doc, {
     showPoweredByDailyDoodh: shopInfo.showPoweredByDailyDoodh,
+    useUpdatedPlatformBranding: shopInfo.useUpdatedPlatformBranding,
     watermarkText: isReversed ? 'REVERSED' : null,
     watermarkColor: PDF_COLORS.red,
   });
@@ -1528,6 +1529,7 @@ export async function generateRefundReceiptPdfBuffer(
 
   const pageCount = finalizePdfPagesFooter(doc, {
     showPoweredByDailyDoodh: shopInfo.showPoweredByDailyDoodh,
+    useUpdatedPlatformBranding: shopInfo.useUpdatedPlatformBranding,
   });
 
   doc.end();

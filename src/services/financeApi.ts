@@ -10,6 +10,7 @@ import type {
   CashMovementReportResponse,
   CollectionsReportResponse,
   CustomerAccountOverviewResponse,
+  CustomerAccountStatementResponse,
   CustomerLedgerResponse,
   CustomerPaymentRecord,
   CustomerRefundRecord,
@@ -32,6 +33,8 @@ import type {
   PaymentMethod,
   PaymentPreviewResponse,
   UnbilledDeliveriesReportResponse,
+  WhatsAppSharePrepareResponse,
+  WhatsAppShareType,
 } from '../types/api';
 import {
   ApiClientError,
@@ -583,6 +586,56 @@ export const financeApi = {
     );
   },
 
+  async getCustomerAccountStatement(
+    customerId: string,
+    params?: { fromDate?: string; toDate?: string }
+  ) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<CustomerAccountStatementResponse>(
+      `/api/shop/customers/${encodeURIComponent(customerId)}/statement${q}`
+    );
+    return res.data;
+  },
+
+  async getCustomerAccountStatementPdf(
+    customerId: string,
+    params?: {
+      fromDate?: string;
+      toDate?: string;
+      download?: boolean;
+      signal?: AbortSignal;
+    }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const q = buildQs({
+      fromDate: params?.fromDate,
+      toDate: params?.toDate,
+      download: params?.download ? '1' : undefined,
+    });
+    return fetchPdfDocument({
+      path: `/api/shop/customers/${encodeURIComponent(customerId)}/statement/pdf${q}`,
+      fallbackFilename: `DailyDoodh-Statement-${customerId.slice(-6)}.pdf`,
+      fallbackError: 'Unable to generate customer account statement PDF.',
+      signal: params?.signal,
+    });
+  },
+
+  async downloadCustomerAccountStatementPdf(
+    customerId: string,
+    params?: { fromDate?: string; toDate?: string; signal?: AbortSignal }
+  ): Promise<{ filename: string }> {
+    const { blob, filename } = await financeApi.getCustomerAccountStatementPdf(
+      customerId,
+      {
+        fromDate: params?.fromDate,
+        toDate: params?.toDate,
+        download: true,
+        signal: params?.signal,
+      }
+    );
+    triggerBlobDownload(blob, filename);
+    return { filename };
+  },
+
   // Opening Balances Migration
   async previewOpeningBalancesMigration() {
     const res = await apiRequest<OpeningBalanceMigrationPreviewResponse>(
@@ -915,4 +968,51 @@ export const financeApi = {
       'dailydoodh-unbilled-deliveries.csv'
     );
   },
+
+  // WhatsApp Sharing & Payment Reminders
+  async prepareWhatsAppShare(params: {
+    type: WhatsAppShareType;
+    invoiceId?: string;
+    paymentId?: string;
+    refundId?: string;
+    customerId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<WhatsAppSharePrepareResponse> {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<{ share: WhatsAppSharePrepareResponse }>(
+      `/api/shop/whatsapp-share/prepare${q}`
+    );
+    return res.data.share;
+  },
+
+  async fetchSharePdfBlob(params: {
+    pdfPath: string;
+    fallbackFilename: string;
+    download?: boolean;
+    signal?: AbortSignal;
+  }): Promise<{ blob: Blob; filename: string }> {
+    if (!params.pdfPath.startsWith('/api/shop/')) {
+      throw new ApiClientError(
+        400,
+        'INVALID_PDF_PATH',
+        'PDF download path must be a valid shop endpoint.'
+      );
+    }
+    const separator = params.pdfPath.includes('?') ? '&' : '?';
+    const path = params.download
+      ? `${params.pdfPath}${separator}download=1`
+      : params.pdfPath;
+    return fetchPdfDocument({
+      path,
+      fallbackFilename: params.fallbackFilename,
+      fallbackError: 'Unable to download PDF for sharing.',
+      signal: params.signal,
+    });
+  },
+
+  triggerPdfBlobDownload(blob: Blob, filename: string): void {
+    triggerBlobDownload(blob, filename);
+  },
 };
+

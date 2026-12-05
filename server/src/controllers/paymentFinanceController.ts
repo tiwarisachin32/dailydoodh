@@ -27,6 +27,8 @@ import {
   generatePaymentReceiptPdfBuffer,
   generateRefundReceiptPdfBuffer,
 } from '../services/receiptPdfService.ts';
+import { getCustomerAccountStatement } from '../services/customerAccountStatementService.ts';
+import { generateCustomerAccountStatementPdfBuffer } from '../services/customerAccountStatementPdfService.ts';
 import { sendSuccess } from '../utils/response.ts';
 
 export async function handlePreviewPayment(req: Request, res: Response) {
@@ -215,6 +217,47 @@ export async function handleExportCustomerLedgerCsv(
     `attachment; filename="dailydoodh-ledger-${result.customer.customerCode}.csv"`
   );
   res.status(200).send(csv);
+}
+
+export async function handleGetCustomerAccountStatement(
+  req: Request,
+  res: Response
+) {
+  const q = req.query as { fromDate?: string; toDate?: string };
+  const statement = await getCustomerAccountStatement({
+    shopId: req.tenantShopId!,
+    customerId: req.params.id,
+    fromDate: q.fromDate,
+    toDate: q.toDate,
+  });
+  sendSuccess(res, statement);
+}
+
+export async function handleDownloadCustomerAccountStatementPdf(
+  req: Request,
+  res: Response
+) {
+  const q = req.query as {
+    fromDate?: string;
+    toDate?: string;
+    download?: string;
+  };
+  const isDownload = q.download === '1' || q.download === 'true';
+  const { buffer, filename } = await generateCustomerAccountStatementPdfBuffer({
+    shopId: req.tenantShopId!,
+    customerId: req.params.id,
+    fromDate: q.fromDate,
+    toDate: q.toDate,
+  });
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+  );
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.status(200).send(buffer);
 }
 
 export async function handleListFinancialAdjustments(

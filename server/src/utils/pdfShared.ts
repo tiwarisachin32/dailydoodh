@@ -43,6 +43,16 @@ export const PDF_COLORS = {
   emerald: '#047857',
 };
 
+export const PLATFORM_BRAND_COLORS = {
+  navy: '#193E52',
+  blue: '#347EAA',
+  sky: '#70B8D9',
+  ivory: '#F8F1E3',
+} as const;
+
+export const PLATFORM_BRAND_NAME = 'DailyDoodh';
+export const PLATFORM_BRAND_TAGLINE = 'Fresh Milk to Your Doorstep';
+
 export function parseHexRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
   return [
@@ -171,6 +181,41 @@ export async function loadTenantLogoBuffer(
     logoBuffer = resolveSafeLocalOrDataLogo(shopInfo.logoUrl);
   }
   return logoBuffer;
+}
+
+const cachedPlatformBrandAssets = new Map<string, Buffer | null>();
+
+function loadLocalPlatformBrandPng(filename: string): Buffer | null {
+  if (cachedPlatformBrandAssets.has(filename)) {
+    return cachedPlatformBrandAssets.get(filename) ?? null;
+  }
+  const candidates = [
+    path.resolve(process.cwd(), 'public', 'assets', 'brand', filename),
+    path.resolve(__dirname, '../../../public/assets/brand', filename),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const stat = fs.statSync(candidate);
+      if (stat.isFile() && stat.size > 0 && stat.size <= 512 * 1024) {
+        const buf = fs.readFileSync(candidate);
+        cachedPlatformBrandAssets.set(filename, buf);
+        return buf;
+      }
+    } catch {
+      // continue to next candidate
+    }
+  }
+  cachedPlatformBrandAssets.set(filename, null);
+  return null;
+}
+
+export function loadDailyDoodhPlatformIconBuffer(): Buffer | null {
+  return loadLocalPlatformBrandPng('dailydoodh-icon-pdf.png');
+}
+
+export function loadDailyDoodhPlatformFullLogoBuffer(): Buffer | null {
+  return loadLocalPlatformBrandPng('dailydoodh-logo-pdf.png');
 }
 
 export function formatIndianInrFromPaise(
@@ -392,6 +437,7 @@ export interface ResolvedPdfShopContext {
     showCustomerMobileAndAddress: boolean;
     showPoweredByDailyDoodh: boolean;
     hasSnapshotBrandingVersion: boolean;
+    useUpdatedPlatformBranding: boolean;
   };
   primaryColor: string;
   accentColor: string;
@@ -426,6 +472,11 @@ export async function resolveShopBrandingForPdf(
   const hasSnapshotBrandingVersion =
     typeof rawShopSnap.brandingSnapshotVersion === 'number' &&
     rawShopSnap.brandingSnapshotVersion >= 2;
+  const useUpdatedPlatformBranding =
+    (typeof rawShopSnap.platformBrandingVersion === 'number' &&
+      rawShopSnap.platformBrandingVersion >= 2) ||
+    (typeof rawShopSnap.brandingSnapshotVersion === 'number' &&
+      rawShopSnap.brandingSnapshotVersion >= 3);
 
   const shopCode = String(rawShopSnap.shopCode ?? fallbackShop?.shopCode ?? '');
   const shopName = String(
@@ -568,6 +619,7 @@ export async function resolveShopBrandingForPdf(
       showCustomerMobileAndAddress,
       showPoweredByDailyDoodh,
       hasSnapshotBrandingVersion,
+      useUpdatedPlatformBranding,
     },
     primaryColor,
     accentColor,
@@ -695,6 +747,73 @@ export function drawDailyDoodhVectorMark(
   doc.restore();
 }
 
+export function drawDailyDoodhPlatformHeaderBadge(
+  doc: PDFKit.PDFDocument,
+  params: {
+    rightBoxX: number;
+    rightBoxW: number;
+    y: number;
+    primaryColor: string;
+    primaryText: string;
+    useUpdatedPlatformBranding: boolean;
+  }
+): number {
+  const {
+    rightBoxX,
+    rightBoxW,
+    y,
+    primaryColor,
+    primaryText,
+    useUpdatedPlatformBranding,
+  } = params;
+
+  if (useUpdatedPlatformBranding) {
+    const iconBuf = loadDailyDoodhPlatformIconBuffer();
+    if (iconBuf) {
+      try {
+        const iconSize = 20;
+        const textW = 102;
+        const iconX = rightBoxX + rightBoxW - textW - iconSize - 5;
+        doc.image(iconBuf, iconX, y, {
+          fit: [iconSize, iconSize],
+          align: 'center',
+          valign: 'center',
+        });
+        doc
+          .font('BodyBold')
+          .fontSize(10.2)
+          .fillColor(PLATFORM_BRAND_COLORS.navy)
+          .text(PLATFORM_BRAND_NAME, rightBoxX + rightBoxW - textW, y + 0.5, {
+            width: textW,
+            align: 'right',
+          });
+        doc
+          .font('Body')
+          .fontSize(6.6)
+          .fillColor(PLATFORM_BRAND_COLORS.blue)
+          .text(PLATFORM_BRAND_TAGLINE, rightBoxX + rightBoxW - textW, y + 12.5, {
+            width: textW,
+            align: 'right',
+          });
+        return 26;
+      } catch {
+        // Fallback cleanly to vector mark if image embedding fails
+      }
+    }
+  }
+
+  drawDailyDoodhVectorMark(doc, rightBoxX + rightBoxW - 96, y, 18, primaryColor);
+  doc
+    .font('BodyBold')
+    .fontSize(10.5)
+    .fillColor(primaryText)
+    .text(PLATFORM_BRAND_NAME, rightBoxX + rightBoxW - 74, y + 2, {
+      width: 74,
+      align: 'right',
+    });
+  return 24;
+}
+
 export function drawShopHeaderBlock(
   doc: PDFKit.PDFDocument,
   params: {
@@ -807,16 +926,14 @@ export function drawShopHeaderBlock(
   let rightOffsetY = 0;
 
   if (shopInfo.showPoweredByDailyDoodh) {
-    drawDailyDoodhVectorMark(doc, rightBoxX + rightBoxW - 96, y, 18, primaryColor);
-    doc
-      .font('BodyBold')
-      .fontSize(10.5)
-      .fillColor(primaryText)
-      .text('DailyDoodh', rightBoxX + rightBoxW - 74, y + 2, {
-        width: 74,
-        align: 'right',
-      });
-    rightOffsetY = 24;
+    rightOffsetY = drawDailyDoodhPlatformHeaderBadge(doc, {
+      rightBoxX,
+      rightBoxW,
+      y,
+      primaryColor,
+      primaryText,
+      useUpdatedPlatformBranding: shopInfo.useUpdatedPlatformBranding,
+    });
   }
 
   doc
@@ -901,6 +1018,7 @@ export function finalizePdfPagesFooter(
   doc: PDFKit.PDFDocument,
   params: {
     showPoweredByDailyDoodh: boolean;
+    useUpdatedPlatformBranding?: boolean;
     watermarkText?: string | null;
     watermarkColor?: string;
     thankYouBaseText?: string;
@@ -908,9 +1026,17 @@ export function finalizePdfPagesFooter(
 ): number {
   const pageRange = doc.bufferedPageRange();
   const baseText = params.thankYouBaseText || 'Thank you for your business!';
+  const useUpdatedBrandFooter = Boolean(
+    params.showPoweredByDailyDoodh && params.useUpdatedPlatformBranding
+  );
   const footerLeftText = params.showPoweredByDailyDoodh
-    ? `${baseText}  ·  Powered by DailyDoodh`
+    ? useUpdatedBrandFooter
+      ? `${baseText}  ·  Powered by ${PLATFORM_BRAND_NAME} — ${PLATFORM_BRAND_TAGLINE}`
+      : `${baseText}  ·  Powered by ${PLATFORM_BRAND_NAME}`
     : baseText;
+  const footerIconBuf = useUpdatedBrandFooter
+    ? loadDailyDoodhPlatformIconBuffer()
+    : null;
 
   for (let idx = 0; idx < pageRange.count; idx += 1) {
     doc.switchToPage(pageRange.start + idx);
@@ -930,12 +1056,28 @@ export function finalizePdfPagesFooter(
       .strokeColor(PDF_COLORS.borderLight)
       .stroke();
 
+    let footerTextX = MARGIN_X;
+    if (footerIconBuf) {
+      try {
+        doc.image(footerIconBuf, MARGIN_X, FOOTER_Y - 1, {
+          fit: [10, 10],
+          align: 'center',
+          valign: 'center',
+        });
+        footerTextX = MARGIN_X + 14;
+      } catch {
+        footerTextX = MARGIN_X;
+      }
+    }
+
     doc
       .font('Body')
-      .fontSize(7.8)
-      .fillColor(PDF_COLORS.slateMuted)
-      .text(footerLeftText, MARGIN_X, FOOTER_Y, {
-        width: CONTENT_WIDTH - 90,
+      .fontSize(7.6)
+      .fillColor(
+        useUpdatedBrandFooter ? PLATFORM_BRAND_COLORS.navy : PDF_COLORS.slateMuted
+      )
+      .text(footerLeftText, footerTextX, FOOTER_Y, {
+        width: CONTENT_WIDTH - 90 - (footerTextX - MARGIN_X),
         lineBreak: false,
       });
 

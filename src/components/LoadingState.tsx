@@ -1,3 +1,5 @@
+import { DailyDoodhLogo } from './DailyDoodhLogo';
+
 export function LoadingState({ label = 'Loading...' }: { label?: string }) {
   return (
     <div
@@ -5,6 +7,10 @@ export function LoadingState({ label = 'Loading...' }: { label?: string }) {
       role="status"
       aria-live="polite"
     >
+      <div className="mb-4 flex items-center gap-2.5">
+        <DailyDoodhLogo variant="icon" size="sm" alt="DailyDoodh" />
+        <span className="text-xs font-medium text-[#193E52]">{label}</span>
+      </div>
       <div className="space-y-3 animate-pulse">
         <div className="h-5 w-44 rounded bg-slate-200" />
         <div className="h-4 w-72 max-w-full rounded bg-slate-100" />
@@ -14,7 +20,6 @@ export function LoadingState({ label = 'Loading...' }: { label?: string }) {
           <div className="h-20 rounded-xl bg-slate-100" />
         </div>
       </div>
-      <span className="sr-only">{label}</span>
     </div>
   );
 }

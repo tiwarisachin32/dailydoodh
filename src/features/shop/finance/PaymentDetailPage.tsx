@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   GitMerge,
+  MessageCircle,
   Printer,
   RotateCcw,
   X,
@@ -25,6 +26,10 @@ import {
   parseNonNegativeRupeesToPaise,
 } from '../../../utils/formatters';
 import { ReceiptPdfPreviewModal } from './ReceiptPdfPreviewModal';
+import {
+  WhatsAppShareModal,
+  type WhatsAppShareTarget,
+} from './WhatsAppShareModal';
 
 export function PaymentDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -57,6 +62,8 @@ export function PaymentDetailPage() {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [whatsappTarget, setWhatsappTarget] =
+    useState<WhatsAppShareTarget | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ['payment-detail', id],
@@ -260,6 +267,23 @@ export function PaymentDetailPage() {
                   {pdfDownloadingId === p._id ? 'Downloading...' : 'Download PDF'}
                 </span>
               </button>
+
+              {p.paymentStatus === 'POSTED' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWhatsappTarget({
+                      type: 'PAYMENT_RECEIPT',
+                      paymentId: p._id,
+                      titleHint: `Share ${p.paymentNumber}`,
+                    })
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>Share via WhatsApp</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -576,6 +600,23 @@ export function PaymentDetailPage() {
                             {pdfDownloadingId === rf._id ? 'Saving...' : 'PDF'}
                           </span>
                         </button>
+                        {rf.refundStatus === 'POSTED' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWhatsappTarget({
+                                type: 'REFUND_RECEIPT',
+                                refundId: rf._id,
+                                titleHint: `Share ${rf.refundNumber}`,
+                              })
+                            }
+                            aria-label={`Share ${rf.refundNumber} on WhatsApp`}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>WhatsApp</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -920,6 +961,12 @@ export function PaymentDetailPage() {
           dateLabel={receiptPreview.dateLabel}
           autoPrint={receiptPreview.autoPrint}
           onClose={() => setReceiptPreview(null)}
+        />
+      )}
+      {whatsappTarget && (
+        <WhatsAppShareModal
+          target={whatsappTarget}
+          onClose={() => setWhatsappTarget(null)}
         />
       )}
     </AppShell>

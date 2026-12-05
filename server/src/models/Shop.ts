@@ -27,6 +27,17 @@ export interface IShopDocumentBranding {
   showCustomerMobileAndAddress?: boolean;
   showDeliverySummary?: boolean;
   showPoweredByDailyDoodh?: boolean;
+  enableUpiQr?: boolean;
+  showUpiQrOnInvoices?: boolean;
+  whatsappIncludeUpiInstructions?: boolean;
+  whatsappTemplates?: {
+    monthlyInvoice?: string | null;
+    paymentReceipt?: string | null;
+    refundReceipt?: string | null;
+    outstandingReminder?: string | null;
+    advanceBalance?: string | null;
+    accountStatement?: string | null;
+  };
 }
 
 export interface IShop extends Document {
@@ -297,6 +308,54 @@ const shopSchema = new Schema<IShop>(
           showCustomerMobileAndAddress: { type: Boolean, default: undefined },
           showDeliverySummary: { type: Boolean, default: undefined },
           showPoweredByDailyDoodh: { type: Boolean, default: undefined },
+          enableUpiQr: { type: Boolean, default: undefined },
+          showUpiQrOnInvoices: { type: Boolean, default: undefined },
+          whatsappIncludeUpiInstructions: { type: Boolean, default: undefined },
+          whatsappTemplates: {
+            type: new Schema(
+              {
+                monthlyInvoice: {
+                  type: String,
+                  trim: true,
+                  maxlength: 1000,
+                  default: null,
+                },
+                paymentReceipt: {
+                  type: String,
+                  trim: true,
+                  maxlength: 1000,
+                  default: null,
+                },
+                refundReceipt: {
+                  type: String,
+                  trim: true,
+                  maxlength: 1000,
+                  default: null,
+                },
+                outstandingReminder: {
+                  type: String,
+                  trim: true,
+                  maxlength: 1000,
+                  default: null,
+                },
+                advanceBalance: {
+                  type: String,
+                  trim: true,
+                  maxlength: 1000,
+                  default: null,
+                },
+                accountStatement: {
+                  type: String,
+                  trim: true,
+                  maxlength: 1000,
+                  default: null,
+                },
+              },
+              { _id: false }
+            ),
+            required: false,
+            default: undefined,
+          },
         },
         { _id: false }
       ),

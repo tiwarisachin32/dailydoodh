@@ -191,6 +191,39 @@ export const shopApi = {
     return res.data.documentSettings;
   },
 
+  async downloadUpiQrPng(): Promise<{ blob: Blob; filename: string }> {
+    const response = await fetch('/api/shop/document-settings/upi-qr/download', {
+      method: 'GET',
+      credentials: 'include',
+    });
+
+    if (!response.ok) {
+      let code = 'UPI_QR_DOWNLOAD_FAILED';
+      let message = 'Unable to download UPI QR PNG.';
+      try {
+        const json = (await response.json()) as {
+          error?: { code?: string; message?: string };
+        };
+        if (json.error?.code) code = json.error.code;
+        if (json.error?.message) message = json.error.message;
+      } catch {
+        // Ignore JSON parse fallback errors
+      }
+      notifyUnauthorizedResponse(
+        response.status,
+        '/api/shop/document-settings/upi-qr/download',
+        code
+      );
+      throw new ApiClientError(response.status, code, message);
+    }
+
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const match = /filename="([^"]+)"/i.exec(disposition);
+    const filename = match?.[1] || 'DailyDoodh-Shop-UPI-QR.png';
+    const blob = await response.blob();
+    return { blob, filename };
+  },
+
   async getSubscription() {
     const res = await apiRequest<{
       subscription: (ShopSubscriptionRecord & { planId: PlanRecord }) | null;

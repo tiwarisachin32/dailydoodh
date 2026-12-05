@@ -10,6 +10,8 @@ import {
   MapPin,
   MoreHorizontal,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Receipt,
   Repeat,
   Settings,
@@ -24,7 +26,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { BrandLogo } from '../components/BrandLogo';
+import { DailyDoodhLogo } from '../components/DailyDoodhLogo';
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { useAuth } from '../hooks/useAuth';
 
@@ -216,6 +218,7 @@ export function AppShell({
   const { user, shop, logout } = useAuth();
   const location = useLocation();
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   if (!user) return null;
 
@@ -245,14 +248,51 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 lg:border-r lg:border-slate-200 lg:bg-white">
-        <div className="flex h-16 items-center border-b border-slate-200 px-5">
-          <BrandLogo showTagline />
+      <aside
+        className={`hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:border-r lg:border-slate-200 lg:bg-white transition-[width] duration-200 ${
+          sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
+        }`}
+      >
+        <div
+          className={`flex h-16 items-center border-b border-slate-200 ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          {sidebarCollapsed ? (
+            <DailyDoodhLogo variant="icon" size="md" alt="DailyDoodh" />
+          ) : (
+            <DailyDoodhLogo variant="compact" size="md" showTagline />
+          )}
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#193E52] transition-colors cursor-pointer shrink-0"
+            >
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        {shop && (
-          <div className="border-b border-slate-100 px-5 py-3.5 bg-sky-50/60">
-            <p className="text-xs font-medium text-sky-800 truncate">
+        {sidebarCollapsed && (
+          <div className="flex justify-center border-b border-slate-100 py-2">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#193E52] transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {shop && !sidebarCollapsed && (
+          <div className="border-b border-slate-100 px-5 py-3.5 bg-[#F8F1E3]/45">
+            <p className="text-xs font-medium text-[#193E52] truncate">
               {shop.shopName}
             </p>
             <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
@@ -262,7 +302,9 @@ export function AppShell({
         )}
 
         <nav
-          className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+          className={`flex-1 space-y-1 overflow-y-auto py-4 ${
+            sidebarCollapsed ? 'px-2' : 'px-3'
+          }`}
           aria-label="Primary Navigation"
         >
           {navItems.map((item) => {
@@ -272,8 +314,14 @@ export function AppShell({
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                title={sidebarCollapsed ? item.label : undefined}
+                aria-label={sidebarCollapsed ? item.label : undefined}
                 className={({ isActive }) =>
-                  `flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                  `flex min-h-[42px] items-center rounded-xl py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                    sidebarCollapsed
+                      ? 'justify-center px-2'
+                      : 'justify-between gap-2 px-3.5'
+                  } ${
                     isActive
                       ? 'bg-teal-700 text-white'
                       : item.comingSoon
@@ -282,61 +330,87 @@ export function AppShell({
                   }`
                 }
               >
-                {({ isActive }) => (
-                  <>
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {item.comingSoon && (
-                      <span
-                        className={`text-[10px] font-medium uppercase tracking-wide shrink-0 ${
-                          isActive ? 'text-teal-100' : 'text-slate-400'
-                        }`}
-                      >
-                        Soon
+                {({ isActive }) =>
+                  sidebarCollapsed ? (
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <>
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{item.label}</span>
                       </span>
-                    )}
-                  </>
-                )}
+                      {item.comingSoon && (
+                        <span
+                          className={`text-[10px] font-medium uppercase tracking-wide shrink-0 ${
+                            isActive ? 'text-teal-100' : 'text-slate-400'
+                          }`}
+                        >
+                          Soon
+                        </span>
+                      )}
+                    </>
+                  )
+                }
               </NavLink>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-4 space-y-2">
-          <div className="px-1">
-            <p className="text-sm font-semibold text-slate-900 truncate">
-              {user.name}
-            </p>
-            <p className="text-xs text-slate-500 truncate">{roleLabel}</p>
-          </div>
+        <div
+          className={`border-t border-slate-200 space-y-2 ${
+            sidebarCollapsed ? 'p-2.5 flex flex-col items-center' : 'p-4'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <div className="px-1">
+              <p className="text-sm font-semibold text-slate-900 truncate">
+                {user.name}
+              </p>
+              <p className="text-xs text-slate-500 truncate">{roleLabel}</p>
+            </div>
+          )}
 
           <button
             type="button"
             onClick={() => setPasswordModalOpen(true)}
-            className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            title={sidebarCollapsed ? 'Change Password' : undefined}
+            aria-label="Change Password"
+            className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer ${
+              sidebarCollapsed
+                ? 'w-11 justify-center px-0'
+                : 'w-full gap-2.5 px-3 py-2'
+            }`}
           >
-            <KeyRound className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            <span>Change Password</span>
+            <KeyRound className="h-4 w-4 text-slate-500 shrink-0" aria-hidden="true" />
+            {!sidebarCollapsed && <span>Change Password</span>}
           </button>
 
           <button
             type="button"
             onClick={() => void logout()}
-            className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+            title={sidebarCollapsed ? 'Sign Out' : undefined}
+            aria-label="Sign Out"
+            className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-red-700 hover:bg-red-50 transition-colors cursor-pointer ${
+              sidebarCollapsed
+                ? 'w-11 justify-center px-0'
+                : 'w-full gap-2.5 px-3 py-2'
+            }`}
           >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>Sign Out</span>
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!sidebarCollapsed && <span>Sign Out</span>}
           </button>
         </div>
       </aside>
 
       {/* Main Column */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen">
+      <div
+        className={`flex-1 flex flex-col min-h-screen transition-[padding] duration-200 ${
+          sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+        }`}
+      >
         {/* Mobile Compact Top App Bar (56px) */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 backdrop-blur-sm px-4 lg:hidden">
-          <BrandLogo compact />
+          <DailyDoodhLogo variant="compact" size="sm" />
           <div className="flex items-center gap-1.5">
             {user.role === 'SHOP_OWNER' && (
               <NavLink

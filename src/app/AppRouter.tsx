@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { BrandLogo } from '../components/BrandLogo';
+import { DailyDoodhLogo } from '../components/DailyDoodhLogo';
 import { AdminDashboardPage } from '../features/admin/AdminDashboardPage';
 import { PlansPage } from '../features/admin/PlansPage';
 import { PlatformSettingsPage } from '../features/admin/PlatformSettingsPage';
@@ -51,9 +51,11 @@ export function AppRouter() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4">
-        <BrandLogo showTagline />
-        <p className="text-sm text-slate-500">Loading your workspace...</p>
+      <div className="min-h-screen bg-[#F8F1E3]/45 flex flex-col items-center justify-center gap-4 px-4">
+        <DailyDoodhLogo variant="full" size="lg" />
+        <p className="text-sm font-medium text-[#193E52]">
+          Loading your workspace...
+        </p>
       </div>
     );
   }

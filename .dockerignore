@@ -1,0 +1,39 @@
+# Dependencies & build outputs
+node_modules/
+build/
+dist/
+coverage/
+test-results/
+playwright-report/
+
+# Version control & local IDE files
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local environment secrets & database dumps
+.env
+.env.*
+!.env.example
+*.archive.gz
+*.dump
+dump/
+
+# Logs, caches & temporary files
+*.log
+*.tsbuildinfo
+*.tgz
+tmp/
+temp/
+
+# Workspace-only AI Studio attachments, tests & docs
+.aistudio/
+public/assets/aistudio/
+server/tests/
+vitest.config.ts
+docs/
+README.md
+metadata.json

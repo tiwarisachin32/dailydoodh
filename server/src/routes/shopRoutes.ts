@@ -72,8 +72,10 @@ import {
   updateShopProfile,
 } from '../controllers/shopController.ts';
 import {
+  handleDownloadShopUpiQr,
   handleGetDocumentSettings,
   handleGetShopLogoAsset,
+  handlePrepareWhatsAppShare,
   handleRemoveShopLogo,
   handleUpdateDocumentSettings,
   handleUploadShopLogo,
@@ -227,6 +229,8 @@ import {
   createExpenseSchema,
   createFinancialAdjustmentSchema,
   customerLedgerQuerySchema,
+  customerStatementPdfQuerySchema,
+  customerStatementQuerySchema,
   expenseListQuerySchema,
   financeDashboardQuerySchema,
   financeDateRangeQuerySchema,
@@ -249,6 +253,7 @@ import {
   unallocatePaymentSchema,
   updateExpenseCategorySchema,
   voidInvoiceSchema,
+  whatsappSharePrepareQuerySchema,
 } from '../validators/schemas.ts';
 import {
   handleBulkGenerateInvoices,
@@ -299,11 +304,13 @@ import {
   handleAllocatePayment,
   handleCreateCustomerRefund,
   handleCreateFinancialAdjustment,
+  handleDownloadCustomerAccountStatementPdf,
   handleDownloadCustomerRefundPdf,
   handleDownloadPaymentPdf,
   handleExportCustomerLedgerCsv,
   handleExportPaymentsCsv,
   handleGetCustomerAccountOverview,
+  handleGetCustomerAccountStatement,
   handleGetCustomerLedger,
   handleGetPaymentDetail,
   handleInitializeOpeningBalances,
@@ -362,6 +369,15 @@ shopRouter.delete(
   '/document-settings/logo',
   requireWritableSubscription,
   asyncHandler(handleRemoveShopLogo)
+);
+shopRouter.get(
+  '/document-settings/upi-qr/download',
+  asyncHandler(handleDownloadShopUpiQr)
+);
+shopRouter.get(
+  '/whatsapp-share/prepare',
+  validateRequest({ query: whatsappSharePrepareQuerySchema }),
+  asyncHandler(handlePrepareWhatsAppShare)
 );
 
 shopRouter.get('/subscription', asyncHandler(getShopSubscription));
@@ -1149,6 +1165,22 @@ shopRouter.get(
   '/customers/:id/ledger',
   validateRequest({ params: idParamSchema, query: customerLedgerQuerySchema }),
   asyncHandler(handleGetCustomerLedger)
+);
+shopRouter.get(
+  '/customers/:id/statement/pdf',
+  validateRequest({
+    params: idParamSchema,
+    query: customerStatementPdfQuerySchema,
+  }),
+  asyncHandler(handleDownloadCustomerAccountStatementPdf)
+);
+shopRouter.get(
+  '/customers/:id/statement',
+  validateRequest({
+    params: idParamSchema,
+    query: customerStatementQuerySchema,
+  }),
+  asyncHandler(handleGetCustomerAccountStatement)
 );
 shopRouter.get(
   '/opening-balances/preview',

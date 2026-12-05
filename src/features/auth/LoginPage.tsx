@@ -9,7 +9,7 @@ import {
   Phone,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { BrandLogo } from '../../components/BrandLogo';
+import { DailyDoodhLogo } from '../../components/DailyDoodhLogo';
 import { useAuth } from '../../hooks/useAuth';
 import { ApiClientError } from '../../services/apiClient';
 import { authApi } from '../../services/authApi';
@@ -79,8 +79,8 @@ export function LoginPage() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <BrandLogo showTagline />
+        <div className="mb-7 flex flex-col items-center text-center">
+          <DailyDoodhLogo variant="full" size="lg" />
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">

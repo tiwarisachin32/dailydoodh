@@ -11,7 +11,17 @@ import {
 } from '../services/bootstrapService.ts';
 import { sendSuccess } from '../utils/response.ts';
 
-export async function getHealth(_req: Request, res: Response): Promise<void> {
+let runtimeShuttingDown = false;
+
+export function setRuntimeShuttingDown(shuttingDown: boolean): void {
+  runtimeShuttingDown = shuttingDown;
+}
+
+export function isRuntimeShuttingDown(): boolean {
+  return runtimeShuttingDown;
+}
+
+async function computeHealthPayload() {
   const db = getDatabaseStatus();
   const dbReady = db.state === 'connected' ? await pingDatabase() : false;
   const transactionsSupported = dbReady ? await supportsMongoTransactions() : false;
@@ -21,35 +31,53 @@ export async function getHealth(_req: Request, res: Response): Promise<void> {
     bootstrap.enabled && (bootstrap.inProgress || bootstrap.failed);
   const foundationBlocked =
     foundation.inProgress || (foundation.checked && foundation.failed);
-  const ready = dbReady && !bootstrapBlocked && !foundationBlocked;
+  const ready =
+    !runtimeShuttingDown && dbReady && !bootstrapBlocked && !foundationBlocked;
 
-  sendSuccess(res, {
-    service: 'DailyDoodh API',
-    status: ready ? 'ok' : 'degraded',
-    environment: env.nodeEnv,
+  return {
     ready,
-    timestamp: new Date().toISOString(),
-    database: {
-      state: db.state,
-      configured: db.configured,
-      ready: dbReady,
-      transactionsSupported,
-      dbName: db.dbName,
+    payload: {
+      service: 'DailyDoodh API',
+      status: runtimeShuttingDown ? 'shutting_down' : ready ? 'ok' : 'degraded',
+      environment: env.nodeEnv,
+      ready,
+      shuttingDown: runtimeShuttingDown,
+      timestamp: new Date().toISOString(),
+      database: {
+        state: db.state,
+        configured: db.configured,
+        ready: dbReady,
+        transactionsSupported,
+        dbName: db.dbName,
+      },
+      foundation: {
+        startupPhase: foundation.startupPhase,
+        checked: foundation.checked,
+        inProgress: foundation.inProgress,
+        dbNameValid: foundation.checked ? foundation.dbNameValid : dbReady,
+        indexIssuesCount: foundation.indexIssuesCount,
+        failed: foundation.failed,
+        failureReason: foundation.failureReason,
+      },
+      bootstrap: {
+        enabled: bootstrap.enabled,
+        inProgress: bootstrap.inProgress,
+        completed: bootstrap.completed,
+        failed: bootstrap.failed,
+      },
     },
-    foundation: {
-      startupPhase: foundation.startupPhase,
-      checked: foundation.checked,
-      inProgress: foundation.inProgress,
-      dbNameValid: foundation.checked ? foundation.dbNameValid : dbReady,
-      indexIssuesCount: foundation.indexIssuesCount,
-      failed: foundation.failed,
-      failureReason: foundation.failureReason,
-    },
-    bootstrap: {
-      enabled: bootstrap.enabled,
-      inProgress: bootstrap.inProgress,
-      completed: bootstrap.completed,
-      failed: bootstrap.failed,
-    },
+  };
+}
+
+export async function getHealth(_req: Request, res: Response): Promise<void> {
+  const { payload } = await computeHealthPayload();
+  sendSuccess(res, payload);
+}
+
+export async function getReadiness(_req: Request, res: Response): Promise<void> {
+  const { ready, payload } = await computeHealthPayload();
+  res.status(ready ? 200 : 503).json({
+    success: ready,
+    data: payload,
   });
 }

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import {
+  MAX_WHATSAPP_TEMPLATE_LENGTH,
+  WHATSAPP_SHARE_TYPES,
+  validateWhatsAppTemplate,
+} from '../services/whatsappShareService.ts';
+import {
   ADJUSTMENT_KINDS,
   ALLOCATION_CREDIT_SOURCE_TYPES,
   ALLOCATION_TARGET_TYPES,
@@ -43,6 +48,7 @@ import {
   TEMPORARY_ASSIGNMENT_SCOPES,
   WEEKDAYS,
 } from '../constants/domain.ts';
+import { validateUpiId } from '../services/upiQrService.ts';
 
 const mobileSchema = z
   .string()
@@ -220,8 +226,27 @@ export const updateShopProfileSchema = z
     city: z.string().trim().min(2).max(100).optional(),
     state: z.string().trim().min(2).max(100).optional(),
     postalCode: z.string().trim().min(4).max(12).optional(),
-    upiId: z.string().trim().max(100).nullable().optional(),
-    upiDisplayName: z.string().trim().max(120).nullable().optional(),
+    upiId: z
+      .string()
+      .trim()
+      .max(100, 'UPI ID must be 100 characters or fewer.')
+      .refine((val) => {
+        if (!val) return true;
+        return validateUpiId(val).valid;
+      }, 'Enter a valid UPI ID (for example, dairyshop@okicici).')
+      .nullable()
+      .optional()
+      .or(z.literal('')),
+    upiDisplayName: z
+      .string()
+      .trim()
+      .max(120)
+      .refine(
+        (val) => !val || (!val.includes('<') && !val.includes('>')),
+        'HTML tags and angle brackets are not allowed.'
+      )
+      .nullable()
+      .optional(),
     businessOpeningTime: timeHhMmSchema,
     businessClosingTime: timeHhMmSchema,
     morningDeliveryEnabled: z.boolean().optional(),
@@ -260,7 +285,16 @@ export const updateShopProfileSchema = z
     allowEmployeePaymentCollection: z.boolean().optional(),
     showPreviousBalanceOnInvoice: z.boolean().optional(),
     showPaymentInstructionsOnInvoice: z.boolean().optional(),
-    bankPaymentInstructions: z.string().trim().max(500).nullable().optional(),
+    bankPaymentInstructions: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (val) => !val || (!val.includes('<') && !val.includes('>')),
+        'HTML tags and angle brackets are not allowed.'
+      )
+      .nullable()
+      .optional(),
     invoiceFooterNote: z.string().trim().max(400).nullable().optional(),
     logoUrl: z
       .string()
@@ -1873,6 +1907,21 @@ export const customerLedgerQuerySchema = z
   })
   .strict();
 
+export const customerStatementQuerySchema = z
+  .object({
+    fromDate: businessDateSchema.optional(),
+    toDate: businessDateSchema.optional(),
+  })
+  .strict();
+
+export const customerStatementPdfQuerySchema = z
+  .object({
+    fromDate: businessDateSchema.optional(),
+    toDate: businessDateSchema.optional(),
+    download: z.enum(['0', '1', 'true', 'false']).optional(),
+  })
+  .strict();
+
 export const createExpenseCategorySchema = z
   .object({
     name: z.string().trim().min(2).max(80),
@@ -2007,6 +2056,52 @@ const hexColorSchema = z
   .regex(/^#[0-9A-Fa-f]{6}$/, 'Color must be a valid 6-digit hex code (e.g. #00897B)')
   .transform((v) => v.toUpperCase());
 
+const optionalUpiIdSchema = z
+  .string()
+  .trim()
+  .max(100, 'UPI ID must be 100 characters or fewer.')
+  .refine((val) => {
+    if (!val) return true;
+    return isSafeBrandingText(val, false) && validateUpiId(val).valid;
+  }, 'Enter a valid UPI ID (for example, dairyshop@okicici) without HTML or spaces.')
+  .nullable()
+  .optional()
+  .or(z.literal(''));
+
+function safeNullableWhatsappTemplate() {
+  return z
+    .string()
+    .trim()
+    .max(
+      MAX_WHATSAPP_TEMPLATE_LENGTH,
+      `WhatsApp template must be ${MAX_WHATSAPP_TEMPLATE_LENGTH} characters or fewer.`
+    )
+    .superRefine((val, ctx) => {
+      if (!val) return;
+      const check = validateWhatsAppTemplate(val);
+      if (!check.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: check.error ?? 'Invalid WhatsApp template.',
+        });
+      }
+    })
+    .nullable()
+    .optional()
+    .or(z.literal(''));
+}
+
+const whatsappTemplatesUpdateSchema = z
+  .object({
+    monthlyInvoice: safeNullableWhatsappTemplate(),
+    paymentReceipt: safeNullableWhatsappTemplate(),
+    refundReceipt: safeNullableWhatsappTemplate(),
+    outstandingReminder: safeNullableWhatsappTemplate(),
+    advanceBalance: safeNullableWhatsappTemplate(),
+    accountStatement: safeNullableWhatsappTemplate(),
+  })
+  .strict();
+
 export const updateDocumentSettingsSchema = z
   .object({
     displayName: safeNullableBrandingText(140, false),
@@ -2024,7 +2119,33 @@ export const updateDocumentSettingsSchema = z
     showPoweredByDailyDoodh: z.boolean().optional(),
     showPreviousBalanceOnInvoice: z.boolean().optional(),
     showPaymentInstructionsOnInvoice: z.boolean().optional(),
+    enableUpiQr: z.boolean().optional(),
+    upiId: optionalUpiIdSchema,
+    upiDisplayName: safeNullableBrandingText(120, false),
+    showUpiQrOnInvoices: z.boolean().optional(),
+    bankPaymentInstructions: safeNullableBrandingText(500, true),
+    whatsappIncludeUpiInstructions: z.boolean().optional(),
+    whatsappTemplates: whatsappTemplatesUpdateSchema.optional(),
     resetToDefaults: z.boolean().optional(),
+  })
+  .strict();
+
+export const whatsappSharePrepareQuerySchema = z
+  .object({
+    type: z.enum([
+      WHATSAPP_SHARE_TYPES.MONTHLY_INVOICE,
+      WHATSAPP_SHARE_TYPES.PAYMENT_RECEIPT,
+      WHATSAPP_SHARE_TYPES.REFUND_RECEIPT,
+      WHATSAPP_SHARE_TYPES.OUTSTANDING_REMINDER,
+      WHATSAPP_SHARE_TYPES.ADVANCE_BALANCE,
+      WHATSAPP_SHARE_TYPES.ACCOUNT_STATEMENT,
+    ]),
+    invoiceId: objectIdSchema.optional(),
+    paymentId: objectIdSchema.optional(),
+    refundId: objectIdSchema.optional(),
+    customerId: objectIdSchema.optional(),
+    fromDate: businessDateSchema.optional(),
+    toDate: businessDateSchema.optional(),
   })
   .strict();
 

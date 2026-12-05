@@ -52,6 +52,8 @@ export interface IInvoiceShopSnapshot {
   showDeliverySummary?: boolean;
   showPoweredByDailyDoodh?: boolean;
   brandingSnapshotVersion?: number;
+  platformBrandingVersion?: number;
+  platformTagline?: string | null;
 }
 
 export interface IInvoice extends Document {

@@ -120,6 +120,37 @@ export interface DocumentSettingsRecord {
   showPoweredByDailyDoodh: boolean;
   showPreviousBalanceOnInvoice: boolean;
   showPaymentInstructionsOnInvoice: boolean;
+  enableUpiQr: boolean;
+  upiId: string | null;
+  upiDisplayName: string | null;
+  effectiveUpiPayeeName: string;
+  showUpiQrOnInvoices: boolean;
+  bankPaymentInstructions: string | null;
+  isUpiConfigValid: boolean;
+  upiValidationError: string | null;
+  upiPaymentUri: string | null;
+  upiQrDataUrl: string | null;
+  upiOwnershipDisclaimer: string;
+  whatsappSharing?: {
+    includeUpiPaymentInstructions: boolean;
+    templates: {
+      monthlyInvoice: string;
+      paymentReceipt: string;
+      refundReceipt: string;
+      outstandingReminder: string;
+      advanceBalance: string;
+      accountStatement?: string;
+    };
+    defaultTemplates: {
+      monthlyInvoice: string;
+      paymentReceipt: string;
+      refundReceipt: string;
+      outstandingReminder: string;
+      advanceBalance: string;
+      accountStatement?: string;
+    };
+    supportedPlaceholders: string[];
+  };
   initials: string;
   defaults: {
     primaryColor: string;
@@ -143,6 +174,20 @@ export interface UpdateDocumentSettingsPayload {
   showPoweredByDailyDoodh?: boolean;
   showPreviousBalanceOnInvoice?: boolean;
   showPaymentInstructionsOnInvoice?: boolean;
+  enableUpiQr?: boolean;
+  upiId?: string | null;
+  upiDisplayName?: string | null;
+  showUpiQrOnInvoices?: boolean;
+  bankPaymentInstructions?: string | null;
+  whatsappIncludeUpiInstructions?: boolean;
+  whatsappTemplates?: {
+    monthlyInvoice?: string | null;
+    paymentReceipt?: string | null;
+    refundReceipt?: string | null;
+    outstandingReminder?: string | null;
+    advanceBalance?: string | null;
+    accountStatement?: string | null;
+  };
   resetToDefaults?: boolean;
 }
 
@@ -2476,3 +2521,149 @@ export interface EmployeeCustomerBalanceResponse {
     outstandingInvoicesPaise: number;
   };
 }
+
+export type WhatsAppShareType =
+  | 'MONTHLY_INVOICE'
+  | 'PAYMENT_RECEIPT'
+  | 'REFUND_RECEIPT'
+  | 'OUTSTANDING_REMINDER'
+  | 'ADVANCE_BALANCE'
+  | 'ACCOUNT_STATEMENT';
+
+export type StatementBalanceLabel = 'DUE' | 'ADVANCE' | 'SETTLED';
+
+export interface StatementTransactionRow {
+  _id: string;
+  businessDate: string;
+  postedAt: string;
+  entryNumber: string;
+  referenceNumber: string;
+  entryType: string;
+  sourceType: string;
+  sourceId: string;
+  relatedInvoiceId: string | null;
+  description: string;
+  debitPaise: number;
+  creditPaise: number;
+  runningBalancePaise: number;
+  runningBalanceLabel: StatementBalanceLabel;
+}
+
+export interface CustomerAccountStatementSummary {
+  openingBalanceBeforeRangePaise: number;
+  openingBalanceBeforeRangeLabel: StatementBalanceLabel;
+  postedInvoicesPaise: number;
+  voidedInvoiceReversalsPaise: number;
+  totalBilledPaise: number;
+  paymentsReceivedPaise: number;
+  paymentReversalsPaise: number;
+  totalPaymentsPaise: number;
+  debitAdjustmentsPaise: number;
+  creditAdjustmentsPaise: number;
+  adjustmentReversalsDebitPaise: number;
+  adjustmentReversalsCreditPaise: number;
+  totalAdjustmentsNetPaise: number;
+  totalRefundsPaise: number;
+  periodDebitsPaise: number;
+  periodCreditsPaise: number;
+  closingBalanceAtEndDatePaise: number;
+  closingBalanceAtEndDateLabel: StatementBalanceLabel;
+  currentAccountBalancePaise: number;
+  currentAccountBalanceLabel: StatementBalanceLabel;
+  currentOutstandingObligationsPaise: number;
+  currentUnappliedAdvancePaise: number;
+  hasActivityAfterEndDate: boolean;
+  hasClosingVsCurrentDifference: boolean;
+  transactionsCount: number;
+}
+
+export interface CustomerAccountStatementResponse {
+  customer: {
+    _id: string;
+    customerCode: string;
+    fullName: string;
+    mobile: string;
+    whatsappNumber: string | null;
+    addressLine1: string;
+    locality: string | null;
+    city: string;
+    state: string;
+    postalCode: string | null;
+    status: CustomerStatus;
+    customerSince: string;
+    openingBalanceType: OpeningBalanceType;
+    openingBalancePaise: number;
+    openingBalanceAsOfDate: string | null;
+    openingBalanceConsumed: boolean;
+  };
+  period: {
+    fromDate: string;
+    toDate: string;
+    timeZone: 'Asia/Kolkata';
+  };
+  generatedAt: string;
+  summary: CustomerAccountStatementSummary;
+  transactions: StatementTransactionRow[];
+  unmigratedOpeningBalance: {
+    present: boolean;
+    type: OpeningBalanceType;
+    amountPaise: number;
+    asOfDate: string | null;
+  };
+  reconciliationVerified: true;
+}
+
+export interface WhatsAppSharePrepareResponse {
+  shareType: WhatsAppShareType;
+  customer: {
+    customerId: string;
+    customerCode: string;
+    fullName: string;
+    mobile: string;
+    whatsappNumber: string | null;
+  };
+  phone: {
+    valid: boolean;
+    raw: string;
+    internationalNumber: string | null;
+    countryKind: 'INDIA' | 'INTERNATIONAL' | null;
+    error: string | null;
+    sourceField: 'whatsappNumber' | 'mobile' | 'none';
+  };
+  shop: {
+    displayName: string;
+    contactMobile: string | null;
+    upiId: string | null;
+    upiPayeeName: string | null;
+    includeUpiPaymentInstructions: boolean;
+  };
+  document: {
+    title: string;
+    documentNumber: string | null;
+    billingMonth: string | null;
+    dueDate: string | null;
+    dateLabel: string | null;
+    statusLabel: string;
+    pdfPath: string | null;
+    pdfSuggestedFilename: string | null;
+  };
+  amountsSummary: {
+    originalInvoiceAmountPaise: number | null;
+    invoiceRemainingAmountPaise: number | null;
+    paymentAmountPaise: number | null;
+    refundAmountPaise: number | null;
+    currentOutstandingBalancePaise: number;
+    customerNetBalancePaise: number;
+    unappliedAdvancePaise: number;
+    hasDifferentInvoiceAndCurrentBalance: boolean;
+    statementOpeningBalancePaise?: number | null;
+    statementClosingBalancePaise?: number | null;
+    statementBilledPaise?: number | null;
+    statementPaymentsPaise?: number | null;
+    statementRefundsPaise?: number | null;
+  };
+  renderedMessage: string;
+  defaultMessage: string;
+  whatsappUrl: string | null;
+}
+

@@ -48,6 +48,33 @@ export function parseBooleanFlag(raw: string | undefined): boolean {
   return (raw ?? '').trim().toLowerCase() === 'true';
 }
 
+export function parseTrustProxy(
+  raw: string | undefined
+): number | string[] {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) {
+    return ['loopback', 'linklocal', 'uniquelocal'];
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number.parseInt(trimmed, 10);
+    if (hops >= 0 && hops <= 10) {
+      return hops;
+    }
+  }
+  if (trimmed.toLowerCase() === 'true' || trimmed === '*') {
+    throw new Error(
+      'Invalid TRUST_PROXY configuration: wildcard/boolean "true" is unsafe. Specify a positive hop count (e.g. "1") or explicit proxy subnets.'
+    );
+  }
+  const entries = trimmed
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return entries.length > 0
+    ? entries
+    : ['loopback', 'linklocal', 'uniquelocal'];
+}
+
 export function isWeakSecret(secret: string): boolean {
   const normalized = secret.trim();
   if (normalized.length < 32) return true;
@@ -95,5 +122,6 @@ export const env = {
   bcryptSaltRounds: parsePositiveInt(process.env.BCRYPT_SALT_ROUNDS, isTest ? 4 : 12),
   appUrl,
   corsOrigins: parseCorsOrigins(process.env.CORS_ORIGINS, appUrl),
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   enableAdminBootstrap: parseBooleanFlag(process.env.ENABLE_ADMIN_BOOTSTRAP),
 };
