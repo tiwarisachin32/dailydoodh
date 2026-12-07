@@ -288,9 +288,9 @@ export function MonthlyInvoicesPage() {
     if (readinessSearch.trim()) {
       const q = readinessSearch.trim().toLowerCase();
       return (
-        c.fullName.toLowerCase().includes(q) ||
-        c.customerCode.toLowerCase().includes(q) ||
-        c.mobile.includes(q)
+        String(c.fullName ?? '').toLowerCase().includes(q) ||
+        String(c.customerCode ?? '').toLowerCase().includes(q) ||
+        String(c.mobile ?? '').includes(q)
       );
     }
     return true;
@@ -446,6 +446,39 @@ export function MonthlyInvoicesPage() {
             </div>
           )}
 
+          {summaryQuery.isLoading && (
+            <div className="text-xs text-slate-500">
+              Loading {billingMonth} billing summary...
+            </div>
+          )}
+
+          {summaryQuery.isError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+                <span>
+                  {summaryQuery.error instanceof Error
+                    ? summaryQuery.error.message
+                    : 'Unable to load monthly billing summary.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  void summaryQuery.refetch();
+                  void completenessQuery.refetch();
+                }}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
           {summary && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               <div className="rounded-xl bg-slate-50 p-3.5">
@@ -513,6 +546,30 @@ export function MonthlyInvoicesPage() {
                   {billingMonth} posted bills
                 </p>
               </div>
+            </div>
+          )}
+
+          {completenessQuery.isError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <span>
+                  {completenessQuery.error instanceof Error
+                    ? completenessQuery.error.message
+                    : 'Unable to verify monthly delivery completeness.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void completenessQuery.refetch()}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
             </div>
           )}
 
@@ -594,10 +651,23 @@ export function MonthlyInvoicesPage() {
           )}
 
           {summaryQuery.isError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-              {summaryQuery.error instanceof Error
-                ? summaryQuery.error.message
-                : 'Unable to load billing readiness.'}
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>
+                {summaryQuery.error instanceof Error
+                  ? summaryQuery.error.message
+                  : 'Unable to load billing readiness.'}
+              </span>
+              <button
+                type="button"
+                onClick={() => void summaryQuery.refetch()}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
             </div>
           )}
 
@@ -788,6 +858,27 @@ export function MonthlyInvoicesPage() {
         </section>
 
         {/* Recent Bulk Jobs */}
+        {bulkJobsQuery.isError && (
+          <section
+            role="alert"
+            className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>
+              {bulkJobsQuery.error instanceof Error
+                ? bulkJobsQuery.error.message
+                : 'Unable to load bulk billing runs.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void bulkJobsQuery.refetch()}
+              className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          </section>
+        )}
+
         {bulkJobsQuery.data && bulkJobsQuery.data.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
             <h2 className="text-sm font-semibold text-slate-900">
@@ -936,6 +1027,30 @@ export function MonthlyInvoicesPage() {
 
           {invoicesQuery.isLoading && <LoadingState label="Loading invoices" />}
 
+          {invoicesQuery.isError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+                <span>
+                  {invoicesQuery.error instanceof Error
+                    ? invoicesQuery.error.message
+                    : 'Unable to load invoices ledger.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void invoicesQuery.refetch()}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
           {invoicesQuery.data && invoicesQuery.data.items.length === 0 && (
             <EmptyState
               title="No invoices found"
@@ -987,10 +1102,10 @@ export function MonthlyInvoicesPage() {
                             to={`/shop/customers/${inv.customerId}`}
                             className="font-semibold text-slate-900 hover:text-teal-700"
                           >
-                            {inv.customerSnapshot.fullName}
+                            {inv.customerSnapshot?.fullName ?? 'Customer'}
                           </Link>
                           <p className="font-mono text-[11px] text-slate-500">
-                            {inv.customerSnapshot.customerCode}
+                            {inv.customerSnapshot?.customerCode ?? '—'}
                           </p>
                         </td>
                         <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-700">
@@ -1047,7 +1162,7 @@ export function MonthlyInvoicesPage() {
                                 setPdfModalTarget({
                                   invoiceId: inv._id,
                                   invoiceNumber: inv.invoiceNumber,
-                                  customerName: inv.customerSnapshot.fullName,
+                                  customerName: inv.customerSnapshot?.fullName ?? 'Customer',
                                   billingMonth: inv.billingMonth,
                                 })
                               }
@@ -1080,7 +1195,7 @@ export function MonthlyInvoicesPage() {
                                 setPdfModalTarget({
                                   invoiceId: inv._id,
                                   invoiceNumber: inv.invoiceNumber,
-                                  customerName: inv.customerSnapshot.fullName,
+                                  customerName: inv.customerSnapshot?.fullName ?? 'Customer',
                                   billingMonth: inv.billingMonth,
                                   autoPrint: true,
                                 })
@@ -1098,7 +1213,7 @@ export function MonthlyInvoicesPage() {
                                   setWhatsappTarget({
                                     type: 'MONTHLY_INVOICE',
                                     invoiceId: inv._id,
-                                    titleHint: `Share ${inv.invoiceNumber ?? inv.customerSnapshot.fullName}`,
+                                    titleHint: `Share ${inv.invoiceNumber ?? inv.customerSnapshot?.fullName ?? 'Monthly Bill'}`,
                                   })
                                 }
                                 aria-label={`Share ${inv.invoiceNumber ?? ''} on WhatsApp`}
@@ -1132,10 +1247,10 @@ export function MonthlyInvoicesPage() {
                           {inv.invoiceNumber ?? inv._id.slice(-6)}
                         </Link>
                         <p className="font-semibold text-slate-900 mt-0.5">
-                          {inv.customerSnapshot.fullName}
+                          {inv.customerSnapshot?.fullName ?? 'Customer'}
                         </p>
                         <p className="font-mono text-[11px] text-slate-500">
-                          {inv.customerSnapshot.customerCode} · {inv.billingMonth}
+                          {inv.customerSnapshot?.customerCode ?? '—'} · {inv.billingMonth}
                         </p>
                       </div>
                       <div className="text-right font-mono tabular-nums">
@@ -1174,7 +1289,7 @@ export function MonthlyInvoicesPage() {
                           setPdfModalTarget({
                             invoiceId: inv._id,
                             invoiceNumber: inv.invoiceNumber,
-                            customerName: inv.customerSnapshot.fullName,
+                            customerName: inv.customerSnapshot?.fullName ?? 'Customer',
                             billingMonth: inv.billingMonth,
                           })
                         }
@@ -1206,7 +1321,7 @@ export function MonthlyInvoicesPage() {
                             setWhatsappTarget({
                               type: 'MONTHLY_INVOICE',
                               invoiceId: inv._id,
-                              titleHint: `Share ${inv.invoiceNumber ?? inv.customerSnapshot.fullName}`,
+                              titleHint: `Share ${inv.invoiceNumber ?? inv.customerSnapshot?.fullName ?? 'Monthly Bill'}`,
                             })
                           }
                           className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"

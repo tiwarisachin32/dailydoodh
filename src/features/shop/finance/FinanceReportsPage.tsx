@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { useAuth } from '../../../hooks/useAuth';
 import { AppShell } from '../../../layouts/AppShell';
@@ -52,6 +53,43 @@ const TABS: Array<[ReportTab, string]> = [
   ['opening-balances', 'Opening Balances'],
   ['reconciliation', 'Reconciliation Check'],
 ];
+
+function ReportErrorAlert({
+  error,
+  fallbackMessage,
+  onRetry,
+}: {
+  error: unknown;
+  fallbackMessage: string;
+  onRetry: () => void;
+}) {
+  const message =
+    error instanceof ApiClientError
+      ? error.message
+      : error instanceof Error && error.message
+      ? error.message
+      : fallbackMessage;
+
+  return (
+    <div
+      role="alert"
+      className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 flex flex-wrap items-center justify-between gap-2"
+    >
+      <div className="flex items-center gap-2">
+        <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+        <span>{message}</span>
+      </div>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+      >
+        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Retry</span>
+      </button>
+    </div>
+  );
+}
 
 export function FinanceReportsPage() {
   const { subscriptionState } = useAuth();
@@ -206,6 +244,14 @@ export function FinanceReportsPage() {
 
             {billingReportQuery.isLoading && <LoadingState label="Loading report" />}
 
+            {billingReportQuery.isError && (
+              <ReportErrorAlert
+                error={billingReportQuery.error}
+                fallbackMessage="Unable to load monthly billing summary."
+                onRetry={() => void billingReportQuery.refetch()}
+              />
+            )}
+
             {billingReportQuery.data && (
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -247,51 +293,69 @@ export function FinanceReportsPage() {
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-600">
-                      <tr>
-                        <th className="px-3 py-2 font-semibold">Bill #</th>
-                        <th className="px-3 py-2 font-semibold">Customer</th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Total
-                        </th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Remaining
-                        </th>
-                        <th className="px-3 py-2 font-semibold">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {billingReportQuery.data.items.map((inv) => (
-                        <tr key={inv._id}>
-                          <td className="px-3 py-2 font-mono">
-                            <Link
-                              to={`/shop/invoices/${inv._id}`}
-                              className="font-semibold text-teal-700 hover:underline"
-                            >
-                              {inv.invoiceNumber ?? inv._id.slice(-6)}
-                            </Link>
-                          </td>
-                          <td className="px-3 py-2">
-                            {inv.customerSnapshot.fullName}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums">
-                            {formatPaiseToInr(inv.invoiceTotalPaise)}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums">
-                            {formatPaiseToInr(inv.remainingAmountPaise)}
-                          </td>
-                          <td className="px-3 py-2">
-                            {inv.invoiceStatus === 'VOIDED'
-                              ? 'Voided'
-                              : inv.paymentStatus.replace(/_/g, ' ')}
-                          </td>
+                {billingReportQuery.data.items.length === 0 ? (
+                  <EmptyState
+                    title={`No monthly bills for ${billingReportQuery.data.billingMonth}`}
+                    description="Bills generated for this billing month will appear here."
+                  />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">Bill #</th>
+                          <th className="px-3 py-2 font-semibold">Customer</th>
+                          <th className="px-3 py-2 font-semibold text-right">
+                            Total
+                          </th>
+                          <th className="px-3 py-2 font-semibold text-right">
+                            Remaining
+                          </th>
+                          <th className="px-3 py-2 font-semibold">Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {billingReportQuery.data.items.map((inv) => {
+                          const resolvedPaymentStatus =
+                            inv.paymentStatus ??
+                            (Number(inv.remainingAmountPaise ?? 0) === 0
+                              ? 'PAID'
+                              : Number(inv.allocatedAmountPaise ?? 0) > 0
+                              ? 'PARTIALLY_PAID'
+                              : 'UNPAID');
+                          return (
+                            <tr key={inv._id}>
+                              <td className="px-3 py-2 font-mono">
+                                <Link
+                                  to={`/shop/invoices/${inv._id}`}
+                                  className="font-semibold text-teal-700 hover:underline"
+                                >
+                                  {inv.invoiceNumber ?? inv._id.slice(-6)}
+                                </Link>
+                              </td>
+                              <td className="px-3 py-2">
+                                {inv.customerSnapshot?.fullName ?? 'Customer'}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                                {formatPaiseToInr(inv.invoiceTotalPaise)}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                                {inv.invoiceStatus === 'VOIDED'
+                                  ? '—'
+                                  : formatPaiseToInr(inv.remainingAmountPaise)}
+                              </td>
+                              <td className="px-3 py-2">
+                                {inv.invoiceStatus === 'VOIDED'
+                                  ? 'Voided'
+                                  : resolvedPaymentStatus.replace(/_/g, ' ')}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </>
             )}
           </section>
@@ -320,6 +384,14 @@ export function FinanceReportsPage() {
             </div>
 
             {duesQuery.isLoading && <LoadingState label="Loading dues report" />}
+
+            {duesQuery.isError && (
+              <ReportErrorAlert
+                error={duesQuery.error}
+                fallbackMessage="Unable to load outstanding dues report."
+                onRetry={() => void duesQuery.refetch()}
+              />
+            )}
 
             {duesQuery.data && (
               <>
@@ -492,6 +564,14 @@ export function FinanceReportsPage() {
               <LoadingState label="Loading collections report" />
             )}
 
+            {collectionsQuery.isError && (
+              <ReportErrorAlert
+                error={collectionsQuery.error}
+                fallbackMessage="Unable to load collections report."
+                onRetry={() => void collectionsQuery.refetch()}
+              />
+            )}
+
             {collectionsQuery.data && (
               <>
                 {collectionsQuery.data.historyNote && (
@@ -587,6 +667,14 @@ export function FinanceReportsPage() {
 
             {advancesQuery.isLoading && (
               <LoadingState label="Loading advances report" />
+            )}
+
+            {advancesQuery.isError && (
+              <ReportErrorAlert
+                error={advancesQuery.error}
+                fallbackMessage="Unable to load customer advances report."
+                onRetry={() => void advancesQuery.refetch()}
+              />
             )}
 
             {advancesQuery.data && (
@@ -718,6 +806,14 @@ export function FinanceReportsPage() {
               <LoadingState label="Loading expenses report" />
             )}
 
+            {expensesReportQuery.isError && (
+              <ReportErrorAlert
+                error={expensesReportQuery.error}
+                fallbackMessage="Unable to load expenses report."
+                onRetry={() => void expensesReportQuery.refetch()}
+              />
+            )}
+
             {expensesReportQuery.data && (
               <>
                 <div className="rounded-xl bg-slate-50 p-3.5 text-xs">
@@ -807,6 +903,14 @@ export function FinanceReportsPage() {
 
             {cashQuery.isLoading && (
               <LoadingState label="Loading cash movement" />
+            )}
+
+            {cashQuery.isError && (
+              <ReportErrorAlert
+                error={cashQuery.error}
+                fallbackMessage="Unable to load cash movement report."
+                onRetry={() => void cashQuery.refetch()}
+              />
             )}
 
             {cashQuery.data && (
@@ -928,6 +1032,14 @@ export function FinanceReportsPage() {
               <LoadingState label="Loading unbilled deliveries" />
             )}
 
+            {unbilledQuery.isError && (
+              <ReportErrorAlert
+                error={unbilledQuery.error}
+                fallbackMessage="Unable to load unbilled deliveries report."
+                onRetry={() => void unbilledQuery.refetch()}
+              />
+            )}
+
             {unbilledQuery.data && (
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -1033,6 +1145,14 @@ export function FinanceReportsPage() {
 
             {openingPreviewQuery.isLoading && (
               <LoadingState label="Reviewing opening balances" />
+            )}
+
+            {openingPreviewQuery.isError && (
+              <ReportErrorAlert
+                error={openingPreviewQuery.error}
+                fallbackMessage="Unable to load opening balance review."
+                onRetry={() => void openingPreviewQuery.refetch()}
+              />
             )}
 
             {openingPreviewQuery.data && (
@@ -1187,6 +1307,14 @@ export function FinanceReportsPage() {
 
             {reconciliationQuery.isLoading && (
               <LoadingState label="Running financial invariant checks" />
+            )}
+
+            {reconciliationQuery.isError && (
+              <ReportErrorAlert
+                error={reconciliationQuery.error}
+                fallbackMessage="Unable to run financial reconciliation check."
+                onRetry={() => void reconciliationQuery.refetch()}
+              />
             )}
 
             {reconciliationQuery.data && (

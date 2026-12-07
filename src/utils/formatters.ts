@@ -1,4 +1,5 @@
 export function formatPaiseToInr(paise: number): string {
+  if (typeof paise !== 'number' || !Number.isFinite(paise)) return '—';
   const rupees = paise / 100;
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -87,13 +88,25 @@ export function buildSafeMapDirectionsHref(params: {
 }
 
 export function getTodayIstIsoDate(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-  return parts;
+  const now = new Date();
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const year = parts.find((p) => p.type === 'year')?.value;
+    const month = parts.find((p) => p.type === 'month')?.value;
+    const day = parts.find((p) => p.type === 'day')?.value;
+    if (year && month && day) {
+      return `${year}-${month}-${day}`;
+    }
+  } catch {
+    // Fallback below if browser Intl fails
+  }
+  const shifted = new Date(now.getTime() + 330 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
 }
 
 export function getCurrentIstMonth(): string {

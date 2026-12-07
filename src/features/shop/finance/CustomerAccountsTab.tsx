@@ -695,7 +695,7 @@ export function CustomerAccountsTab({
                       <td className="px-3 py-2">
                         {inv.invoiceStatus === 'VOIDED'
                           ? 'Voided'
-                          : inv.paymentStatus.replace(/_/g, ' ')}
+                          : (inv.paymentStatus ?? 'UNPAID').replace(/_/g, ' ')}
                       </td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center justify-end gap-2">

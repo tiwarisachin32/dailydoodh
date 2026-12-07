@@ -28,7 +28,12 @@ import { DeliveryItemModel } from '../models/DeliveryItem.ts';
 import { FinancialAdjustmentModel } from '../models/FinancialAdjustment.ts';
 import { InvoiceModel } from '../models/Invoice.ts';
 import { PaymentAllocationModel } from '../models/PaymentAllocation.ts';
-import { diffBusinessDays, getIstBusinessDateString, getMonthCalendarRange } from '../utils/dateTime.ts';
+import {
+  diffBusinessDays,
+  getIstBusinessDateString,
+  getMonthCalendarRange,
+  isValidBusinessDateString,
+} from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import {
   allocateFinancialNumber,
@@ -380,8 +385,9 @@ export async function computeAuthoritativeCustomerAccount(
     if (status === INVOICE_STATUS.POSTED) {
       const remaining = Math.max(0, total - allocated);
       outstandingInvoicesPaise += remaining;
-      const dueDate = String(inv.dueDate);
-      const isOverdue = remaining > 0 && dueDate < todayIst;
+      const dueDate = String(inv.dueDate ?? '');
+      const isOverdue =
+        remaining > 0 && isValidBusinessDateString(dueDate) && dueDate < todayIst;
       const daysOverdue = isOverdue ? diffBusinessDays(todayIst, dueDate) : 0;
       const paymentStatus: InvoicePaymentStatus =
         remaining === 0

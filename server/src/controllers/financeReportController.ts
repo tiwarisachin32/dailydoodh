@@ -18,14 +18,19 @@ import {
 import { runFinancialReconciliationReport } from '../services/financialReconciliationService.ts';
 import { sendSuccess } from '../utils/response.ts';
 
+function getQuery<T>(req: Request): T {
+  return ((req as Request & { validatedQuery?: unknown }).validatedQuery ??
+    req.query) as T;
+}
+
 export async function handleGetFinanceDashboard(req: Request, res: Response) {
-  const q = req.query as { month?: string };
+  const q = getQuery<{ month?: string }>(req);
   const result = await getFinanceDashboard(req.tenantShopId!, q.month);
   sendSuccess(res, result);
 }
 
 export async function handleGetBillingReport(req: Request, res: Response) {
-  const q = req.query as { billingMonth?: string };
+  const q = getQuery<{ billingMonth?: string }>(req);
   const result = await getBillingReport(req.tenantShopId!, q.billingMonth);
   sendSuccess(res, result);
 }
@@ -55,7 +60,7 @@ export async function handleExportOutstandingDuesCsv(
 }
 
 export async function handleGetCollectionsReport(req: Request, res: Response) {
-  const q = req.query as { fromDate?: string; toDate?: string };
+  const q = getQuery<{ fromDate?: string; toDate?: string }>(req);
   const result = await getCollectionsReport({
     shopId: req.tenantShopId!,
     fromDate: q.fromDate,
@@ -83,7 +88,7 @@ export async function handleExportAdvancesCsv(req: Request, res: Response) {
 }
 
 export async function handleGetExpensesReport(req: Request, res: Response) {
-  const q = req.query as { fromDate?: string; toDate?: string };
+  const q = getQuery<{ fromDate?: string; toDate?: string }>(req);
   const result = await getExpensesReport({
     shopId: req.tenantShopId!,
     fromDate: q.fromDate,
@@ -93,7 +98,7 @@ export async function handleGetExpensesReport(req: Request, res: Response) {
 }
 
 export async function handleGetCashMovementReport(req: Request, res: Response) {
-  const q = req.query as { fromDate?: string; toDate?: string };
+  const q = getQuery<{ fromDate?: string; toDate?: string }>(req);
   const result = await getCashMovementReport({
     shopId: req.tenantShopId!,
     fromDate: q.fromDate,
@@ -103,7 +108,7 @@ export async function handleGetCashMovementReport(req: Request, res: Response) {
 }
 
 export async function handleExportCashMovementCsv(req: Request, res: Response) {
-  const q = req.query as { fromDate?: string; toDate?: string };
+  const q = getQuery<{ fromDate?: string; toDate?: string }>(req);
   const result = await getCashMovementReport({
     shopId: req.tenantShopId!,
     fromDate: q.fromDate,
@@ -126,7 +131,7 @@ export async function handleGetUnbilledDeliveriesReport(
   req: Request,
   res: Response
 ) {
-  const q = req.query as { billingMonth?: string };
+  const q = getQuery<{ billingMonth?: string }>(req);
   const result = await getUnbilledDeliveriesReport(
     req.tenantShopId!,
     q.billingMonth
@@ -138,7 +143,7 @@ export async function handleExportUnbilledDeliveriesCsv(
   req: Request,
   res: Response
 ) {
-  const q = req.query as { billingMonth?: string };
+  const q = getQuery<{ billingMonth?: string }>(req);
   const result = await getUnbilledDeliveriesReport(
     req.tenantShopId!,
     q.billingMonth

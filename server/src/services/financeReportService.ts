@@ -5,10 +5,12 @@ import {
   DELIVERY_BILLING_LOCK_STATUS,
   DELIVERY_ITEM_STATUS,
   EXPENSE_STATUS,
+  INVOICE_PAYMENT_STATUS,
   INVOICE_STATUS,
   OPENING_BALANCE_TYPES,
   PAYMENT_METHODS,
   PAYMENT_STATUS,
+  type InvoicePaymentStatus,
 } from '../constants/domain.ts';
 import { BillingPeriodModel } from '../models/BillingPeriod.ts';
 import { CustomerModel } from '../models/Customer.ts';
@@ -22,6 +24,7 @@ import {
   diffBusinessDays,
   getIstBusinessDateString,
   getMonthCalendarRange,
+  isValidBusinessDateString,
   isValidMonthString,
 } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
@@ -154,7 +157,10 @@ export async function getFinanceDashboard(
   for (const al of allActiveAllocations) {
     if (al.targetType !== ALLOCATION_TARGET_TYPES.INVOICE) continue;
     const k = String(al.targetId);
-    allocByInvoice.set(k, (allocByInvoice.get(k) ?? 0) + al.allocatedAmountPaise);
+    allocByInvoice.set(
+      k,
+      (allocByInvoice.get(k) ?? 0) + Number(al.allocatedAmountPaise ?? 0)
+    );
   }
 
   let totalOverdueReceivablesPaise = 0;
@@ -163,16 +169,18 @@ export async function getFinanceDashboard(
   let monthPostedInvoicesCount = 0;
 
   for (const inv of allPostedInvoices) {
+    const invTotal = Number(inv.invoiceTotalPaise ?? 0);
     const remaining = Math.max(
       0,
-      inv.invoiceTotalPaise - (allocByInvoice.get(String(inv._id)) ?? 0)
+      invTotal - (allocByInvoice.get(String(inv._id)) ?? 0)
     );
-    if (remaining > 0 && inv.dueDate < todayIst) {
+    const dueDate = String(inv.dueDate ?? '');
+    if (remaining > 0 && isValidBusinessDateString(dueDate) && dueDate < todayIst) {
       totalOverdueReceivablesPaise += remaining;
       overdueInvoicesCount += 1;
     }
     if (inv.billingMonth === targetMonth) {
-      monthBilledAmountPaise += inv.invoiceTotalPaise;
+      monthBilledAmountPaise += invTotal;
       monthPostedInvoicesCount += 1;
     }
   }
@@ -184,24 +192,25 @@ export async function getFinanceDashboard(
   let bankAndOtherCollectedPaise = 0;
 
   for (const pay of monthPayments) {
-    monthCollectedAmountPaise += pay.amountPaise;
+    const amt = Number(pay.amountPaise ?? 0);
+    monthCollectedAmountPaise += amt;
     if (pay.paymentMethod === PAYMENT_METHODS.CASH) {
-      cashCollectedPaise += pay.amountPaise;
+      cashCollectedPaise += amt;
     } else if (pay.paymentMethod === PAYMENT_METHODS.UPI) {
-      upiCollectedPaise += pay.amountPaise;
+      upiCollectedPaise += amt;
     } else if (pay.paymentMethod === PAYMENT_METHODS.CHEQUE) {
-      chequeCollectedPaise += pay.amountPaise;
+      chequeCollectedPaise += amt;
     } else {
-      bankAndOtherCollectedPaise += pay.amountPaise;
+      bankAndOtherCollectedPaise += amt;
     }
   }
 
   const monthExpensesTotalPaise = monthExpenses.reduce(
-    (s, e) => s + e.amountPaise,
+    (s, e) => s + Number(e.amountPaise ?? 0),
     0
   );
   const monthRefundsTotalPaise = monthRefunds.reduce(
-    (s, r) => s + r.amountPaise,
+    (s, r) => s + Number(r.amountPaise ?? 0),
     0
   );
 
@@ -277,7 +286,7 @@ export async function getBillingReport(
   const allocMap = new Map<string, number>();
   for (const a of allocations) {
     const k = String(a.targetId);
-    allocMap.set(k, (allocMap.get(k) ?? 0) + a.allocatedAmountPaise);
+    allocMap.set(k, (allocMap.get(k) ?? 0) + Number(a.allocatedAmountPaise ?? 0));
   }
 
   let postedCount = 0;
@@ -287,31 +296,55 @@ export async function getBillingReport(
   let totalRemainingPaise = 0;
 
   const items = invoices.map((inv) => {
-    const alloc =
-      inv.invoiceStatus === INVOICE_STATUS.POSTED
-        ? allocMap.get(String(inv._id)) ?? 0
-        : 0;
-    const rem =
-      inv.invoiceStatus === INVOICE_STATUS.POSTED
-        ? Math.max(0, inv.invoiceTotalPaise - alloc)
-        : 0;
-    if (inv.invoiceStatus === INVOICE_STATUS.POSTED) {
+    const isPosted = inv.invoiceStatus === INVOICE_STATUS.POSTED;
+    const invoiceTotal = Number(inv.invoiceTotalPaise ?? 0);
+    const alloc = isPosted ? allocMap.get(String(inv._id)) ?? 0 : 0;
+    const rem = isPosted ? Math.max(0, invoiceTotal - alloc) : 0;
+    const dueDate = String(inv.dueDate ?? '');
+    const isOverdue =
+      isPosted &&
+      rem > 0 &&
+      isValidBusinessDateString(dueDate) &&
+      dueDate < todayIst;
+    const daysOverdue = isOverdue ? diffBusinessDays(todayIst, dueDate) : 0;
+    const paymentStatus: InvoicePaymentStatus = !isPosted
+      ? INVOICE_PAYMENT_STATUS.UNPAID
+      : rem === 0
+      ? INVOICE_PAYMENT_STATUS.PAID
+      : alloc > 0
+      ? INVOICE_PAYMENT_STATUS.PARTIALLY_PAID
+      : INVOICE_PAYMENT_STATUS.UNPAID;
+
+    if (isPosted) {
       postedCount += 1;
-      totalBilledPaise += inv.invoiceTotalPaise;
+      totalBilledPaise += invoiceTotal;
       totalAllocatedPaise += alloc;
       totalRemainingPaise += rem;
     } else if (inv.invoiceStatus === INVOICE_STATUS.VOIDED) {
       voidedCount += 1;
     }
+
+    const rawSnapshot =
+      inv.customerSnapshot && typeof inv.customerSnapshot === 'object'
+        ? (inv.customerSnapshot as unknown as Record<string, unknown>)
+        : {};
+    const customerSnapshot = {
+      ...rawSnapshot,
+      customerCode: String(rawSnapshot.customerCode ?? ''),
+      fullName: String(rawSnapshot.fullName ?? 'Customer'),
+      mobile: String(rawSnapshot.mobile ?? ''),
+    };
+
     return {
       ...inv,
       _id: String(inv._id),
+      invoiceTotalPaise: invoiceTotal,
+      customerSnapshot,
       allocatedAmountPaise: alloc,
       remainingAmountPaise: rem,
-      isOverdue:
-        inv.invoiceStatus === INVOICE_STATUS.POSTED &&
-        rem > 0 &&
-        inv.dueDate < todayIst,
+      paymentStatus,
+      isOverdue,
+      daysOverdue,
     };
   });
 

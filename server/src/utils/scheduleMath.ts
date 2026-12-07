@@ -163,14 +163,26 @@ export function doesRecurrenceMatchDate(
       return true;
 
     case SUBSCRIPTION_FREQUENCIES.ALTERNATE_DAYS: {
-      const delta = diffBusinessDays(dateStr, revision.recurrenceAnchorDate);
+      const anchor = isValidBusinessDateString(String(revision.recurrenceAnchorDate ?? ''))
+        ? revision.recurrenceAnchorDate
+        : isValidBusinessDateString(String(revision.effectiveFromDate ?? ''))
+        ? revision.effectiveFromDate
+        : null;
+      if (!anchor) return false;
+      const delta = diffBusinessDays(dateStr, anchor);
       return delta >= 0 && delta % 2 === 0;
     }
 
     case SUBSCRIPTION_FREQUENCIES.EVERY_N_DAYS: {
       const interval = revision.intervalDays ?? 0;
       if (!Number.isInteger(interval) || interval < 1) return false;
-      const delta = diffBusinessDays(dateStr, revision.recurrenceAnchorDate);
+      const anchor = isValidBusinessDateString(String(revision.recurrenceAnchorDate ?? ''))
+        ? revision.recurrenceAnchorDate
+        : isValidBusinessDateString(String(revision.effectiveFromDate ?? ''))
+        ? revision.effectiveFromDate
+        : null;
+      if (!anchor) return false;
+      const delta = diffBusinessDays(dateStr, anchor);
       return delta >= 0 && delta % interval === 0;
     }
 
@@ -236,8 +248,15 @@ export function resolveCustomerEligibilityOnDate(
     return { status: 'UNKNOWN', historyInsufficient: true };
   }
 
-  const sorted = [...historyEvents].sort((a, b) => {
-    const dateCmp = a.effectiveDate.localeCompare(b.effectiveDate);
+  const validEvents = historyEvents.filter((ev) => Boolean(ev?.effectiveDate));
+  if (validEvents.length === 0) {
+    return { status: 'UNKNOWN', historyInsufficient: true };
+  }
+
+  const sorted = [...validEvents].sort((a, b) => {
+    const dateCmp = String(a.effectiveDate ?? '').localeCompare(
+      String(b.effectiveDate ?? '')
+    );
     if (dateCmp !== 0) return dateCmp;
     const aTime = a.changedAt
       ? new Date(a.changedAt).getTime()

@@ -197,7 +197,7 @@ export function doesExtraExceptionMatchDate(
   }
   if (exception.recurrenceMode === EXTRA_RECURRENCE_MODES.SELECTED_WEEKDAYS) {
     const weekday = getWeekdayForBusinessDate(dateStr);
-    return exception.selectedWeekdays.includes(weekday);
+    return (exception.selectedWeekdays ?? []).includes(weekday);
   }
   return true;
 }

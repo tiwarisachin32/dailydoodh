@@ -556,20 +556,20 @@ export async function getMonthlyBillingCompleteness(
           if (missingOccurrences.length < 200) {
             missingOccurrences.push({
               customerId: cid,
-              customerCode: customer.customerCode,
-              fullName: customer.fullName,
+              customerCode: String(customer.customerCode ?? ''),
+              fullName: String(customer.fullName ?? 'Customer'),
               deliveryDate: dateStr,
               deliveryShift: rev.deliveryShift,
               sourceType: 'RECURRING_SUBSCRIPTION',
               productId: String(sub.productId),
-              productName: product!.name,
+              productName: product?.name ?? 'Product',
               occurrenceKey: occKey,
             });
           }
           const cEntry = missingByCustomer.get(cid) ?? {
             customerId: cid,
-            customerCode: customer.customerCode,
-            fullName: customer.fullName,
+            customerCode: String(customer.customerCode ?? ''),
+            fullName: String(customer.fullName ?? 'Customer'),
             missingCount: 0,
           };
           cEntry.missingCount += 1;
@@ -619,20 +619,20 @@ export async function getMonthlyBillingCompleteness(
           if (missingOccurrences.length < 200) {
             missingOccurrences.push({
               customerId: cid,
-              customerCode: customer.customerCode,
-              fullName: customer.fullName,
+              customerCode: String(customer.customerCode ?? ''),
+              fullName: String(customer.fullName ?? 'Customer'),
               deliveryDate: dateStr,
               deliveryShift: extra.deliveryShift,
               sourceType: 'EXTRA_REQUIREMENT',
               productId: String(extra.exception.productId),
-              productName: product!.name,
+              productName: product?.name ?? 'Product',
               occurrenceKey: occKey,
             });
           }
           const cEntry = missingByCustomer.get(cid) ?? {
             customerId: cid,
-            customerCode: customer.customerCode,
-            fullName: customer.fullName,
+            customerCode: String(customer.customerCode ?? ''),
+            fullName: String(customer.fullName ?? 'Customer'),
             missingCount: 0,
           };
           cEntry.missingCount += 1;
@@ -858,14 +858,17 @@ export async function getBillingSummary(
 
       return {
         customerId: cid,
-        customerCode: c.customerCode,
-        fullName: c.fullName,
-        mobile: c.mobile,
-        customerStatus: c.status,
+        customerCode: String(c.customerCode ?? ''),
+        fullName: String(c.fullName ?? 'Customer'),
+        mobile: String(c.mobile ?? ''),
+        customerStatus: c.status ?? CUSTOMER_STATUS.ACTIVE,
         eligibilityStatus,
         regularInvoiceId: regInv ? String(regInv._id) : null,
         regularInvoiceNumber: regInv?.invoiceNumber ?? null,
-        regularInvoiceTotalPaise: regInv?.invoiceTotalPaise ?? null,
+        regularInvoiceTotalPaise:
+          regInv && regInv.invoiceTotalPaise !== undefined && regInv.invoiceTotalPaise !== null
+            ? Number(regInv.invoiceTotalPaise)
+            : null,
         supplementalInvoicesCount: suppCount,
         pendingCount: b.pendingCount,
         rateUnavailableCount: b.rateUnavailableCount,
@@ -2314,8 +2317,12 @@ function enrichInvoiceListItem(
   const total = Number(inv.invoiceTotalPaise ?? 0);
   const isPosted = inv.invoiceStatus === INVOICE_STATUS.POSTED;
   const remaining = isPosted ? Math.max(0, total - allocTotal) : 0;
-  const dueDate = String(inv.dueDate);
-  const isOverdue = isPosted && remaining > 0 && dueDate < todayIst;
+  const dueDate = String(inv.dueDate ?? '');
+  const isOverdue =
+    isPosted &&
+    remaining > 0 &&
+    isValidBusinessDateString(dueDate) &&
+    dueDate < todayIst;
   const daysOverdue = isOverdue ? diffBusinessDays(todayIst, dueDate) : 0;
   const paymentStatus: InvoicePaymentStatus = !isPosted
     ? INVOICE_PAYMENT_STATUS.UNPAID

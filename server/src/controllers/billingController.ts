@@ -20,19 +20,24 @@ import { buildMonthlyInvoicesCsv } from '../services/financeCsvService.ts';
 import { generateInvoicePdfBuffer } from '../services/invoicePdfService.ts';
 import { sendSuccess } from '../utils/response.ts';
 
+function getQuery<T>(req: Request): T {
+  return ((req as Request & { validatedQuery?: unknown }).validatedQuery ??
+    req.query) as T;
+}
+
 export async function handleListBillingPeriods(req: Request, res: Response) {
   const periods = await listBillingPeriods(req.tenantShopId!);
   sendSuccess(res, { items: periods });
 }
 
 export async function handleGetBillingSummary(req: Request, res: Response) {
-  const query = req.query as { billingMonth?: string };
+  const query = getQuery<{ billingMonth?: string }>(req);
   const summary = await getBillingSummary(req.tenantShopId!, query.billingMonth);
   sendSuccess(res, summary);
 }
 
 export async function handleGetBillingCompleteness(req: Request, res: Response) {
-  const query = req.query as { customerId?: string };
+  const query = getQuery<{ customerId?: string }>(req);
   const completeness = await getMonthlyBillingCompleteness(
     req.tenantShopId!,
     req.params.month,
@@ -70,7 +75,7 @@ export async function handleBulkGenerateInvoices(req: Request, res: Response) {
 }
 
 export async function handleListBulkBillingJobs(req: Request, res: Response) {
-  const query = req.query as { billingMonth?: string };
+  const query = getQuery<{ billingMonth?: string }>(req);
   const items = await listBulkBillingJobs(req.tenantShopId!, query.billingMonth);
   sendSuccess(res, { items });
 }
@@ -92,7 +97,7 @@ export async function handleRetryBulkBillingJob(req: Request, res: Response) {
 }
 
 export async function handleListInvoices(req: Request, res: Response) {
-  const q = req.query as {
+  const q = getQuery<{
     billingMonth?: string;
     customerId?: string;
     invoiceStatus?: string;
@@ -101,7 +106,7 @@ export async function handleListInvoices(req: Request, res: Response) {
     search?: string;
     page?: number;
     limit?: number;
-  };
+  }>(req);
   const result = await listInvoices({
     shopId: req.tenantShopId!,
     billingMonth: q.billingMonth,
@@ -120,14 +125,14 @@ export async function handleListInvoices(req: Request, res: Response) {
 }
 
 export async function handleExportInvoicesCsv(req: Request, res: Response) {
-  const q = req.query as {
+  const q = getQuery<{
     billingMonth?: string;
     customerId?: string;
     invoiceStatus?: string;
     paymentStatus?: string;
     overdueOnly?: string;
     search?: string;
-  };
+  }>(req);
   const result = await listInvoices({
     shopId: req.tenantShopId!,
     billingMonth: q.billingMonth,
