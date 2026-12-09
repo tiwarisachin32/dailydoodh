@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.ts';
+import { recordSanitizedRuntimeError } from '../services/runtimeTelemetryService.ts';
 import { AppError } from '../utils/errors.ts';
 import { sendError } from '../utils/response.ts';
 
@@ -7,13 +8,28 @@ export function notFoundHandler(_req: Request, res: Response): void {
   sendError(res, 404, 'NOT_FOUND', 'The requested API endpoint was not found.');
 }
 
+export function redactSensitiveErrorText(raw: string): string {
+  return raw
+    .replace(/mongodb(\+srv)?:\/\/[^\s]+/gi, '[REDACTED_MONGODB_URI]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED_TOKEN]');
+}
+
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
   if (err instanceof AppError) {
+    if (err.statusCode >= 500) {
+      recordSanitizedRuntimeError({
+        statusCode: err.statusCode,
+        code: err.code,
+        method: req.method,
+        path: req.path,
+        message: err.message,
+      });
+    }
     sendError(res, err.statusCode, err.code, err.message, err.details);
     return;
   }
@@ -34,7 +50,7 @@ export function errorHandler(
     return;
   }
 
-  // Handle Mongoose validation errors
+  // Handle Mongoose validation errors without exposing schema path internals
   if (
     typeof err === 'object' &&
     err !== null &&
@@ -45,13 +61,22 @@ export function errorHandler(
       res,
       400,
       'VALIDATION_ERROR',
-      err instanceof Error ? err.message : 'Database validation failed.'
+      'Validation failed. Please verify the submitted fields.'
     );
     return;
   }
 
+  const rawMsg = err instanceof Error ? err.message : String(err);
+  recordSanitizedRuntimeError({
+    statusCode: 500,
+    code: 'INTERNAL_SERVER_ERROR',
+    method: req.method,
+    path: req.path,
+    message: rawMsg,
+  });
+
   if (!env.isTest) {
-    console.error('[DailyDoodh API Error]', err instanceof Error ? err.message : err);
+    console.error('[DailyDoodh API Error]', redactSensitiveErrorText(rawMsg));
   }
 
   sendError(

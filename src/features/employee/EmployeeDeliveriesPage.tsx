@@ -567,7 +567,7 @@ export function EmployeeDeliveriesPage() {
               type="button"
               onClick={() => setBanner(null)}
               aria-label="Dismiss notification"
-              className="p-1.5 rounded-lg hover:bg-black/5 cursor-pointer"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-black/5 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -643,7 +643,7 @@ export function EmployeeDeliveriesPage() {
                   setShiftFilter(shift);
                   setPage(1);
                 }}
-                className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   shiftFilter === shift
                     ? 'bg-white text-teal-800 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -661,6 +661,31 @@ export function EmployeeDeliveriesPage() {
           {/* Non-Financial Progress Summary */}
           {summary && (
             <div className="space-y-3">
+              {(() => {
+                const handled =
+                  summary.stops.delivered + summary.stops.exceptions;
+                const total = summary.stops.total;
+                const pct =
+                  total > 0 ? Math.min(100, Math.round((handled / total) * 100)) : 0;
+                return (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-800">
+                        Route Completion
+                      </span>
+                      <span className="font-mono font-semibold text-teal-800 tabular-nums">
+                        {handled} / {total} stops ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full bg-teal-700 transition-[width] duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-3">
                   <p className="text-[11px] text-slate-500">Total Stops</p>
@@ -741,7 +766,7 @@ export function EmployeeDeliveriesPage() {
                   setStatusFilter(opt.value);
                   setPage(1);
                 }}
-                className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   statusFilter === opt.value
                     ? 'bg-white text-teal-800 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -757,11 +782,22 @@ export function EmployeeDeliveriesPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
+                enterKeyHint="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search customer, code, mobile, address..."
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 pl-9 pr-11 py-2 text-base sm:text-sm focus:border-teal-700 focus:outline-none"
               />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput('')}
+                  aria-label="Clear customer search"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
 
             <select
@@ -771,7 +807,7 @@ export function EmployeeDeliveriesPage() {
                 setRouteFilter(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+              className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm sm:text-xs font-medium bg-white"
             >
               <option value="ALL">All Assigned Routes</option>
               {dash?.assignedRoutes.map((r) => (
@@ -787,14 +823,14 @@ export function EmployeeDeliveriesPage() {
             operationsAvailable &&
             selectablePendingIds.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                <label className="inline-flex min-h-[36px] items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <label className="inline-flex min-h-[44px] items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={selectablePendingIds.every((id) =>
                       selectedStopIds.includes(id)
                     )}
                     onChange={toggleSelectAllPending}
-                    className="h-4 w-4 rounded border-slate-300 text-teal-700"
+                    className="h-5 w-5 rounded border-slate-300 text-teal-700"
                   />
                   <span>
                     Select pending stops ({selectedStopIds.length} selected)
@@ -806,7 +842,7 @@ export function EmployeeDeliveriesPage() {
                     type="button"
                     onClick={() => setBulkConfirmOpen(true)}
                     disabled={isAnySubmitting}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                   >
                     <CheckCheck className="h-4 w-4" />
                     <span>Bulk Mark Delivered ({selectedStopIds.length})</span>
@@ -1114,7 +1150,7 @@ export function EmployeeDeliveriesPage() {
                                     expectedVersion: item.version,
                                   })
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
                               >
                                 <Check className="h-3.5 w-3.5" />
                                 <span>Deliver</span>
@@ -1128,7 +1164,7 @@ export function EmployeeDeliveriesPage() {
                                   type="button"
                                   disabled={isAnySubmitting || item.rateUnavailable}
                                   onClick={() => openAdjustModal(item)}
-                                  className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                                 >
                                   <Edit3 className="h-3.5 w-3.5" />
                                   <span>Adjust Qty</span>
@@ -1148,7 +1184,7 @@ export function EmployeeDeliveriesPage() {
                                     setExceptionCode('CUSTOMER_UNAVAILABLE');
                                     setExceptionReason('');
                                   }}
-                                  className="inline-flex min-h-[40px] items-center rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
+                                  className="inline-flex min-h-[44px] items-center rounded-xl border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
                                 >
                                   Not Delivered
                                 </button>
@@ -1163,7 +1199,7 @@ export function EmployeeDeliveriesPage() {
                                   setExceptionCode('CUSTOMER_REQUESTED_SKIP');
                                   setExceptionReason('');
                                 }}
-                                className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                                className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
                               >
                                 Skip / Cancel
                               </button>
@@ -1174,7 +1210,7 @@ export function EmployeeDeliveriesPage() {
                                 type="button"
                                 disabled={isAnySubmitting}
                                 onClick={() => undoItemMutation.mutate(item)}
-                                className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                                 <span>Undo</span>
@@ -1200,7 +1236,7 @@ export function EmployeeDeliveriesPage() {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="min-h-[40px] rounded-xl border border-slate-300 px-3.5 py-1.5 font-semibold disabled:opacity-40 cursor-pointer"
+                    className="min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-1.5 font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     Previous
                   </button>
@@ -1208,7 +1244,7 @@ export function EmployeeDeliveriesPage() {
                     type="button"
                     disabled={page >= pagination.totalPages}
                     onClick={() => setPage((p) => p + 1)}
-                    className="min-h-[40px] rounded-xl border border-slate-300 px-3.5 py-1.5 font-semibold disabled:opacity-40 cursor-pointer"
+                    className="min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-1.5 font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     Next
                   </button>
@@ -1268,7 +1304,7 @@ export function EmployeeDeliveriesPage() {
               <button
                 type="button"
                 onClick={() => setMyCollectedOpen((v) => !v)}
-                className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                className="min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 {myCollectedOpen ? 'Hide' : 'View Collected'}
               </button>
@@ -1325,7 +1361,7 @@ export function EmployeeDeliveriesPage() {
         >
           <form
             onSubmit={handleAdjustSubmit}
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 pb-safe space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3
@@ -1338,7 +1374,7 @@ export function EmployeeDeliveriesPage() {
                 type="button"
                 onClick={() => setAdjustItem(null)}
                 aria-label="Close"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1431,7 +1467,7 @@ export function EmployeeDeliveriesPage() {
         >
           <form
             onSubmit={handleExceptionSubmit}
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 pb-safe space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3
@@ -1446,7 +1482,7 @@ export function EmployeeDeliveriesPage() {
                 type="button"
                 onClick={() => setExceptionModal(null)}
                 aria-label="Close"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1528,7 +1564,7 @@ export function EmployeeDeliveriesPage() {
         >
           <form
             onSubmit={handleExtraSubmit}
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 pb-safe space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3
@@ -1541,7 +1577,7 @@ export function EmployeeDeliveriesPage() {
                 type="button"
                 onClick={() => setExtraModalStop(null)}
                 aria-label="Close"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1661,7 +1697,7 @@ export function EmployeeDeliveriesPage() {
           aria-modal="true"
           aria-labelledby="emp-bulk-title"
         >
-          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 pb-safe space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Truck className="h-5 w-5 text-teal-700" />
@@ -1676,7 +1712,7 @@ export function EmployeeDeliveriesPage() {
                 type="button"
                 onClick={() => setBulkConfirmOpen(false)}
                 aria-label="Close"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1735,7 +1771,7 @@ export function EmployeeDeliveriesPage() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 pb-safe space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
                 Customer Balance — {balanceCustomer.customerName}
@@ -1744,7 +1780,7 @@ export function EmployeeDeliveriesPage() {
                 type="button"
                 onClick={() => setBalanceCustomer(null)}
                 aria-label="Close"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1834,7 +1870,7 @@ export function EmployeeDeliveriesPage() {
                 operationId: collectOpId,
               });
             }}
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 pb-safe space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
@@ -1844,7 +1880,7 @@ export function EmployeeDeliveriesPage() {
                 type="button"
                 onClick={() => setCollectTarget(null)}
                 aria-label="Close"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>

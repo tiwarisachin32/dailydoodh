@@ -1,26 +1,45 @@
 import type { Request, Response } from 'express';
 import {
+  CUSTOMER_STATUS,
   DEFAULT_GRACE_PERIOD_DAYS,
   DEFAULT_TIMEZONE,
   DEFAULT_TRIAL_MONTHS,
+  SAAS_PAYMENT_STATUS,
   SHOP_STATUS,
+  SUBSCRIPTION_HISTORY_EVENT_TYPES,
   SUBSCRIPTION_STATUS,
   USER_ROLES,
 } from '../constants/domain.ts';
 import { AuditLogModel } from '../models/AuditLog.ts';
+import { CustomerModel } from '../models/Customer.ts';
 import { PlanModel } from '../models/Plan.ts';
 import { PlatformSettingsModel } from '../models/PlatformSettings.ts';
+import { SaaSSubscriptionPaymentModel } from '../models/SaaSSubscriptionPayment.ts';
 import { ShopModel } from '../models/Shop.ts';
+import { ShopSubscriptionHistoryModel } from '../models/ShopSubscriptionHistory.ts';
 import { ShopSubscriptionModel } from '../models/ShopSubscription.ts';
 import { UserModel } from '../models/User.ts';
 import { recordAuditLog } from '../services/auditService.ts';
+import { getShopUsageSummary } from '../services/entitlementService.ts';
 import { ensureDefaultPlansAndSettings } from '../services/initService.ts';
+import {
+  getAdminSubscriptionRevenueSummary,
+  verifySaasSubscriptionPayment,
+} from '../services/saasSubscriptionService.ts';
 import { inspectShopCounterIntegrity } from '../services/shopCounterService.ts';
 import { onboardNewShop } from '../services/shopOnboardingService.ts';
 import {
   calculateTrialSchedule,
   deriveEffectiveSubscriptionState,
 } from '../services/subscriptionService.ts';
+import {
+  getAdminAnalyticsOverview,
+  getPlatformHealthSnapshot,
+  invalidatePlatformAnalyticsCache,
+  type AnalyticsPeriodType,
+} from '../services/platformAnalyticsService.ts';
+import { getDatabaseStorageSnapshot } from '../services/storageMonitoringService.ts';
+import { validateUpiId } from '../services/upiQrService.ts';
 import { addCalendarMonths, addDays } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import { hashPassword, validatePasswordStrength } from '../utils/password.ts';
@@ -34,10 +53,19 @@ export async function getAdminDashboard(
   await ensureDefaultPlansAndSettings();
 
   const [shops, subscriptions, plans, settings] = await Promise.all([
-    ShopModel.find().sort({ createdAt: -1 }).lean(),
-    ShopSubscriptionModel.find().lean(),
+    ShopModel.find()
+      .select('_id shopCode shopName ownerName status createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+    ShopSubscriptionModel.find()
+      .select(
+        'shopId planId status trialStartedAt trialEndsAt currentPeriodStart currentPeriodEnd gracePeriodEndsAt nextRenewalAt monthlyPriceSnapshotPaise'
+      )
+      .lean(),
     PlanModel.find().sort({ sortOrder: 1, createdAt: 1 }).lean(),
-    PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' }).lean(),
+    PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' })
+      .select('gracePeriodDays')
+      .lean(),
   ]);
 
   const graceDays = settings?.gracePeriodDays ?? DEFAULT_GRACE_PERIOD_DAYS;
@@ -112,6 +140,8 @@ export async function getAdminDashboard(
     (a, b) => Number(a.daysRemaining) - Number(b.daysRemaining)
   );
 
+  const revenueSummary = await getAdminSubscriptionRevenueSummary(subscriptions);
+
   sendSuccess(res, {
     stats: {
       totalShops: shops.length,
@@ -123,6 +153,7 @@ export async function getAdminDashboard(
       gracePeriodShops,
       expiredShops,
     },
+    revenueSummary,
     upcomingRenewals: upcomingRenewals.slice(0, 10),
     plans: plans.map((plan) => ({
       ...plan,
@@ -226,6 +257,7 @@ export async function createShop(req: Request, res: Response): Promise<void> {
       state: string;
       postalCode: string;
       upiId?: string;
+      planId?: string;
       initialPassword: string;
     }),
     actorUserId: String(req.auth!.user._id),
@@ -239,7 +271,16 @@ export async function getShopDetail(
   res: Response
 ): Promise<void> {
   const { id } = req.params;
-  const [shop, owner, subscription, settings, auditLogs] = await Promise.all([
+  const [
+    shop,
+    owner,
+    subscription,
+    settings,
+    auditLogs,
+    plans,
+    subscriptionPayments,
+    subscriptionHistory,
+  ] = await Promise.all([
     ShopModel.findById(id).lean(),
     UserModel.findOne({ shopId: id, role: USER_ROLES.SHOP_OWNER })
       .select('-passwordHash')
@@ -247,16 +288,28 @@ export async function getShopDetail(
     ShopSubscriptionModel.findOne({ shopId: id }).populate('planId').lean(),
     PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' }).lean(),
     AuditLogModel.find({ shopId: id }).sort({ createdAt: -1 }).limit(15).lean(),
+    PlanModel.find().sort({ sortOrder: 1, createdAt: 1 }).lean(),
+    SaaSSubscriptionPaymentModel.find({ shopId: id })
+      .sort({ submittedAt: -1, createdAt: -1 })
+      .limit(25)
+      .lean(),
+    ShopSubscriptionHistoryModel.find({ shopId: id })
+      .sort({ createdAt: -1 })
+      .limit(25)
+      .lean(),
   ]);
 
   if (!shop) {
     throw new AppError(404, 'SHOP_NOT_FOUND', 'Milk shop not found.');
   }
 
-  const employeeCount = await UserModel.countDocuments({
-    shopId: id,
-    role: USER_ROLES.DELIVERY_EMPLOYEE,
-  });
+  const [employeeCount, usage] = await Promise.all([
+    UserModel.countDocuments({
+      shopId: id,
+      role: USER_ROLES.DELIVERY_EMPLOYEE,
+    }),
+    getShopUsageSummary(shop._id, undefined, subscription),
+  ]);
 
   const subscriptionState = deriveEffectiveSubscriptionState(
     subscription,
@@ -270,6 +323,10 @@ export async function getShopDetail(
     owner,
     subscription,
     subscriptionState,
+    usage,
+    plans,
+    subscriptionPayments,
+    subscriptionHistory,
     employeeCount,
     auditLogs,
   });
@@ -366,6 +423,7 @@ export async function updateShopStatus(
     },
   });
 
+  invalidatePlatformAnalyticsCache();
   sendSuccess(res, { shop: shop.toJSON() });
 }
 
@@ -429,6 +487,7 @@ export async function createPlan(req: Request, res: Response): Promise<void> {
   const payload = req.body as {
     planCode: string;
     name: string;
+    description?: string;
     monthlyPricePaise: number;
     maxCustomers: number;
     maxEmployees: number;
@@ -466,6 +525,7 @@ export async function createPlan(req: Request, res: Response): Promise<void> {
     },
   });
 
+  invalidatePlatformAnalyticsCache();
   sendSuccess(res, { plan: plan.toJSON() }, 201);
 }
 
@@ -494,6 +554,7 @@ export async function updatePlan(req: Request, res: Response): Promise<void> {
     },
   });
 
+  invalidatePlatformAnalyticsCache();
   sendSuccess(res, { plan: plan.toJSON() });
 }
 
@@ -536,7 +597,30 @@ export async function listSubscriptions(
     };
   });
 
-  sendSuccess(res, { subscriptions: items });
+  const statusBreakdown = {
+    total: items.length,
+    trial: items.filter(
+      (s) => s.subscriptionState.effectiveStatus === SUBSCRIPTION_STATUS.TRIAL
+    ).length,
+    active: items.filter(
+      (s) => s.subscriptionState.effectiveStatus === SUBSCRIPTION_STATUS.ACTIVE
+    ).length,
+    gracePeriod: items.filter(
+      (s) =>
+        s.subscriptionState.effectiveStatus === SUBSCRIPTION_STATUS.GRACE_PERIOD
+    ).length,
+    expired: items.filter(
+      (s) => s.subscriptionState.effectiveStatus === SUBSCRIPTION_STATUS.EXPIRED
+    ).length,
+    suspended: items.filter(
+      (s) =>
+        s.subscriptionState.effectiveStatus === SUBSCRIPTION_STATUS.SUSPENDED
+    ).length,
+  };
+
+  const revenueSummary = await getAdminSubscriptionRevenueSummary(subscriptions);
+
+  sendSuccess(res, { subscriptions: items, statusBreakdown, revenueSummary });
 }
 
 export async function updateShopSubscription(
@@ -549,6 +633,7 @@ export async function updateShopSubscription(
     status?: (typeof SUBSCRIPTION_STATUS)[keyof typeof SUBSCRIPTION_STATUS];
     extendTrialMonths?: number;
     activateMonths?: number;
+    reason?: string;
   };
 
   const [shop, subscription, settings] = await Promise.all([
@@ -567,9 +652,27 @@ export async function updateShopSubscription(
 
   const graceDays = settings?.gracePeriodDays ?? DEFAULT_GRACE_PERIOD_DAYS;
   const tz = shop.timezone || DEFAULT_TIMEZONE;
+  const previousStatus = subscription.status;
+  const previousPlanId = subscription.planId;
+  const hasUsedPaidPeriodBefore = Boolean(subscription.currentPeriodStart);
+
+  if (
+    hasUsedPaidPeriodBefore &&
+    (body.extendTrialMonths || body.status === SUBSCRIPTION_STATUS.TRIAL)
+  ) {
+    throw new AppError(
+      400,
+      'TRIAL_ALREADY_USED',
+      'This shop has already had a paid subscription period. Free trial cannot be restarted automatically.'
+    );
+  }
+
+  let selectedPlan = await PlanModel.findById(subscription.planId).lean();
+  let eventType: (typeof SUBSCRIPTION_HISTORY_EVENT_TYPES)[keyof typeof SUBSCRIPTION_HISTORY_EVENT_TYPES] =
+    SUBSCRIPTION_HISTORY_EVENT_TYPES.STATUS_CHANGED;
 
   if (body.planId) {
-    const plan = await PlanModel.findById(body.planId);
+    const plan = await PlanModel.findById(body.planId).lean();
     if (!plan) {
       throw new AppError(404, 'PLAN_NOT_FOUND', 'Selected plan not found.');
     }
@@ -577,6 +680,8 @@ export async function updateShopSubscription(
     subscription.customerLimitSnapshot = plan.maxCustomers;
     subscription.employeeLimitSnapshot = plan.maxEmployees;
     subscription.monthlyPriceSnapshotPaise = plan.monthlyPricePaise;
+    selectedPlan = plan;
+    eventType = SUBSCRIPTION_HISTORY_EVENT_TYPES.PLAN_CHANGED;
   }
 
   if (body.extendTrialMonths) {
@@ -590,23 +695,67 @@ export async function updateShopSubscription(
     subscription.trialEndsAt = newTrialEnd;
     subscription.gracePeriodEndsAt = addDays(newTrialEnd, graceDays);
     subscription.nextRenewalAt = newTrialEnd;
+    eventType = SUBSCRIPTION_HISTORY_EVENT_TYPES.TRIAL_EXTENDED;
   }
 
   if (body.activateMonths) {
-    const start = new Date();
-    const periodEnd = addCalendarMonths(start, body.activateMonths, tz);
+    const now = new Date();
+    const isUnexpiredActive =
+      subscription.status === SUBSCRIPTION_STATUS.ACTIVE &&
+      subscription.currentPeriodEnd !== null &&
+      subscription.currentPeriodEnd.getTime() > now.getTime();
+    const extensionAnchor = isUnexpiredActive
+      ? subscription.currentPeriodEnd!
+      : now;
+    const periodEnd = addCalendarMonths(extensionAnchor, body.activateMonths, tz);
     subscription.status = SUBSCRIPTION_STATUS.ACTIVE;
-    subscription.currentPeriodStart = start;
+    subscription.currentPeriodStart = isUnexpiredActive
+      ? subscription.currentPeriodStart ?? now
+      : now;
     subscription.currentPeriodEnd = periodEnd;
     subscription.gracePeriodEndsAt = addDays(periodEnd, graceDays);
     subscription.nextRenewalAt = periodEnd;
+    eventType = SUBSCRIPTION_HISTORY_EVENT_TYPES.SUBSCRIPTION_ACTIVATED_MANUAL;
   }
 
   if (body.status) {
     subscription.status = body.status;
+    if (!body.activateMonths && !body.extendTrialMonths && !body.planId) {
+      eventType = SUBSCRIPTION_HISTORY_EVENT_TYPES.STATUS_CHANGED;
+    }
   }
 
   await subscription.save();
+
+  await ShopSubscriptionHistoryModel.create({
+    shopId: shop._id,
+    subscriptionId: subscription._id,
+    eventType,
+    actorUserId: req.auth!.user._id,
+    actorRole: USER_ROLES.SUPER_ADMIN,
+    previousStatus,
+    newStatus: subscription.status,
+    previousPlanId,
+    newPlanId: subscription.planId,
+    planCodeSnapshot: selectedPlan?.planCode ?? 'CUSTOM',
+    planNameSnapshot: selectedPlan?.name ?? 'Custom Plan',
+    monthlyPriceSnapshotPaise: subscription.monthlyPriceSnapshotPaise,
+    customerLimitSnapshot: subscription.customerLimitSnapshot,
+    employeeLimitSnapshot: subscription.employeeLimitSnapshot,
+    periodStart:
+      subscription.currentPeriodStart ?? subscription.trialStartedAt,
+    periodEnd: subscription.currentPeriodEnd ?? subscription.trialEndsAt,
+    gracePeriodEndsAt: subscription.gracePeriodEndsAt,
+    reason:
+      body.reason?.trim() ||
+      (body.activateMonths
+        ? `Manually activated for ${body.activateMonths} month(s) by Super Admin`
+        : body.extendTrialMonths
+        ? `Trial extended by ${body.extendTrialMonths} month(s) by Super Admin`
+        : body.planId
+        ? `Plan changed to ${selectedPlan?.name ?? 'selected plan'} by Super Admin`
+        : `Subscription status updated to ${subscription.status} by Super Admin`),
+  });
 
   await recordAuditLog({
     shopId: shop._id,
@@ -617,6 +766,7 @@ export async function updateShopSubscription(
     metadata: {
       status: subscription.status,
       planId: String(subscription.planId),
+      ...(body.reason ? { reason: body.reason } : {}),
     },
   });
 
@@ -624,6 +774,7 @@ export async function updateShopSubscription(
     .populate('planId')
     .lean();
 
+  invalidatePlatformAnalyticsCache();
   sendSuccess(res, {
     subscription: populated,
     subscriptionState: deriveEffectiveSubscriptionState(
@@ -633,6 +784,66 @@ export async function updateShopSubscription(
       graceDays
     ),
   });
+}
+
+export async function listSubscriptionPayments(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const query = (
+    req as Request & {
+      validatedQuery?: {
+        status?: string;
+        shopId?: string;
+        limit?: number;
+      };
+    }
+  ).validatedQuery ?? { status: 'ALL', limit: 50 };
+
+  const filter: Record<string, unknown> = {};
+  if (query.status && query.status !== 'ALL') {
+    filter.status = query.status;
+  }
+  if (query.shopId) {
+    filter.shopId = query.shopId;
+  }
+
+  const [payments, pendingCount, revenueSummary] = await Promise.all([
+    SaaSSubscriptionPaymentModel.find(filter)
+      .populate('shopId', 'shopCode shopName ownerName mobile city status')
+      .populate('planId', 'planCode name')
+      .sort({ submittedAt: -1, createdAt: -1 })
+      .limit(query.limit ?? 50)
+      .lean(),
+    SaaSSubscriptionPaymentModel.countDocuments({
+      status: SAAS_PAYMENT_STATUS.PENDING_VERIFICATION,
+    }),
+    getAdminSubscriptionRevenueSummary(),
+  ]);
+
+  sendSuccess(res, { payments, revenueSummary, pendingCount });
+}
+
+export async function verifySubscriptionPaymentHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const { id } = req.params;
+  const body = req.body as {
+    action: 'APPROVE' | 'REJECT';
+    verificationNotes?: string;
+    rejectionReason?: string;
+  };
+
+  const result = await verifySaasSubscriptionPayment({
+    paymentId: id,
+    actorUserId: req.auth!.user._id,
+    action: body.action,
+    verificationNotes: body.verificationNotes,
+    rejectionReason: body.rejectionReason,
+  });
+
+  sendSuccess(res, result);
 }
 
 export async function getPlatformSettings(
@@ -651,7 +862,7 @@ export async function updatePlatformSettings(
   res: Response
 ): Promise<void> {
   await ensureDefaultPlansAndSettings();
-  const updates = req.body as Record<string, unknown>;
+  const updates = { ...(req.body as Record<string, unknown>) };
 
   const settings = await PlatformSettingsModel.findOne({
     singletonKey: 'GLOBAL',
@@ -661,6 +872,39 @@ export async function updatePlatformSettings(
       500,
       'SETTINGS_MISSING',
       'Platform settings record could not be initialized.'
+    );
+  }
+
+  if (updates.platformUpiId !== undefined) {
+    if (updates.platformUpiId === '' || updates.platformUpiId === null) {
+      updates.platformUpiId = null;
+    } else {
+      const upiCheck = validateUpiId(updates.platformUpiId);
+      if (!upiCheck.valid || !upiCheck.normalized) {
+        throw new AppError(
+          400,
+          'INVALID_PLATFORM_UPI_ID',
+          upiCheck.reason ?? 'Invalid platform UPI ID.'
+        );
+      }
+      updates.platformUpiId = upiCheck.normalized;
+    }
+  }
+
+  const nextPlatformUpiEnabled =
+    typeof updates.platformUpiEnabled === 'boolean'
+      ? updates.platformUpiEnabled
+      : settings.platformUpiEnabled;
+  const nextPlatformUpiId =
+    updates.platformUpiId !== undefined
+      ? (updates.platformUpiId as string | null)
+      : settings.platformUpiId;
+
+  if (nextPlatformUpiEnabled && !nextPlatformUpiId) {
+    throw new AppError(
+      400,
+      'PLATFORM_UPI_ID_REQUIRED',
+      'Enter a valid Platform UPI ID before enabling UPI subscription collection.'
     );
   }
 
@@ -676,6 +920,7 @@ export async function updatePlatformSettings(
     metadata: { updatedFields: Object.keys(updates) },
   });
 
+  invalidatePlatformAnalyticsCache();
   sendSuccess(res, { settings: settings.toJSON() });
 }
 
@@ -685,4 +930,82 @@ export async function getCounterIntegrityReport(
 ): Promise<void> {
   const report = await inspectShopCounterIntegrity();
   sendSuccess(res, report);
+}
+
+function parseBoolParam(val?: string): boolean {
+  return val === 'true' || val === '1';
+}
+
+export async function getAdminAnalytics(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const query = (
+    req as Request & {
+      validatedQuery?: {
+        period?: AnalyticsPeriodType;
+        month?: string;
+        quarter?: number;
+        year?: number;
+        refresh?: string;
+        storageRefresh?: string;
+      };
+    }
+  ).validatedQuery ?? {};
+
+  const forceRefresh = parseBoolParam(query.refresh);
+  const forceStorageRefresh =
+    parseBoolParam(query.storageRefresh) || parseBoolParam(query.refresh);
+
+  const overview = await getAdminAnalyticsOverview({
+    period: query.period,
+    month: query.month,
+    quarter: query.quarter,
+    year: query.year,
+    forceRefresh,
+    forceStorageRefresh,
+  });
+
+  sendSuccess(res, overview);
+}
+
+export async function getAdminStorageMonitoring(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const query = (
+    req as Request & {
+      validatedQuery?: {
+        refresh?: string;
+      };
+    }
+  ).validatedQuery ?? {};
+
+  await ensureDefaultPlansAndSettings();
+  const [settings, totalActiveCustomers, earliestShop] = await Promise.all([
+    PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' })
+      .select('storageQuotaMb')
+      .lean(),
+    CustomerModel.countDocuments({ status: CUSTOMER_STATUS.ACTIVE }),
+    ShopModel.findOne().sort({ createdAt: 1 }).select('createdAt').lean(),
+  ]);
+
+  const storage = await getDatabaseStorageSnapshot({
+    quotaMb: settings?.storageQuotaMb ?? undefined,
+    forceRefresh: parseBoolParam(query.refresh),
+    totalActiveCustomers,
+    earliestShopCreatedAt: earliestShop?.createdAt
+      ? new Date(earliestShop.createdAt)
+      : null,
+  });
+
+  sendSuccess(res, { storage });
+}
+
+export async function getAdminHealthMonitoring(
+  _req: Request,
+  res: Response
+): Promise<void> {
+  const health = await getPlatformHealthSnapshot();
+  sendSuccess(res, { health });
 }

@@ -4,19 +4,21 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from '../features/auth/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 
+const NON_RETRYABLE_STATUS_CODES = new Set([400, 401, 403, 404, 409, 422, 429, 502, 503, 504]);
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: (failureCount, error) => {
         if (
           error instanceof ApiClientError &&
-          (error.statusCode === 401 || error.statusCode === 403)
+          NON_RETRYABLE_STATUS_CODES.has(error.statusCode)
         ) {
           return false;
         }
         return failureCount < 1;
       },
-      staleTime: 20_000,
+      staleTime: 25_000,
       refetchOnWindowFocus: false,
     },
   },

@@ -16,6 +16,14 @@ export {
   type IShopSubscription,
 } from './ShopSubscription.ts';
 export {
+  SaaSSubscriptionPaymentModel,
+  type ISaaSSubscriptionPayment,
+} from './SaaSSubscriptionPayment.ts';
+export {
+  ShopSubscriptionHistoryModel,
+  type IShopSubscriptionHistory,
+} from './ShopSubscriptionHistory.ts';
+export {
   PlatformSettingsModel,
   type IPlatformSettings,
 } from './PlatformSettings.ts';

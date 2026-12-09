@@ -17,6 +17,8 @@ export interface ShopEntitlementSummary {
   activeEmployees: number;
   remainingCustomerSlots: number;
   remainingEmployeeSlots: number;
+  isOverCustomerLimit: boolean;
+  isOverEmployeeLimit: boolean;
 }
 
 /**
@@ -58,10 +60,18 @@ export function assertEmployeeCapacity(
 
 export async function getShopUsageSummary(
   shopId: Types.ObjectId | string,
-  overrideActiveOrPausedCustomerCount?: number
+  overrideActiveOrPausedCustomerCount?: number,
+  preloadedSubscription?: {
+    customerLimitSnapshot?: number;
+    employeeLimitSnapshot?: number;
+  } | null
 ): Promise<ShopEntitlementSummary> {
   const [subscription, activeEmployees, queriedCustomers] = await Promise.all([
-    ShopSubscriptionModel.findOne({ shopId }).lean(),
+    preloadedSubscription !== undefined
+      ? Promise.resolve(preloadedSubscription)
+      : ShopSubscriptionModel.findOne({ shopId })
+          .select('customerLimitSnapshot employeeLimitSnapshot')
+          .lean(),
     UserModel.countDocuments({
       shopId,
       role: USER_ROLES.DELIVERY_EMPLOYEE,
@@ -89,6 +99,8 @@ export async function getShopUsageSummary(
       customerLimit - activeOrPausedCustomers
     ),
     remainingEmployeeSlots: Math.max(0, employeeLimit - activeEmployees),
+    isOverCustomerLimit: activeOrPausedCustomers > customerLimit,
+    isOverEmployeeLimit: activeEmployees > employeeLimit,
   };
 }
 

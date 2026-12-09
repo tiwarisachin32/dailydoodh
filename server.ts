@@ -18,6 +18,7 @@ import {
   setRuntimeStartupPhase,
   verifyLiveDatabaseFoundation,
 } from './server/src/services/bootstrapService.ts';
+import { recordDbConnectDuration } from './server/src/services/runtimeTelemetryService.ts';
 
 async function initializeDatabaseAndBootstrap(): Promise<void> {
   if (!env.mongodbUri) {
@@ -38,7 +39,9 @@ async function initializeDatabaseAndBootstrap(): Promise<void> {
   }
 
   setRuntimeStartupPhase('CONNECTING');
+  const connectStartedAt = Date.now();
   const connected = await connectDatabase();
+  recordDbConnectDuration(Date.now() - connectStartedAt);
   if (!connected) {
     setRuntimeStartupPhase('DEGRADED', 'Unable to connect to MongoDB.');
     console.warn(
@@ -180,7 +183,9 @@ async function startServer(): Promise<void> {
           const normalized = filePath.replace(/\\/g, '/');
           if (
             normalized.endsWith('/index.html') ||
-            normalized.endsWith('/manifest.webmanifest')
+            normalized.endsWith('/manifest.webmanifest') ||
+            normalized.endsWith('/sw.js') ||
+            normalized.endsWith('/registerSW.js')
           ) {
             res.setHeader(
               'Cache-Control',

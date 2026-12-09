@@ -2354,6 +2354,9 @@ function enrichInvoiceListItem(
   };
 }
 
+const INVOICE_LIST_SELECT =
+  '_id shopId customerId billingPeriodId billingMonth invoiceNumber invoiceType invoiceStatus issueDate dueDate periodStartDate periodEndDateExclusive customerSnapshot currency deliverySubtotalPaise additionalChargePaise discountPaise invoiceTotalPaise previousOutstandingSnapshotPaise availableAdvanceSnapshotPaise advanceAppliedPaiseAtIssue deliveredCalendarDaysCount deliveredVisitsCount sourceDeliveryItemCount reissuedFromInvoiceId supplementsInvoiceId notes version postedAt voidedAt voidReason createdAt updatedAt';
+
 export async function listInvoices(params: {
   shopId: Types.ObjectId | string;
   billingMonth?: string;
@@ -2364,6 +2367,7 @@ export async function listInvoices(params: {
   overdueOnly?: boolean;
   page?: number;
   limit?: number;
+  includeAllItems?: boolean;
 }) {
   const todayIst = getIstBusinessDateString();
   const filter: Record<string, unknown> = { shopId: params.shopId };
@@ -2387,11 +2391,37 @@ export async function listInvoices(params: {
     ];
   }
 
-  const invoices = await InvoiceModel.find(filter)
-    .sort({ billingMonth: -1, issueDate: -1, createdAt: -1 })
-    .lean();
+  const page = Math.max(1, params.page ?? 1);
+  const limit = Math.min(200, Math.max(1, params.limit ?? 50));
+  const start = (page - 1) * limit;
+  const canPaginateAtDb =
+    params.includeAllItems === false &&
+    !params.paymentStatus &&
+    !params.overdueOnly;
 
-  const invoiceIds = invoices.map((i) => i._id);
+  let invoices: Array<Record<string, unknown>>;
+  let dbTotal = 0;
+
+  if (canPaginateAtDb) {
+    const [pagedInvoices, totalCount] = await Promise.all([
+      InvoiceModel.find(filter)
+        .select(INVOICE_LIST_SELECT)
+        .sort({ billingMonth: -1, issueDate: -1, createdAt: -1 })
+        .skip(start)
+        .limit(limit)
+        .lean(),
+      InvoiceModel.countDocuments(filter),
+    ]);
+    invoices = pagedInvoices as unknown as Array<Record<string, unknown>>;
+    dbTotal = totalCount;
+  } else {
+    invoices = (await InvoiceModel.find(filter)
+      .select(INVOICE_LIST_SELECT)
+      .sort({ billingMonth: -1, issueDate: -1, createdAt: -1 })
+      .lean()) as unknown as Array<Record<string, unknown>>;
+  }
+
+  const invoiceIds = invoices.map((i) => i._id as Types.ObjectId | string);
   const allocations =
     invoiceIds.length > 0
       ? await PaymentAllocationModel.find({
@@ -2412,11 +2442,20 @@ export async function listInvoices(params: {
 
   let enriched = invoices.map((inv) =>
     enrichInvoiceListItem(
-      inv as unknown as Record<string, unknown>,
+      inv,
       allocMap.get(String(inv._id)) ?? 0,
       todayIst
     )
   );
+
+  if (canPaginateAtDb) {
+    const totalPages = Math.max(1, Math.ceil(dbTotal / limit));
+    return {
+      items: enriched,
+      allItems: enriched,
+      pagination: { page, limit, total: dbTotal, totalPages },
+    };
+  }
 
   if (params.paymentStatus) {
     enriched = enriched.filter((i) => i.paymentStatus === params.paymentStatus);
@@ -2425,11 +2464,8 @@ export async function listInvoices(params: {
     enriched = enriched.filter((i) => i.isOverdue);
   }
 
-  const page = Math.max(1, params.page ?? 1);
-  const limit = Math.min(200, Math.max(1, params.limit ?? 50));
   const total = enriched.length;
   const totalPages = Math.max(1, Math.ceil(total / limit));
-  const start = (page - 1) * limit;
   const items = enriched.slice(start, start + limit);
 
   return {

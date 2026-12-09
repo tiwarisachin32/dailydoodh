@@ -29,7 +29,12 @@ import { InvoiceDeliverySourceModel } from '../models/InvoiceDeliverySource.ts';
 import { InvoiceLineModel } from '../models/InvoiceLine.ts';
 import { PaymentAllocationModel } from '../models/PaymentAllocation.ts';
 import {
-  computeAuthoritativeCustomerAccount,
+  CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT,
+  CUSTOMER_ACCOUNT_INVOICE_SELECT,
+  CUSTOMER_ACCOUNT_LEDGER_SELECT,
+  CUSTOMER_ACCOUNT_PAYMENT_SELECT,
+  CUSTOMER_ACCOUNT_REFUND_SELECT,
+  computeAuthoritativeCustomerAccountsForShop,
   getRefundSourceAllocations,
 } from './customerAccountService.ts';
 
@@ -50,6 +55,92 @@ export async function runFinancialReconciliationReport(
   shopId: Types.ObjectId | string,
   session?: ClientSession
 ) {
+  const customerSelect =
+    '_id customerCode fullName openingBalanceType openingBalancePaise openingBalanceConsumed openingBalanceAsOfDate';
+  const ledgerSelect = `${CUSTOMER_ACCOUNT_LEDGER_SELECT} entryNumber sourceType`;
+  const invoiceSelect = `${CUSTOMER_ACCOUNT_INVOICE_SELECT}`;
+  const invoiceLineSelect = '_id invoiceId lineType lineAmountPaise';
+  const invoiceSourceSelect = '_id invoiceId deliveryItemId sourceStatus actualAmountPaise';
+  const paymentSelect = CUSTOMER_ACCOUNT_PAYMENT_SELECT;
+  const allocationSelect =
+    '_id customerId creditSourceType creditSourceId targetType targetId allocatedAmountPaise allocationStatus';
+  const adjustmentSelect = CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT;
+  const refundSelect = `${CUSTOMER_ACCOUNT_REFUND_SELECT} refundNumber`;
+  const deliveryItemFilter = {
+    shopId,
+    $or: [
+      { billingLockStatus: DELIVERY_BILLING_LOCK_STATUS.LOCKED },
+      { lockedInvoiceId: { $ne: null } },
+    ],
+  };
+  const deliveryItemSelect =
+    '_id customerId status actualAmountPaise billingLockStatus lockedInvoiceId';
+
+  const loadWithSessionSequentially = async () => {
+    const cust = await CustomerModel.find({ shopId })
+      .select(customerSelect)
+      .session(session!)
+      .lean();
+    const cachedBal = await CustomerAccountBalanceModel.find({ shopId })
+      .select('customerId netBalancePaise')
+      .session(session!)
+      .lean();
+    const led = await CustomerLedgerEntryModel.find({ shopId })
+      .select(ledgerSelect)
+      .session(session!)
+      .lean();
+    const inv = await InvoiceModel.find({ shopId })
+      .select(invoiceSelect)
+      .session(session!)
+      .lean();
+    const invLines = await InvoiceLineModel.find({ shopId })
+      .select(invoiceLineSelect)
+      .session(session!)
+      .lean();
+    const invSources = await InvoiceDeliverySourceModel.find({ shopId })
+      .select(invoiceSourceSelect)
+      .session(session!)
+      .lean();
+    const pay = await CustomerPaymentModel.find({ shopId })
+      .select(paymentSelect)
+      .session(session!)
+      .lean();
+    const alloc = await PaymentAllocationModel.find({ shopId })
+      .select(allocationSelect)
+      .session(session!)
+      .lean();
+    const adj = await FinancialAdjustmentModel.find({ shopId })
+      .select(adjustmentSelect)
+      .session(session!)
+      .lean();
+    const ref = await CustomerRefundModel.find({ shopId })
+      .select(refundSelect)
+      .session(session!)
+      .lean();
+    const deliv = await DeliveryItemModel.find(deliveryItemFilter)
+      .select(deliveryItemSelect)
+      .session(session!)
+      .lean();
+    const aud = await FinancialAuditEventModel.find({ shopId })
+      .select('entityType entityId eventType')
+      .session(session!)
+      .lean();
+    return [
+      cust,
+      cachedBal,
+      led,
+      inv,
+      invLines,
+      invSources,
+      pay,
+      alloc,
+      adj,
+      ref,
+      deliv,
+      aud,
+    ] as const;
+  };
+
   const [
     customers,
     cachedBalances,
@@ -64,64 +155,24 @@ export async function runFinancialReconciliationReport(
     lockedDeliveryItems,
     auditEvents,
   ] = session
-    ? await Promise.all([
-        CustomerModel.find({ shopId })
-          .select(
-            '_id customerCode fullName openingBalanceType openingBalancePaise openingBalanceConsumed'
-          )
-          .session(session)
-          .lean(),
-        CustomerAccountBalanceModel.find({ shopId }).session(session).lean(),
-        CustomerLedgerEntryModel.find({ shopId }).session(session).lean(),
-        InvoiceModel.find({ shopId }).session(session).lean(),
-        InvoiceLineModel.find({ shopId }).session(session).lean(),
-        InvoiceDeliverySourceModel.find({ shopId }).session(session).lean(),
-        CustomerPaymentModel.find({ shopId }).session(session).lean(),
-        PaymentAllocationModel.find({ shopId }).session(session).lean(),
-        FinancialAdjustmentModel.find({ shopId }).session(session).lean(),
-        CustomerRefundModel.find({ shopId }).session(session).lean(),
-        DeliveryItemModel.find({
-          shopId,
-          $or: [
-            { billingLockStatus: DELIVERY_BILLING_LOCK_STATUS.LOCKED },
-            { lockedInvoiceId: { $ne: null } },
-          ],
-        })
-          .select(
-            '_id customerId status actualAmountPaise billingLockStatus lockedInvoiceId'
-          )
-          .session(session)
-          .lean(),
-        FinancialAuditEventModel.find({ shopId })
-          .select('entityType entityId eventType')
-          .session(session)
-          .lean(),
-      ])
+    ? await loadWithSessionSequentially()
     : await Promise.all([
-        CustomerModel.find({ shopId })
-          .select(
-            '_id customerCode fullName openingBalanceType openingBalancePaise openingBalanceConsumed'
-          )
+        CustomerModel.find({ shopId }).select(customerSelect).lean(),
+        CustomerAccountBalanceModel.find({ shopId })
+          .select('customerId netBalancePaise')
           .lean(),
-        CustomerAccountBalanceModel.find({ shopId }).lean(),
-        CustomerLedgerEntryModel.find({ shopId }).lean(),
-        InvoiceModel.find({ shopId }).lean(),
-        InvoiceLineModel.find({ shopId }).lean(),
-        InvoiceDeliverySourceModel.find({ shopId }).lean(),
-        CustomerPaymentModel.find({ shopId }).lean(),
-        PaymentAllocationModel.find({ shopId }).lean(),
-        FinancialAdjustmentModel.find({ shopId }).lean(),
-        CustomerRefundModel.find({ shopId }).lean(),
-        DeliveryItemModel.find({
-          shopId,
-          $or: [
-            { billingLockStatus: DELIVERY_BILLING_LOCK_STATUS.LOCKED },
-            { lockedInvoiceId: { $ne: null } },
-          ],
-        })
-          .select(
-            '_id customerId status actualAmountPaise billingLockStatus lockedInvoiceId'
-          )
+        CustomerLedgerEntryModel.find({ shopId }).select(ledgerSelect).lean(),
+        InvoiceModel.find({ shopId }).select(invoiceSelect).lean(),
+        InvoiceLineModel.find({ shopId }).select(invoiceLineSelect).lean(),
+        InvoiceDeliverySourceModel.find({ shopId })
+          .select(invoiceSourceSelect)
+          .lean(),
+        CustomerPaymentModel.find({ shopId }).select(paymentSelect).lean(),
+        PaymentAllocationModel.find({ shopId }).select(allocationSelect).lean(),
+        FinancialAdjustmentModel.find({ shopId }).select(adjustmentSelect).lean(),
+        CustomerRefundModel.find({ shopId }).select(refundSelect).lean(),
+        DeliveryItemModel.find(deliveryItemFilter)
+          .select(deliveryItemSelect)
           .lean(),
         FinancialAuditEventModel.find({ shopId })
           .select('entityType entityId eventType')
@@ -133,10 +184,34 @@ export async function runFinancialReconciliationReport(
     cachedBalances.map((b) => [String(b.customerId), b])
   );
 
+  const activeAllocationsForBatch = allocations.filter(
+    (al) => al.allocationStatus === ALLOCATION_STATUS.ACTIVE
+  );
+  const accountSnapshots = await computeAuthoritativeCustomerAccountsForShop(
+    shopId,
+    {
+      session,
+      preloaded: {
+        customers: customers as unknown as Array<
+          Record<string, unknown> & { _id: Types.ObjectId }
+        >,
+        ledgerEntries: ledgerEntries as unknown as Array<Record<string, unknown>>,
+        invoices: invoices as unknown as Array<Record<string, unknown>>,
+        adjustments: adjustments as unknown as Array<Record<string, unknown>>,
+        payments: payments as unknown as Array<Record<string, unknown>>,
+        allocations: activeAllocationsForBatch as unknown as Array<
+          Record<string, unknown>
+        >,
+        refunds: refunds as unknown as Array<Record<string, unknown>>,
+      },
+    }
+  );
+
   // 1 & 2 & 12: Customer authoritative ledger, balance cache & opening balance consistency
   for (const cust of customers) {
     const cid = String(cust._id);
-    const snapshot = await computeAuthoritativeCustomerAccount(shopId, cid, session);
+    const snapshot = accountSnapshots.get(cid);
+    if (!snapshot) continue;
     if (!snapshot.invariantsSatisfied) {
       anomalies.push({
         invariantCode: 'CUSTOMER_ACCOUNT_EQUATION_MISMATCH',

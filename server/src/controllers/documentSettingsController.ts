@@ -186,7 +186,8 @@ export async function handlePrepareWhatsAppShare(
   req: Request,
   res: Response
 ): Promise<void> {
-  const q = req.query as {
+  const q = ((req as Request & { validatedQuery?: unknown }).validatedQuery ??
+    req.query) as {
     type: WhatsAppShareType;
     invoiceId?: string;
     paymentId?: string;

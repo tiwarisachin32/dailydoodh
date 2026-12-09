@@ -18,7 +18,16 @@ import { recordAuditLog } from '../services/auditService.ts';
 import { getShopDeliverySummary } from '../services/deliveryQueryService.ts';
 import { getShopUsageSummary } from '../services/entitlementService.ts';
 import { getFinanceDashboard } from '../services/financeReportService.ts';
+import {
+  getShopSubscriptionBundle,
+  submitShopSubscriptionPayment,
+} from '../services/saasSubscriptionService.ts';
 import { getShopPhase5DashboardData } from '../services/operationsCalendarService.ts';
+import {
+  getShopOnboardingState,
+  updateShopOnboardingState,
+  type UpdateShopOnboardingInput,
+} from '../services/guidedSetupService.ts';
 import { getDailyRequirementsForecast } from '../services/subscriptionScheduleService.ts';
 import { getIstBusinessDateString } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
@@ -127,23 +136,48 @@ export async function getShopSubscription(
   req: Request,
   res: Response
 ): Promise<void> {
-  const [subscription, usage, settings] = await Promise.all([
-    ShopSubscriptionModel.findOne({ shopId: req.tenantShopId })
-      .populate('planId')
-      .lean(),
-    getShopUsageSummary(req.tenantShopId!),
-    PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' }).lean(),
-  ]);
+  const usage = await getShopUsageSummary(
+    req.tenantShopId!,
+    undefined,
+    req.subscriptionRecord !== undefined ? req.subscriptionRecord : undefined
+  );
 
-  sendSuccess(res, {
-    subscription,
+  const bundle = await getShopSubscriptionBundle({
+    shopId: req.tenantShopId!,
     subscriptionState: req.subscriptionState,
     usage,
-    supportContact: {
-      email: settings?.supportEmail ?? '',
-      mobile: settings?.supportMobile ?? '',
-    },
   });
+
+  sendSuccess(res, bundle);
+}
+
+export async function submitShopSubscriptionPaymentHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const body = req.body as {
+    planId?: string;
+    billingMonths: number;
+    utrReference: string;
+    paidDate?: string;
+    notes?: string;
+    idempotencyKey?: string;
+  };
+
+  const result = await submitShopSubscriptionPayment({
+    shopId: req.tenantShopId!,
+    shopStatus: req.auth!.shop!.status,
+    actorUserId: req.auth!.user._id,
+    effectiveStatus: req.subscriptionState?.effectiveStatus,
+    planId: body.planId,
+    billingMonths: body.billingMonths,
+    utrReference: body.utrReference,
+    paidDate: body.paidDate,
+    notes: body.notes,
+    idempotencyKey: body.idempotencyKey,
+  });
+
+  sendSuccess(res, result, result.idempotentReplay ? 200 : 201);
 }
 
 export async function getShopDashboard(
@@ -151,105 +185,119 @@ export async function getShopDashboard(
   res: Response
 ): Promise<void> {
   const shopId = req.tenantShopId!;
+  const todayIst = getIstBusinessDateString();
+
   const [
     shop,
     subscription,
     settings,
-    activeCustomers,
-    pausedCustomers,
-    inactiveCustomers,
-    unassignedActiveCustomers,
-    activeEmployeeProfiles,
-    inactiveEmployeeProfiles,
+    customerRows,
+    employeeRows,
     activeDeliveryRoutes,
+    productRows,
+    subscriptionRows,
+    todayForecast,
+    todayDeliverySummary,
+    phase6FinanceSummary,
   ] = await Promise.all([
-    ShopModel.findById(shopId).lean(),
+    req.auth?.shop
+      ? Promise.resolve(
+          typeof req.auth.shop.toJSON === 'function'
+            ? req.auth.shop.toJSON()
+            : req.auth.shop
+        )
+      : ShopModel.findById(shopId).lean(),
     ShopSubscriptionModel.findOne({ shopId }).populate('planId').lean(),
-    PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' }).lean(),
-    CustomerModel.countDocuments({ shopId, status: CUSTOMER_STATUS.ACTIVE }),
-    CustomerModel.countDocuments({ shopId, status: CUSTOMER_STATUS.PAUSED }),
-    CustomerModel.countDocuments({ shopId, status: CUSTOMER_STATUS.INACTIVE }),
-    CustomerModel.countDocuments({
-      shopId,
-      status: CUSTOMER_STATUS.ACTIVE,
-      assignedEmployeeId: null,
-    }),
-    EmployeeProfileModel.countDocuments({
-      shopId,
-      status: EMPLOYEE_PROFILE_STATUS.ACTIVE,
-    }),
-    EmployeeProfileModel.countDocuments({
-      shopId,
-      status: EMPLOYEE_PROFILE_STATUS.INACTIVE,
-    }),
+    PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' })
+      .select('supportEmail supportMobile')
+      .lean(),
+    CustomerModel.find({ shopId })
+      .select('_id status assignedEmployeeId')
+      .lean(),
+    EmployeeProfileModel.find({ shopId }).select('status').lean(),
     DeliveryRouteModel.countDocuments({
       shopId,
       status: ROUTE_STATUS.ACTIVE,
     }),
+    ProductModel.find({ shopId }).select('status').lean(),
+    CustomerSubscriptionModel.find({ shopId })
+      .select('customerId status')
+      .lean(),
+    getDailyRequirementsForecast(shopId, todayIst, { includePricing: false }),
+    getShopDeliverySummary({ shopId, date: todayIst, shift: 'ALL' }),
+    getFinanceDashboard(shopId, todayIst.slice(0, 7)),
   ]);
 
   if (!shop) {
     throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found.');
   }
 
+  let activeCustomers = 0;
+  let pausedCustomers = 0;
+  let inactiveCustomers = 0;
+  let unassignedActiveCustomers = 0;
+  const activeCustomerIds: string[] = [];
+
+  for (const cust of customerRows) {
+    if (cust.status === CUSTOMER_STATUS.ACTIVE) {
+      activeCustomers += 1;
+      activeCustomerIds.push(String(cust._id));
+      if (!cust.assignedEmployeeId) {
+        unassignedActiveCustomers += 1;
+      }
+    } else if (cust.status === CUSTOMER_STATUS.PAUSED) {
+      pausedCustomers += 1;
+    } else if (cust.status === CUSTOMER_STATUS.INACTIVE) {
+      inactiveCustomers += 1;
+    }
+  }
+
+  let activeEmployeeProfiles = 0;
+  let inactiveEmployeeProfiles = 0;
+  for (const emp of employeeRows) {
+    if (emp.status === EMPLOYEE_PROFILE_STATUS.ACTIVE) {
+      activeEmployeeProfiles += 1;
+    } else if (emp.status === EMPLOYEE_PROFILE_STATUS.INACTIVE) {
+      inactiveEmployeeProfiles += 1;
+    }
+  }
+
+  let activeProductsCount = 0;
+  let inactiveProductsCount = 0;
+  for (const prod of productRows) {
+    if (prod.status === PRODUCT_STATUS.ACTIVE) {
+      activeProductsCount += 1;
+    } else if (prod.status === PRODUCT_STATUS.INACTIVE) {
+      inactiveProductsCount += 1;
+    }
+  }
+
+  let activeCustomerSubscriptionsCount = 0;
+  let pausedCustomerSubscriptionsCount = 0;
+  const subscribedCustomerIdSet = new Set<string>();
+  for (const sub of subscriptionRows) {
+    if (sub.status === CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE) {
+      activeCustomerSubscriptionsCount += 1;
+      subscribedCustomerIdSet.add(String(sub.customerId));
+    } else if (sub.status === CUSTOMER_SUBSCRIPTION_STATUS.PAUSED) {
+      pausedCustomerSubscriptionsCount += 1;
+      subscribedCustomerIdSet.add(String(sub.customerId));
+    }
+  }
+
+  const customersWithoutSubscriptionsCount = activeCustomerIds.filter(
+    (cid) => !subscribedCustomerIdSet.has(cid)
+  ).length;
+
   const countedCustomers = activeCustomers + pausedCustomers;
-  const usage = await getShopUsageSummary(shopId, countedCustomers);
+  const [usage, { phase5Summary, operationalAlerts }] = await Promise.all([
+    getShopUsageSummary(shopId, countedCustomers, subscription),
+    getShopPhase5DashboardData(shopId, todayIst, todayForecast),
+  ]);
 
   const activeEmployees = Math.max(activeEmployeeProfiles, usage.activeEmployees);
   const totalEmployees = activeEmployees + inactiveEmployeeProfiles;
   const totalRegisteredCustomers = countedCustomers + inactiveCustomers;
-
-  const todayIst = getIstBusinessDateString();
-  const [
-    activeProductsCount,
-    inactiveProductsCount,
-    activeCustomerSubscriptionsCount,
-    pausedCustomerSubscriptionsCount,
-    activeCustomerDocs,
-    activeOrPausedSubs,
-    todayForecast,
-    todayDeliverySummary,
-  ] = await Promise.all([
-    ProductModel.countDocuments({ shopId, status: PRODUCT_STATUS.ACTIVE }),
-    ProductModel.countDocuments({ shopId, status: PRODUCT_STATUS.INACTIVE }),
-    CustomerSubscriptionModel.countDocuments({
-      shopId,
-      status: CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE,
-    }),
-    CustomerSubscriptionModel.countDocuments({
-      shopId,
-      status: CUSTOMER_SUBSCRIPTION_STATUS.PAUSED,
-    }),
-    CustomerModel.find({ shopId, status: CUSTOMER_STATUS.ACTIVE })
-      .select('_id')
-      .lean(),
-    CustomerSubscriptionModel.find({
-      shopId,
-      status: {
-        $in: [
-          CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE,
-          CUSTOMER_SUBSCRIPTION_STATUS.PAUSED,
-        ],
-      },
-    })
-      .select('customerId')
-      .lean(),
-    getDailyRequirementsForecast(shopId, todayIst, { includePricing: false }),
-    getShopDeliverySummary({ shopId, date: todayIst, shift: 'ALL' }),
-  ]);
-
-  const subscribedCustomerIdSet = new Set(
-    activeOrPausedSubs.map((s) => String(s.customerId))
-  );
-  const customersWithoutSubscriptionsCount = activeCustomerDocs.filter(
-    (c) => !subscribedCustomerIdSet.has(String(c._id))
-  ).length;
-
-  const [{ phase5Summary, operationalAlerts }, phase6FinanceSummary] =
-    await Promise.all([
-      getShopPhase5DashboardData(shopId, todayIst, todayForecast),
-      getFinanceDashboard(shopId, todayIst.slice(0, 7)),
-    ]);
 
   sendSuccess(res, {
     shop,
@@ -314,4 +362,44 @@ export async function getShopDashboard(
     ],
   });
 }
+
+export async function handleGetShopOnboarding(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const onboarding = await getShopOnboardingState(
+    req.tenantShopId!,
+    req.subscriptionState
+  );
+  sendSuccess(res, { onboarding });
+}
+
+export async function handleUpdateShopOnboarding(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const payload = req.body as UpdateShopOnboardingInput;
+  const isChecklistPreferenceOnly =
+    Boolean(payload.dismissChecklist || payload.resumeChecklist) &&
+    !payload.confirmProfile &&
+    !payload.completeOnboarding;
+
+  if (req.subscriptionState?.isReadOnly && !isChecklistPreferenceOnly) {
+    throw new AppError(
+      403,
+      'SUBSCRIPTION_READ_ONLY',
+      req.subscriptionState.reason ||
+        'Your subscription is in read-only mode. Renew your subscription to modify shop setup.'
+    );
+  }
+
+  const onboarding = await updateShopOnboardingState(
+    req.tenantShopId!,
+    req.auth!.user._id,
+    payload,
+    req.subscriptionState
+  );
+  sendSuccess(res, { onboarding });
+}
+
 

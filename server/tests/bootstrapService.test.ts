@@ -353,6 +353,16 @@ vi.mock('../src/models/index.ts', async () => {
       () => [],
       []
     ),
+    SaaSSubscriptionPaymentModel: buildMockModel(
+      'SaaSSubscriptionPayment',
+      () => [],
+      []
+    ),
+    ShopSubscriptionHistoryModel: buildMockModel(
+      'ShopSubscriptionHistory',
+      () => [],
+      []
+    ),
   };
 });
 

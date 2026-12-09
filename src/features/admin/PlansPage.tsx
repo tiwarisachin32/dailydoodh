@@ -11,11 +11,13 @@ import { formatPaiseToInr } from '../../utils/formatters';
 function PlanEditorCard({ plan }: { plan: PlanRecord }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(plan.name);
+  const [description, setDescription] = useState(plan.description ?? '');
   const [priceRupees, setPriceRupees] = useState(
     String(plan.monthlyPricePaise / 100)
   );
   const [maxCustomers, setMaxCustomers] = useState(String(plan.maxCustomers));
   const [maxEmployees, setMaxEmployees] = useState(String(plan.maxEmployees));
+  const [featuresText, setFeaturesText] = useState(plan.features.join('\n'));
   const [isActive, setIsActive] = useState(plan.isActive);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,11 +38,18 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
         throw new Error('Employee limit must be at least 1.');
       }
 
+      const features = featuresText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+
       return adminApi.updatePlan(plan._id, {
         name: name.trim(),
+        description: description.trim(),
         monthlyPricePaise: Math.round(parsedRupees * 100),
         maxCustomers: parsedCustomers,
         maxEmployees: parsedEmployees,
+        features,
         isActive,
       });
     },
@@ -111,6 +120,20 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
         />
       </div>
 
+      <div>
+        <label className="block text-xs font-medium text-slate-700 mb-1">
+          Plan Description
+        </label>
+        <input
+          type="text"
+          maxLength={300}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Short summary shown to shop owners"
+          className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+        />
+      </div>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -151,6 +174,18 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
         </div>
       </div>
 
+      <div>
+        <label className="block text-xs font-medium text-slate-700 mb-1">
+          Included Features (one per line)
+        </label>
+        <textarea
+          rows={3}
+          value={featuresText}
+          onChange={(e) => setFeaturesText(e.target.value)}
+          className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs leading-relaxed focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+        />
+      </div>
+
       <label className="flex min-h-[40px] items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
         <input
           type="checkbox"
@@ -187,7 +222,8 @@ export function PlansPage() {
           <Info className="h-4 w-4 shrink-0 mt-0.5 text-sky-700" aria-hidden="true" />
           <span>
             Updating a plan changes rates and limits for future subscriptions
-            only. Existing shop subscription snapshots remain preserved.
+            only. Existing paid subscription periods and negotiated shop
+            snapshots remain preserved.
           </span>
         </div>
 

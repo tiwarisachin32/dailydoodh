@@ -82,6 +82,15 @@ export interface ShopRecord {
   currency: string;
   timezone: string;
   billingCycle: string;
+  onboarding?: {
+    currentStep?: number;
+    profileConfirmedAt?: string | null;
+    subscriptionReviewedAt?: string | null;
+    skippedSteps?: string[];
+    dismissedAt?: string | null;
+    completedAt?: string | null;
+    lastSavedAt?: string | null;
+  };
   status: ShopStatus;
   activatedAt: string | null;
   createdAt: string;
@@ -191,10 +200,22 @@ export interface UpdateDocumentSettingsPayload {
   resetToDefaults?: boolean;
 }
 
+export type SaasPaymentStatus =
+  | 'PENDING_VERIFICATION'
+  | 'VERIFIED'
+  | 'REJECTED';
+
+export type SaasPaymentRequestType =
+  | 'NEW_PAID'
+  | 'RENEWAL'
+  | 'UPGRADE'
+  | 'DOWNGRADE';
+
 export interface PlanRecord {
   _id: string;
   planCode: string;
   name: string;
+  description?: string;
   monthlyPricePaise: number;
   maxCustomers: number;
   maxEmployees: number;
@@ -204,6 +225,88 @@ export interface PlanRecord {
   subscriberCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ShopPlanOption extends PlanRecord {
+  effectiveMonthlyPricePaise: number;
+  requestType: SaasPaymentRequestType;
+  isCurrentPlan: boolean;
+  wouldExceedCustomers: boolean;
+  wouldExceedEmployees: boolean;
+}
+
+export interface PlatformUpiDetails {
+  enabled: boolean;
+  isConfigured: boolean;
+  upiId: string | null;
+  payeeName: string;
+  instructions: string;
+  upiPaymentUri: string | null;
+  qrDataUrl: string | null;
+}
+
+export interface SaaSSubscriptionPaymentRecord {
+  _id: string;
+  shopId: string | { _id: string; shopCode: string; shopName: string; ownerName?: string; mobile?: string; status?: ShopStatus };
+  subscriptionId: string;
+  planId: string | { _id: string; planCode: string; name: string; monthlyPricePaise?: number };
+  planCodeSnapshot: string;
+  planNameSnapshot: string;
+  billingMonths: number;
+  monthlyPriceSnapshotPaise: number;
+  amountPaise: number;
+  customerLimitSnapshot: number;
+  employeeLimitSnapshot: number;
+  requestType: SaasPaymentRequestType;
+  paymentMethod: 'UPI';
+  utrReference: string;
+  paidDate?: string | null;
+  notes?: string | null;
+  status: SaasPaymentStatus;
+  submittedByUserId: string | { _id: string; name?: string; mobile?: string; email?: string };
+  submittedAt: string;
+  verifiedByUserId?: string | { _id: string; name?: string; email?: string } | null;
+  verifiedAt?: string | null;
+  verificationNotes?: string | null;
+  rejectionReason?: string | null;
+  appliedPeriodStart?: string | null;
+  appliedPeriodEnd?: string | null;
+  platformUpiIdSnapshot?: string | null;
+  createdAt: string;
+}
+
+export interface ShopSubscriptionHistoryRecord {
+  _id: string;
+  shopId: string;
+  subscriptionId: string;
+  eventType: string;
+  actorUserId?: string | null;
+  actorRole?: string | null;
+  previousStatus?: string | null;
+  newStatus?: string | null;
+  previousPlanId?: string | null;
+  newPlanId?: string | null;
+  planCodeSnapshot: string;
+  planNameSnapshot: string;
+  monthlyPriceSnapshotPaise: number;
+  customerLimitSnapshot: number;
+  employeeLimitSnapshot: number;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  gracePeriodEndsAt?: string | null;
+  paymentId?: string | null;
+  amountPaise?: number | null;
+  reason?: string | null;
+  createdAt: string;
+}
+
+export interface AdminSubscriptionRevenueSummary {
+  verifiedRevenueTotalPaise: number;
+  verifiedRevenueThisMonthPaise: number;
+  verifiedPaymentCount: number;
+  pendingVerificationCount: number;
+  pendingVerificationAmountPaise: number;
+  projectedActiveMonthlyRevenuePaise: number;
 }
 
 export interface DerivedSubscriptionState {
@@ -248,7 +351,12 @@ export interface PlatformSettingsRecord {
   defaultTimezone: string;
   supportEmail: string;
   supportMobile: string;
+  platformUpiEnabled?: boolean;
+  platformUpiId?: string | null;
+  platformUpiPayeeName?: string;
+  platformPaymentInstructions?: string;
   maintenanceMode: boolean;
+  storageQuotaMb?: number;
   updatedAt: string;
 }
 
@@ -270,6 +378,8 @@ export interface ShopUsageSummary {
   activeEmployees: number;
   remainingCustomerSlots: number;
   remainingEmployeeSlots: number;
+  isOverCustomerLimit?: boolean;
+  isOverEmployeeLimit?: boolean;
 }
 
 export interface HealthResponse {
@@ -2666,4 +2776,373 @@ export interface WhatsAppSharePrepareResponse {
   defaultMessage: string;
   whatsappUrl: string | null;
 }
+
+export type OnboardingStepKey =
+  | 'SHOP_PROFILE'
+  | 'SUBSCRIPTION_REVIEW'
+  | 'MILK_PRODUCTS'
+  | 'TEAM_AND_ROUTES'
+  | 'CUSTOMERS'
+  | 'MILK_SUBSCRIPTIONS'
+  | 'BRANDING_AND_LAUNCH';
+
+export type OnboardingStepStatus =
+  | 'COMPLETED'
+  | 'IN_PROGRESS'
+  | 'SKIPPED'
+  | 'PENDING';
+
+export interface OnboardingStepState {
+  stepNumber: number;
+  key: OnboardingStepKey;
+  title: string;
+  description: string;
+  required: boolean;
+  canSkip: boolean;
+  status: OnboardingStepStatus;
+  completedCount?: number;
+  detailText: string;
+  actionPath: string;
+}
+
+export interface ShopOnboardingState {
+  shopId: string;
+  shopName: string;
+  shopCode: string;
+  isOperationalShop: boolean;
+  isLegacyShopWithoutOnboarding: boolean;
+  checklistVisible: boolean;
+  isCompleted: boolean;
+  isDismissed: boolean;
+  currentStep: number;
+  nextIncompleteStep: number | null;
+  completedStepsCount: number;
+  totalStepsCount: number;
+  progressPercent: number;
+  onboarding: {
+    currentStep: number;
+    profileConfirmedAt: string | null;
+    subscriptionReviewedAt: string | null;
+    skippedSteps: OnboardingStepKey[];
+    dismissedAt: string | null;
+    completedAt: string | null;
+    lastSavedAt: string | null;
+  };
+  subscriptionSummary: {
+    planCode: string;
+    planName: string;
+    monthlyPricePaise: number;
+    effectiveStatus: SubscriptionStatus;
+    isTrial: boolean;
+    trialEndsAt: string | null;
+    activeEndDate: string | null;
+    daysRemaining: number;
+    customerLimit: number;
+    employeeLimit: number;
+    pendingPaymentsCount: number;
+  };
+  summary: {
+    activeProductsCount: number;
+    productsWithRateCount: number;
+    productsWithoutRateCount: number;
+    activeEmployeesCount: number;
+    activeRoutesCount: number;
+    scheduledHolidaysCount: number;
+    totalCustomersCount: number;
+    activeOrPausedCustomersCount: number;
+    customersWithOpeningBalanceCount: number;
+    activeOrPausedSubscriptionsCount: number;
+    subscribedCustomersCount: number;
+    hasLogo: boolean;
+    hasShopUpiQrConfigured: boolean;
+    hasCustomWhatsappTemplates: boolean;
+    morningDeliveryEnabled: boolean;
+    eveningDeliveryEnabled: boolean;
+  };
+  steps: OnboardingStepState[];
+  recentProducts: Array<{
+    _id: string;
+    productCode: string;
+    name: string;
+    category: string;
+    baseUnit: string;
+    displayUnit: string;
+    minimumQuantityBase: number;
+    quantityStepBase: number;
+    currentRatePaise: number | null;
+    pricingQuantityBase: number | null;
+  }>;
+  recentEmployees: Array<{
+    _id: string;
+    employeeCode: string;
+    fullName: string;
+    mobile: string;
+    preferredShift: string;
+  }>;
+  recentRoutes: Array<{
+    _id: string;
+    routeCode: string;
+    routeName: string;
+    locality: string;
+  }>;
+  recentCustomers: Array<{
+    _id: string;
+    customerCode: string;
+    fullName: string;
+    mobile: string;
+    locality: string | null;
+    status: string;
+    preferredShift: string;
+    openingBalancePaise: number;
+    openingBalanceType: string;
+  }>;
+}
+
+// Phase 8.9 Platform Analytics & Monitoring Types
+export type AnalyticsPeriodType = 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
+
+export type StorageAlertLevel =
+  | 'NOMINAL'
+  | 'NOTICE_60'
+  | 'WARNING_80'
+  | 'CRITICAL_90'
+  | 'UNKNOWN';
+
+export interface CollectionStorageMetric {
+  name: string;
+  statsAvailable: boolean;
+  unavailableReason: string | null;
+  documentCount: number | null;
+  avgObjSizeBytes: number | null;
+  logicalDataSizeBytes: number | null;
+  compressedStorageSizeBytes: number | null;
+  indexSizeBytes: number | null;
+  totalAllocatedBytes: number | null;
+}
+
+export interface StorageGrowthEstimate {
+  isEstimate: true;
+  methodology: 'OBSERVED_RATE' | 'WORKLOAD_BENCHMARK' | 'UNAVAILABLE';
+  estimatedMonthlyGrowthBytes: number | null;
+  estimatedMonthsRemaining: number | null;
+  projectedUpgradeDateIso: string | null;
+  recommendedTierNote: string;
+}
+
+export interface AdminStorageMonitoringSnapshot {
+  databaseName: string;
+  connected: boolean;
+  statsAvailable: boolean;
+  unavailableReason: string | null;
+  cache: {
+    cached: boolean;
+    cachedAt: string | null;
+    expiresAt: string | null;
+    ttlMinutes: number;
+  };
+  measured: {
+    collectionsCount: number | null;
+    totalDocuments: number | null;
+    logicalDataSizeBytes: number | null;
+    compressedStorageSizeBytes: number | null;
+    indexSizeBytes: number | null;
+    estimatedAtlasFootprintBytes: number | null;
+  };
+  quota: {
+    configuredQuotaMb: number;
+    configuredQuotaBytes: number;
+    utilizationPercent: number | null;
+    remainingCapacityBytes: number | null;
+    alertLevel: StorageAlertLevel;
+    sharedClusterNote: string;
+  };
+  topCollections: CollectionStorageMetric[];
+  collections: CollectionStorageMetric[];
+  growthEstimate: StorageGrowthEstimate;
+}
+
+export interface AdminHealthMonitoringSnapshot {
+  service: string;
+  version: string;
+  environment: string;
+  status: string;
+  ready: boolean;
+  shuttingDown: boolean;
+  uptimeSeconds: number;
+  timestamp: string;
+  database: {
+    state: 'unconfigured' | 'connecting' | 'connected' | 'disconnected' | 'error';
+    configured: boolean;
+    ready: boolean;
+    dbName: string;
+    transactionsSupported: boolean;
+    lastError: string | null;
+  };
+  foundation: {
+    initialized: boolean;
+    ready: boolean;
+    failed: boolean;
+    failureReason: string | null;
+    indexIssuesCount: number;
+  };
+  coldStart: {
+    scope: 'PROCESS_LOCAL';
+    processStartedAt: string;
+    processUptimeSeconds: number;
+    isRecentColdStart: boolean;
+    coldStartWindowSeconds: number;
+    dbConnectDurationMs: number | null;
+    note: string;
+  };
+  apiMetrics: {
+    scope: 'PROCESS_LOCAL';
+    note: string;
+    totalRequests: number;
+    successCount: number;
+    clientErrorCount: number;
+    serverErrorCount: number;
+    errorRatePercent: number | null;
+    sampleCount: number;
+    avgLatencyMs: number | null;
+    p95LatencyMs: number | null;
+    maxLatencyMs: number | null;
+  };
+  recentErrors: Array<{
+    id: string;
+    timestamp: string;
+    statusCode: number;
+    code: string;
+    method: string;
+    path: string;
+    message: string;
+  }>;
+  monitoringScopeNote: string;
+}
+
+export interface OperationalAlertItem {
+  id: string;
+  severity: 'CRITICAL' | 'WARNING' | 'INFO';
+  category: 'STORAGE' | 'SUBSCRIPTIONS' | 'PAYMENTS' | 'DATABASE' | 'READINESS';
+  title: string;
+  description: string;
+  metricText: string;
+  actionPath: string;
+  actionLabel: string;
+}
+
+export interface AdminAnalyticsOverviewResponse {
+  generatedAt: string;
+  cache: {
+    analyticsCached: boolean;
+    analyticsCachedAt: string;
+    analyticsExpiresAt: string;
+    storageCached: boolean;
+    storageCachedAt: string | null;
+    storageExpiresAt: string | null;
+  };
+  range: {
+    period: AnalyticsPeriodType;
+    label: string;
+    timezone: 'Asia/Kolkata';
+    startIso: string;
+    endExclusiveIso: string;
+  };
+  stats: {
+    totalShops: number;
+    activeShops: number;
+    inactiveShops: number;
+    suspendedShops: number;
+    trialShops: number;
+    paidShops: number;
+    gracePeriodShops: number;
+    expiredShops: number;
+  };
+  revenueSummary: AdminSubscriptionRevenueSummary;
+  upcomingRenewals: Array<{
+    shopId: string;
+    shopCode: string;
+    shopName: string;
+    ownerName: string;
+    planName: string;
+    effectiveStatus: SubscriptionStatus;
+    activeEndDate: string;
+    daysRemaining: number;
+  }>;
+  plans: PlanRecord[];
+  business: {
+    totalShops: number;
+    activeShops: number;
+    inactiveShops: number;
+    suspendedShops: number;
+    newlyRegisteredInPeriod: number;
+    trialSubscriptions: number;
+    paidSubscriptions: number;
+    gracePeriodSubscriptions: number;
+    expiredSubscriptions: number;
+    suspendedSubscriptions: number;
+    totalActiveCustomers: number;
+    totalPausedCustomers: number;
+    totalActiveEmployees: number;
+    expiringIn7DaysCount: number;
+    expiringIn14DaysCount: number;
+    trialToPaidConversion: {
+      convertedShopsCount: number;
+      totalTrackedShopsCount: number;
+      conversionRatePercent: number | null;
+    };
+    planDistribution: Array<{
+      planId: string;
+      planCode: string;
+      name: string;
+      monthlyPricePaise: number;
+      isActive: boolean;
+      maxCustomers: number;
+      maxEmployees: number;
+      totalShops: number;
+      trialShops: number;
+      paidActiveShops: number;
+      gracePeriodShops: number;
+      expiredShops: number;
+    }>;
+    monthlyRegistrations: Array<{
+      month: string;
+      label: string;
+      newShopsCount: number;
+    }>;
+  };
+  revenue: {
+    verifiedRevenueTotalPaise: number;
+    verifiedRevenueInPeriodPaise: number;
+    verifiedRevenueThisMonthPaise: number;
+    verifiedPaymentCountTotal: number;
+    verifiedPaymentCountInPeriod: number;
+    pendingVerificationCount: number;
+    pendingVerificationAmountPaise: number;
+    projectedActiveMrrPaise: number;
+    projectedArrPaise: number;
+    planWiseRevenue: Array<{
+      planId: string;
+      planCode: string;
+      name: string;
+      verifiedRevenueTotalPaise: number;
+      verifiedRevenueInPeriodPaise: number;
+      verifiedPaymentCountTotal: number;
+      verifiedPaymentCountInPeriod: number;
+      projectedMrrPaise: number;
+      activePaidShopsCount: number;
+    }>;
+    monthlyTrends: Array<{
+      month: string;
+      label: string;
+      verifiedRevenuePaise: number;
+      verifiedPaymentCount: number;
+      newShopRegistrations: number;
+    }>;
+    separationNote: string;
+  };
+  storage: AdminStorageMonitoringSnapshot;
+  health: AdminHealthMonitoringSnapshot;
+  alerts: OperationalAlertItem[];
+}
+
 

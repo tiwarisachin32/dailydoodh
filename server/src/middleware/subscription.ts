@@ -25,7 +25,9 @@ export async function attachSubscriptionState(
 
     const [subscription, settings] = await Promise.all([
       ShopSubscriptionModel.findOne({ shopId: req.tenantShopId }),
-      PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' }).lean(),
+      PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' })
+        .select('gracePeriodDays')
+        .lean(),
     ]);
 
     const graceDays = settings?.gracePeriodDays ?? DEFAULT_GRACE_PERIOD_DAYS;

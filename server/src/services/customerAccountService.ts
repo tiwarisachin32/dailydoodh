@@ -150,94 +150,51 @@ export function getRefundSourceAllocations(refund: {
   ];
 }
 
-export async function computeAuthoritativeCustomerAccount(
-  shopId: Types.ObjectId | string,
-  customerId: Types.ObjectId | string,
-  session?: ClientSession
-): Promise<AuthoritativeCustomerAccountSnapshot> {
-  const todayIst = getIstBusinessDateString();
+export const CUSTOMER_ACCOUNT_CUSTOMER_SELECT =
+  '_id openingBalanceType openingBalancePaise openingBalanceConsumed openingBalanceAsOfDate';
+export const CUSTOMER_ACCOUNT_LEDGER_SELECT =
+  '_id customerId entryType direction amountPaise postedAt createdAt sourceId businessDate';
+export const CUSTOMER_ACCOUNT_INVOICE_SELECT =
+  '_id customerId invoiceNumber billingMonth invoiceType invoiceStatus issueDate dueDate invoiceTotalPaise postedAt createdAt';
+export const CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT =
+  '_id customerId status direction amountPaise adjustmentNumber adjustmentKind effectiveDate isRefundableCredit createdAt';
+export const CUSTOMER_ACCOUNT_PAYMENT_SELECT =
+  '_id customerId paymentNumber paymentDate amountPaise paymentStatus createdAt';
+export const CUSTOMER_ACCOUNT_ALLOCATION_SELECT =
+  '_id customerId creditSourceType creditSourceId targetType targetId allocatedAmountPaise allocationStatus';
+export const CUSTOMER_ACCOUNT_REFUND_SELECT =
+  '_id customerId sourceCreditType sourceCreditId amountPaise sourceAllocations';
 
-  // Sequential queries when inside MongoDB ClientSession
-  let customer: {
-    _id: Types.ObjectId;
+export interface CustomerAccountRecordInputs {
+  customer: {
+    _id: Types.ObjectId | string;
     openingBalanceType?: unknown;
     openingBalancePaise?: unknown;
     openingBalanceConsumed?: unknown;
     openingBalanceAsOfDate?: unknown;
-  } | null = null;
-  let ledgerEntries: Array<Record<string, unknown>> = [];
-  let invoices: Array<Record<string, unknown>> = [];
-  let adjustments: Array<Record<string, unknown>> = [];
-  let payments: Array<Record<string, unknown>> = [];
-  let allocations: Array<Record<string, unknown>> = [];
-  let refunds: Array<Record<string, unknown>> = [];
+  };
+  ledgerEntries: Array<Record<string, unknown>>;
+  invoices: Array<Record<string, unknown>>;
+  adjustments: Array<Record<string, unknown>>;
+  payments: Array<Record<string, unknown>>;
+  allocations: Array<Record<string, unknown>>;
+  refunds: Array<Record<string, unknown>>;
+  todayIst?: string;
+}
 
-  if (session) {
-    customer = (await CustomerModel.findOne({ _id: customerId, shopId })
-      .session(session)
-      .lean()) as typeof customer;
-    if (!customer) {
-      throw new AppError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found.');
-    }
-    ledgerEntries = (await CustomerLedgerEntryModel.find({ shopId, customerId })
-      .sort({ businessDate: 1, postedAt: 1, _id: 1 })
-      .session(session)
-      .lean()) as unknown as Array<Record<string, unknown>>;
-    invoices = (await InvoiceModel.find({ shopId, customerId })
-      .sort({ issueDate: 1, _id: 1 })
-      .session(session)
-      .lean()) as unknown as Array<Record<string, unknown>>;
-    adjustments = (await FinancialAdjustmentModel.find({ shopId, customerId })
-      .sort({ effectiveDate: 1, _id: 1 })
-      .session(session)
-      .lean()) as unknown as Array<Record<string, unknown>>;
-    payments = (await CustomerPaymentModel.find({ shopId, customerId })
-      .sort({ paymentDate: 1, _id: 1 })
-      .session(session)
-      .lean()) as unknown as Array<Record<string, unknown>>;
-    allocations = (await PaymentAllocationModel.find({
-      shopId,
-      customerId,
-      allocationStatus: ALLOCATION_STATUS.ACTIVE,
-    })
-      .session(session)
-      .lean()) as unknown as Array<Record<string, unknown>>;
-    refunds = (await CustomerRefundModel.find({ shopId, customerId })
-      .session(session)
-      .lean()) as unknown as Array<Record<string, unknown>>;
-  } else {
-    const [cust, led, inv, adj, pay, alloc, ref] = await Promise.all([
-      CustomerModel.findOne({ _id: customerId, shopId }).lean(),
-      CustomerLedgerEntryModel.find({ shopId, customerId })
-        .sort({ businessDate: 1, postedAt: 1, _id: 1 })
-        .lean(),
-      InvoiceModel.find({ shopId, customerId })
-        .sort({ issueDate: 1, _id: 1 })
-        .lean(),
-      FinancialAdjustmentModel.find({ shopId, customerId })
-        .sort({ effectiveDate: 1, _id: 1 })
-        .lean(),
-      CustomerPaymentModel.find({ shopId, customerId })
-        .sort({ paymentDate: 1, _id: 1 })
-        .lean(),
-      PaymentAllocationModel.find({
-        shopId,
-        customerId,
-        allocationStatus: ALLOCATION_STATUS.ACTIVE,
-      }).lean(),
-      CustomerRefundModel.find({ shopId, customerId }).lean(),
-    ]);
-    if (!cust) {
-      throw new AppError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found.');
-    }
-    customer = cust as unknown as typeof customer;
-    ledgerEntries = led as unknown as Array<Record<string, unknown>>;
-    invoices = inv as unknown as Array<Record<string, unknown>>;
-    adjustments = adj as unknown as Array<Record<string, unknown>>;
-    payments = pay as unknown as Array<Record<string, unknown>>;
-    allocations = alloc as unknown as Array<Record<string, unknown>>;
-    refunds = ref as unknown as Array<Record<string, unknown>>;
-  }
+export function computeAuthoritativeCustomerAccountFromRecords(
+  input: CustomerAccountRecordInputs
+): AuthoritativeCustomerAccountSnapshot {
+  const todayIst = input.todayIst ?? getIstBusinessDateString();
+  const {
+    customer,
+    ledgerEntries,
+    invoices,
+    adjustments,
+    payments,
+    allocations,
+    refunds,
+  } = input;
 
   let totalDebitsPaise = 0;
   let totalCreditsPaise = 0;
@@ -306,15 +263,21 @@ export async function computeAuthoritativeCustomerAccount(
   }
 
   const openingBalanceLedgerAnomaly =
-    Boolean(customer!.openingBalanceConsumed) &&
-    customer!.openingBalanceType !== OPENING_BALANCE_TYPES.NONE &&
-    Number(customer!.openingBalancePaise ?? 0) > 0 &&
+    Boolean(customer.openingBalanceConsumed) &&
+    customer.openingBalanceType !== OPENING_BALANCE_TYPES.NONE &&
+    Number(customer.openingBalancePaise ?? 0) > 0 &&
     !hasOpeningLedgerEntry;
 
   // Map active allocations by target & by source
   const allocByTarget = new Map<string, number>();
   const allocBySource = new Map<string, number>();
   for (const al of allocations) {
+    if (
+      al.allocationStatus !== undefined &&
+      al.allocationStatus !== ALLOCATION_STATUS.ACTIVE
+    ) {
+      continue;
+    }
     const tKey = `${al.targetType}:${String(al.targetId)}`;
     allocByTarget.set(
       tKey,
@@ -355,7 +318,7 @@ export async function computeAuthoritativeCustomerAccount(
     openingDuesRemainingPaise += remaining;
     if (remaining > 0) {
       const dueDate =
-        (customer!.openingBalanceAsOfDate as string | null) ??
+        (customer.openingBalanceAsOfDate as string | null) ??
         (od.businessDate ? String(od.businessDate) : null);
       obligations.push({
         targetType: ALLOCATION_TARGET_TYPES.OPENING_DUE,
@@ -612,11 +575,11 @@ export async function computeAuthoritativeCustomerAccount(
     outstandingObligationsPaise - unappliedAdvancePaise === netBalancePaise;
 
   return {
-    customerId: String(customer!._id),
-    openingBalanceType: String(customer!.openingBalanceType),
-    openingBalancePaise: Number(customer!.openingBalancePaise ?? 0),
-    openingBalanceAsOfDate: (customer!.openingBalanceAsOfDate as string | null) ?? null,
-    openingBalanceConsumed: Boolean(customer!.openingBalanceConsumed),
+    customerId: String(customer._id),
+    openingBalanceType: String(customer.openingBalanceType),
+    openingBalancePaise: Number(customer.openingBalancePaise ?? 0),
+    openingBalanceAsOfDate: (customer.openingBalanceAsOfDate as string | null) ?? null,
+    openingBalanceConsumed: Boolean(customer.openingBalanceConsumed),
     openingBalanceLedgerAnomaly,
     openingDuesOriginalPaise,
     openingDuesRemainingPaise,
@@ -643,6 +606,466 @@ export async function computeAuthoritativeCustomerAccount(
     invoiceBalances,
     lastTransactionAt,
   };
+}
+
+const ACCOUNT_BATCH_CUSTOMER_LIMIT = 250;
+
+function extractCustomerIdString(rawId: unknown): string | null {
+  if (rawId === null || rawId === undefined) return null;
+  if (typeof rawId === 'object' && '_id' in rawId) {
+    return String((rawId as { _id: unknown })._id);
+  }
+  return String(rawId);
+}
+
+function groupRecordsByCustomerId(
+  records: Array<Record<string, unknown>>,
+  expectedShopId: Types.ObjectId | string
+): Map<string, Array<Record<string, unknown>>> {
+  const expectedShopStr = String(expectedShopId);
+  const grouped = new Map<string, Array<Record<string, unknown>>>();
+  for (const rec of records) {
+    if (rec.shopId !== undefined && String(rec.shopId) !== expectedShopStr) {
+      continue;
+    }
+    const cid = extractCustomerIdString(rec.customerId);
+    if (!cid) continue;
+    const list = grouped.get(cid);
+    if (list) {
+      list.push(rec);
+    } else {
+      grouped.set(cid, [rec]);
+    }
+  }
+  return grouped;
+}
+
+export async function computeAuthoritativeCustomerAccountsForShop(
+  shopId: Types.ObjectId | string,
+  options?: {
+    session?: ClientSession;
+    preloaded?: {
+      customers?: Array<Record<string, unknown> & { _id: Types.ObjectId | string }>;
+      ledgerEntries?: Array<Record<string, unknown>>;
+      invoices?: Array<Record<string, unknown>>;
+      adjustments?: Array<Record<string, unknown>>;
+      payments?: Array<Record<string, unknown>>;
+      allocations?: Array<Record<string, unknown>>;
+      refunds?: Array<Record<string, unknown>>;
+    };
+  }
+): Promise<Map<string, AuthoritativeCustomerAccountSnapshot>> {
+  const todayIst = getIstBusinessDateString();
+  const session = options?.session;
+  const preloaded = options?.preloaded;
+  const expectedShopStr = String(shopId);
+
+  let customers = preloaded?.customers ?? null;
+  let ledgerEntries = preloaded?.ledgerEntries ?? null;
+  let invoices = preloaded?.invoices ?? null;
+  let adjustments = preloaded?.adjustments ?? null;
+  let payments = preloaded?.payments ?? null;
+  let allocations = preloaded?.allocations ?? null;
+  let refunds = preloaded?.refunds ?? null;
+
+  const hasPreloadedFinanceCollections = Boolean(
+    ledgerEntries ||
+      invoices ||
+      adjustments ||
+      payments ||
+      allocations ||
+      refunds
+  );
+
+  if (!customers) {
+    customers = (await CustomerModel.find({ shopId })
+      .select(CUSTOMER_ACCOUNT_CUSTOMER_SELECT)
+      .session(session ?? null)
+      .lean()) as unknown as typeof customers;
+  }
+
+  const scopedCustomers = (customers ?? []).filter(
+    (c) => c.shopId === undefined || String(c.shopId) === expectedShopStr
+  );
+
+  if (scopedCustomers.length === 0) {
+    return new Map<string, AuthoritativeCustomerAccountSnapshot>();
+  }
+
+  const snapshots = new Map<string, AuthoritativeCustomerAccountSnapshot>();
+
+  // For very large shops without preloaded collections, fetch in bounded customer chunks
+  // to cap Node heap memory while keeping small/medium shops (<=250 customers) at O(1) 7 queries.
+  if (
+    !hasPreloadedFinanceCollections &&
+    scopedCustomers.length > ACCOUNT_BATCH_CUSTOMER_LIMIT
+  ) {
+    for (let i = 0; i < scopedCustomers.length; i += ACCOUNT_BATCH_CUSTOMER_LIMIT) {
+      const custChunk = scopedCustomers.slice(i, i + ACCOUNT_BATCH_CUSTOMER_LIMIT);
+      const custIds = custChunk.map((c) => c._id);
+
+      let chunkLedger: Array<Record<string, unknown>>;
+      let chunkInvoices: Array<Record<string, unknown>>;
+      let chunkAdj: Array<Record<string, unknown>>;
+      let chunkPayments: Array<Record<string, unknown>>;
+      let chunkAlloc: Array<Record<string, unknown>>;
+      let chunkRefunds: Array<Record<string, unknown>>;
+
+      if (session) {
+        chunkLedger = (await CustomerLedgerEntryModel.find({
+          shopId,
+          customerId: { $in: custIds },
+        })
+          .select(CUSTOMER_ACCOUNT_LEDGER_SELECT)
+          .sort({ businessDate: 1, postedAt: 1, _id: 1 })
+          .session(session)
+          .lean()) as unknown as Array<Record<string, unknown>>;
+        chunkInvoices = (await InvoiceModel.find({
+          shopId,
+          customerId: { $in: custIds },
+        })
+          .select(CUSTOMER_ACCOUNT_INVOICE_SELECT)
+          .sort({ issueDate: 1, _id: 1 })
+          .session(session)
+          .lean()) as unknown as Array<Record<string, unknown>>;
+        chunkAdj = (await FinancialAdjustmentModel.find({
+          shopId,
+          customerId: { $in: custIds },
+        })
+          .select(CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT)
+          .sort({ effectiveDate: 1, _id: 1 })
+          .session(session)
+          .lean()) as unknown as Array<Record<string, unknown>>;
+        chunkPayments = (await CustomerPaymentModel.find({
+          shopId,
+          customerId: { $in: custIds },
+        })
+          .select(CUSTOMER_ACCOUNT_PAYMENT_SELECT)
+          .sort({ paymentDate: 1, _id: 1 })
+          .session(session)
+          .lean()) as unknown as Array<Record<string, unknown>>;
+        chunkAlloc = (await PaymentAllocationModel.find({
+          shopId,
+          customerId: { $in: custIds },
+          allocationStatus: ALLOCATION_STATUS.ACTIVE,
+        })
+          .select(CUSTOMER_ACCOUNT_ALLOCATION_SELECT)
+          .session(session)
+          .lean()) as unknown as Array<Record<string, unknown>>;
+        chunkRefunds = (await CustomerRefundModel.find({
+          shopId,
+          customerId: { $in: custIds },
+        })
+          .select(CUSTOMER_ACCOUNT_REFUND_SELECT)
+          .session(session)
+          .lean()) as unknown as Array<Record<string, unknown>>;
+      } else {
+        const [led, inv, adj, pay, alloc, ref] = await Promise.all([
+          CustomerLedgerEntryModel.find({ shopId, customerId: { $in: custIds } })
+            .select(CUSTOMER_ACCOUNT_LEDGER_SELECT)
+            .sort({ businessDate: 1, postedAt: 1, _id: 1 })
+            .lean(),
+          InvoiceModel.find({ shopId, customerId: { $in: custIds } })
+            .select(CUSTOMER_ACCOUNT_INVOICE_SELECT)
+            .sort({ issueDate: 1, _id: 1 })
+            .lean(),
+          FinancialAdjustmentModel.find({ shopId, customerId: { $in: custIds } })
+            .select(CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT)
+            .sort({ effectiveDate: 1, _id: 1 })
+            .lean(),
+          CustomerPaymentModel.find({ shopId, customerId: { $in: custIds } })
+            .select(CUSTOMER_ACCOUNT_PAYMENT_SELECT)
+            .sort({ paymentDate: 1, _id: 1 })
+            .lean(),
+          PaymentAllocationModel.find({
+            shopId,
+            customerId: { $in: custIds },
+            allocationStatus: ALLOCATION_STATUS.ACTIVE,
+          })
+            .select(CUSTOMER_ACCOUNT_ALLOCATION_SELECT)
+            .lean(),
+          CustomerRefundModel.find({ shopId, customerId: { $in: custIds } })
+            .select(CUSTOMER_ACCOUNT_REFUND_SELECT)
+            .lean(),
+        ]);
+        chunkLedger = led as unknown as Array<Record<string, unknown>>;
+        chunkInvoices = inv as unknown as Array<Record<string, unknown>>;
+        chunkAdj = adj as unknown as Array<Record<string, unknown>>;
+        chunkPayments = pay as unknown as Array<Record<string, unknown>>;
+        chunkAlloc = alloc as unknown as Array<Record<string, unknown>>;
+        chunkRefunds = ref as unknown as Array<Record<string, unknown>>;
+      }
+
+      const ledgerByCust = groupRecordsByCustomerId(chunkLedger, shopId);
+      const invoicesByCust = groupRecordsByCustomerId(chunkInvoices, shopId);
+      const adjByCust = groupRecordsByCustomerId(chunkAdj, shopId);
+      const payByCust = groupRecordsByCustomerId(chunkPayments, shopId);
+      const allocByCust = groupRecordsByCustomerId(chunkAlloc, shopId);
+      const refundByCust = groupRecordsByCustomerId(chunkRefunds, shopId);
+
+      for (const cust of custChunk) {
+        const cid = String(cust._id);
+        snapshots.set(
+          cid,
+          computeAuthoritativeCustomerAccountFromRecords({
+            customer: cust,
+            ledgerEntries: ledgerByCust.get(cid) ?? [],
+            invoices: invoicesByCust.get(cid) ?? [],
+            adjustments: adjByCust.get(cid) ?? [],
+            payments: payByCust.get(cid) ?? [],
+            allocations: allocByCust.get(cid) ?? [],
+            refunds: refundByCust.get(cid) ?? [],
+            todayIst,
+          })
+        );
+      }
+    }
+
+    return snapshots;
+  }
+
+  if (session) {
+    if (!ledgerEntries) {
+      ledgerEntries = (await CustomerLedgerEntryModel.find({ shopId })
+        .select(CUSTOMER_ACCOUNT_LEDGER_SELECT)
+        .sort({ businessDate: 1, postedAt: 1, _id: 1 })
+        .session(session)
+        .lean()) as unknown as typeof ledgerEntries;
+    }
+    if (!invoices) {
+      invoices = (await InvoiceModel.find({ shopId })
+        .select(CUSTOMER_ACCOUNT_INVOICE_SELECT)
+        .sort({ issueDate: 1, _id: 1 })
+        .session(session)
+        .lean()) as unknown as typeof invoices;
+    }
+    if (!adjustments) {
+      adjustments = (await FinancialAdjustmentModel.find({ shopId })
+        .select(CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT)
+        .sort({ effectiveDate: 1, _id: 1 })
+        .session(session)
+        .lean()) as unknown as typeof adjustments;
+    }
+    if (!payments) {
+      payments = (await CustomerPaymentModel.find({ shopId })
+        .select(CUSTOMER_ACCOUNT_PAYMENT_SELECT)
+        .sort({ paymentDate: 1, _id: 1 })
+        .session(session)
+        .lean()) as unknown as typeof payments;
+    }
+    if (!allocations) {
+      allocations = (await PaymentAllocationModel.find({
+        shopId,
+        allocationStatus: ALLOCATION_STATUS.ACTIVE,
+      })
+        .select(CUSTOMER_ACCOUNT_ALLOCATION_SELECT)
+        .session(session)
+        .lean()) as unknown as typeof allocations;
+    }
+    if (!refunds) {
+      refunds = (await CustomerRefundModel.find({ shopId })
+        .select(CUSTOMER_ACCOUNT_REFUND_SELECT)
+        .session(session)
+        .lean()) as unknown as typeof refunds;
+    }
+  } else {
+    const [
+      fetchedLedger,
+      fetchedInvoices,
+      fetchedAdj,
+      fetchedPayments,
+      fetchedAlloc,
+      fetchedRefunds,
+    ] = await Promise.all([
+      ledgerEntries
+        ? Promise.resolve(ledgerEntries)
+        : CustomerLedgerEntryModel.find({ shopId })
+            .select(CUSTOMER_ACCOUNT_LEDGER_SELECT)
+            .sort({ businessDate: 1, postedAt: 1, _id: 1 })
+            .lean(),
+      invoices
+        ? Promise.resolve(invoices)
+        : InvoiceModel.find({ shopId })
+            .select(CUSTOMER_ACCOUNT_INVOICE_SELECT)
+            .sort({ issueDate: 1, _id: 1 })
+            .lean(),
+      adjustments
+        ? Promise.resolve(adjustments)
+        : FinancialAdjustmentModel.find({ shopId })
+            .select(CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT)
+            .sort({ effectiveDate: 1, _id: 1 })
+            .lean(),
+      payments
+        ? Promise.resolve(payments)
+        : CustomerPaymentModel.find({ shopId })
+            .select(CUSTOMER_ACCOUNT_PAYMENT_SELECT)
+            .sort({ paymentDate: 1, _id: 1 })
+            .lean(),
+      allocations
+        ? Promise.resolve(allocations)
+        : PaymentAllocationModel.find({
+            shopId,
+            allocationStatus: ALLOCATION_STATUS.ACTIVE,
+          })
+            .select(CUSTOMER_ACCOUNT_ALLOCATION_SELECT)
+            .lean(),
+      refunds
+        ? Promise.resolve(refunds)
+        : CustomerRefundModel.find({ shopId })
+            .select(CUSTOMER_ACCOUNT_REFUND_SELECT)
+            .lean(),
+    ]);
+    ledgerEntries = fetchedLedger as unknown as typeof ledgerEntries;
+    invoices = fetchedInvoices as unknown as typeof invoices;
+    adjustments = fetchedAdj as unknown as typeof adjustments;
+    payments = fetchedPayments as unknown as typeof payments;
+    allocations = fetchedAlloc as unknown as typeof allocations;
+    refunds = fetchedRefunds as unknown as typeof refunds;
+  }
+
+  const ledgerByCust = groupRecordsByCustomerId(ledgerEntries ?? [], shopId);
+  const invoicesByCust = groupRecordsByCustomerId(invoices ?? [], shopId);
+  const adjByCust = groupRecordsByCustomerId(adjustments ?? [], shopId);
+  const payByCust = groupRecordsByCustomerId(payments ?? [], shopId);
+  const allocByCust = groupRecordsByCustomerId(allocations ?? [], shopId);
+  const refundByCust = groupRecordsByCustomerId(refunds ?? [], shopId);
+
+  for (const cust of scopedCustomers) {
+    const cid = String(cust._id);
+    snapshots.set(
+      cid,
+      computeAuthoritativeCustomerAccountFromRecords({
+        customer: cust,
+        ledgerEntries: ledgerByCust.get(cid) ?? [],
+        invoices: invoicesByCust.get(cid) ?? [],
+        adjustments: adjByCust.get(cid) ?? [],
+        payments: payByCust.get(cid) ?? [],
+        allocations: allocByCust.get(cid) ?? [],
+        refunds: refundByCust.get(cid) ?? [],
+        todayIst,
+      })
+    );
+  }
+
+  return snapshots;
+}
+
+export async function computeAuthoritativeCustomerAccount(
+  shopId: Types.ObjectId | string,
+  customerId: Types.ObjectId | string,
+  session?: ClientSession
+): Promise<AuthoritativeCustomerAccountSnapshot> {
+  const todayIst = getIstBusinessDateString();
+
+  // Sequential queries when inside MongoDB ClientSession
+  let customer: {
+    _id: Types.ObjectId;
+    openingBalanceType?: unknown;
+    openingBalancePaise?: unknown;
+    openingBalanceConsumed?: unknown;
+    openingBalanceAsOfDate?: unknown;
+  } | null = null;
+  let ledgerEntries: Array<Record<string, unknown>> = [];
+  let invoices: Array<Record<string, unknown>> = [];
+  let adjustments: Array<Record<string, unknown>> = [];
+  let payments: Array<Record<string, unknown>> = [];
+  let allocations: Array<Record<string, unknown>> = [];
+  let refunds: Array<Record<string, unknown>> = [];
+
+  if (session) {
+    customer = (await CustomerModel.findOne({ _id: customerId, shopId })
+      .select(CUSTOMER_ACCOUNT_CUSTOMER_SELECT)
+      .session(session)
+      .lean()) as typeof customer;
+    if (!customer) {
+      throw new AppError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found.');
+    }
+    ledgerEntries = (await CustomerLedgerEntryModel.find({ shopId, customerId })
+      .select(CUSTOMER_ACCOUNT_LEDGER_SELECT)
+      .sort({ businessDate: 1, postedAt: 1, _id: 1 })
+      .session(session)
+      .lean()) as unknown as Array<Record<string, unknown>>;
+    invoices = (await InvoiceModel.find({ shopId, customerId })
+      .select(CUSTOMER_ACCOUNT_INVOICE_SELECT)
+      .sort({ issueDate: 1, _id: 1 })
+      .session(session)
+      .lean()) as unknown as Array<Record<string, unknown>>;
+    adjustments = (await FinancialAdjustmentModel.find({ shopId, customerId })
+      .select(CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT)
+      .sort({ effectiveDate: 1, _id: 1 })
+      .session(session)
+      .lean()) as unknown as Array<Record<string, unknown>>;
+    payments = (await CustomerPaymentModel.find({ shopId, customerId })
+      .select(CUSTOMER_ACCOUNT_PAYMENT_SELECT)
+      .sort({ paymentDate: 1, _id: 1 })
+      .session(session)
+      .lean()) as unknown as Array<Record<string, unknown>>;
+    allocations = (await PaymentAllocationModel.find({
+      shopId,
+      customerId,
+      allocationStatus: ALLOCATION_STATUS.ACTIVE,
+    })
+      .select(CUSTOMER_ACCOUNT_ALLOCATION_SELECT)
+      .session(session)
+      .lean()) as unknown as Array<Record<string, unknown>>;
+    refunds = (await CustomerRefundModel.find({ shopId, customerId })
+      .select(CUSTOMER_ACCOUNT_REFUND_SELECT)
+      .session(session)
+      .lean()) as unknown as Array<Record<string, unknown>>;
+  } else {
+    const [cust, led, inv, adj, pay, alloc, ref] = await Promise.all([
+      CustomerModel.findOne({ _id: customerId, shopId })
+        .select(CUSTOMER_ACCOUNT_CUSTOMER_SELECT)
+        .lean(),
+      CustomerLedgerEntryModel.find({ shopId, customerId })
+        .select(CUSTOMER_ACCOUNT_LEDGER_SELECT)
+        .sort({ businessDate: 1, postedAt: 1, _id: 1 })
+        .lean(),
+      InvoiceModel.find({ shopId, customerId })
+        .select(CUSTOMER_ACCOUNT_INVOICE_SELECT)
+        .sort({ issueDate: 1, _id: 1 })
+        .lean(),
+      FinancialAdjustmentModel.find({ shopId, customerId })
+        .select(CUSTOMER_ACCOUNT_ADJUSTMENT_SELECT)
+        .sort({ effectiveDate: 1, _id: 1 })
+        .lean(),
+      CustomerPaymentModel.find({ shopId, customerId })
+        .select(CUSTOMER_ACCOUNT_PAYMENT_SELECT)
+        .sort({ paymentDate: 1, _id: 1 })
+        .lean(),
+      PaymentAllocationModel.find({
+        shopId,
+        customerId,
+        allocationStatus: ALLOCATION_STATUS.ACTIVE,
+      })
+        .select(CUSTOMER_ACCOUNT_ALLOCATION_SELECT)
+        .lean(),
+      CustomerRefundModel.find({ shopId, customerId })
+        .select(CUSTOMER_ACCOUNT_REFUND_SELECT)
+        .lean(),
+    ]);
+    if (!cust) {
+      throw new AppError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found.');
+    }
+    customer = cust as unknown as typeof customer;
+    ledgerEntries = led as unknown as Array<Record<string, unknown>>;
+    invoices = inv as unknown as Array<Record<string, unknown>>;
+    adjustments = adj as unknown as Array<Record<string, unknown>>;
+    payments = pay as unknown as Array<Record<string, unknown>>;
+    allocations = alloc as unknown as Array<Record<string, unknown>>;
+    refunds = ref as unknown as Array<Record<string, unknown>>;
+  }
+
+  return computeAuthoritativeCustomerAccountFromRecords({
+    customer: customer!,
+    ledgerEntries,
+    invoices,
+    adjustments,
+    payments,
+    allocations,
+    refunds,
+    todayIst,
+  });
 }
 
 export async function reconcileCustomerAccountBalanceCache(

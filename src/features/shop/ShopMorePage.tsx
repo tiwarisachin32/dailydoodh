@@ -11,11 +11,13 @@ import {
   Repeat,
   Settings,
   ShoppingBag,
+  Sparkles,
   Truck,
   Upload,
   Wallet,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { PWAInstallPrompt } from '../../components/PWAInstallPrompt';
 import { AppShell } from '../../layouts/AppShell';
 
 const ACTIVE_LINKS = [
@@ -98,6 +100,12 @@ const ACTIVE_LINKS = [
     Icon: CreditCard,
   },
   {
+    to: '/shop/setup',
+    title: 'Guided Shop Setup Wizard',
+    description: 'Step-by-step setup checklist for profile, products, team & customers',
+    Icon: Sparkles,
+  },
+  {
     to: '/shop/settings',
     title: 'Shop Settings & Billing Rules',
     description: 'WhatsApp number, UPI details, invoice prefixes & due days',
@@ -138,6 +146,7 @@ export function ShopMorePage() {
               </Link>
             );
           })}
+          <PWAInstallPrompt variant="menu-row" />
         </section>
       </div>
     </AppShell>

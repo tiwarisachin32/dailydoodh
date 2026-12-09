@@ -28,7 +28,11 @@ import {
   isValidMonthString,
 } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
-import { computeAuthoritativeCustomerAccount } from './customerAccountService.ts';
+import {
+  CUSTOMER_ACCOUNT_ALLOCATION_SELECT,
+  CUSTOMER_ACCOUNT_INVOICE_SELECT,
+  computeAuthoritativeCustomerAccountsForShop,
+} from './customerAccountService.ts';
 
 function resolveMonthParam(monthInput?: string): string {
   const todayIst = getIstBusinessDateString();
@@ -51,7 +55,7 @@ export async function getFinanceDashboard(
 
   const [
     customers,
-    allPostedInvoices,
+    allInvoices,
     allActiveAllocations,
     monthPayments,
     monthExpenses,
@@ -66,12 +70,15 @@ export async function getFinanceDashboard(
         '_id customerCode fullName openingBalanceType openingBalancePaise openingBalanceConsumed openingBalanceAsOfDate'
       )
       .lean(),
-    InvoiceModel.find({ shopId, invoiceStatus: INVOICE_STATUS.POSTED }).lean(),
+    InvoiceModel.find({ shopId })
+      .select(CUSTOMER_ACCOUNT_INVOICE_SELECT)
+      .sort({ issueDate: 1, _id: 1 })
+      .lean(),
     PaymentAllocationModel.find({
       shopId,
       allocationStatus: ALLOCATION_STATUS.ACTIVE,
     })
-      .select('creditSourceId targetType targetId allocatedAmountPaise')
+      .select(CUSTOMER_ACCOUNT_ALLOCATION_SELECT)
       .lean(),
     CustomerPaymentModel.find({
       shopId,
@@ -80,7 +87,9 @@ export async function getFinanceDashboard(
         $gte: monthRange.startDate,
         $lt: monthRange.endDateExclusive,
       },
-    }).lean(),
+    })
+      .select('amountPaise paymentMethod')
+      .lean(),
     ExpenseModel.find({
       shopId,
       expenseStatus: EXPENSE_STATUS.POSTED,
@@ -88,14 +97,18 @@ export async function getFinanceDashboard(
         $gte: monthRange.startDate,
         $lt: monthRange.endDateExclusive,
       },
-    }).lean(),
+    })
+      .select('amountPaise')
+      .lean(),
     CustomerRefundModel.find({
       shopId,
       refundDate: {
         $gte: monthRange.startDate,
         $lt: monthRange.endDateExclusive,
       },
-    }).lean(),
+    })
+      .select('amountPaise')
+      .lean(),
     DeliveryItemModel.find({
       shopId,
       deliveryDate: {
@@ -126,8 +139,25 @@ export async function getFinanceDashboard(
       },
       status: DELIVERY_ITEM_STATUS.PENDING,
     }),
-    BillingPeriodModel.findOne({ shopId, billingMonth: targetMonth }).lean(),
+    BillingPeriodModel.findOne({ shopId, billingMonth: targetMonth })
+      .select('status')
+      .lean(),
   ]);
+
+  const accountSnapshots = await computeAuthoritativeCustomerAccountsForShop(
+    shopId,
+    {
+      preloaded: {
+        customers: customers as unknown as Array<
+          Record<string, unknown> & { _id: Types.ObjectId }
+        >,
+        invoices: allInvoices as unknown as Array<Record<string, unknown>>,
+        allocations: allActiveAllocations as unknown as Array<
+          Record<string, unknown>
+        >,
+      },
+    }
+  );
 
   let totalCustomerOutstandingDuesPaise = 0;
   let totalCustomerAdvanceCreditsPaise = 0;
@@ -143,7 +173,8 @@ export async function getFinanceDashboard(
     ) {
       unmigratedOpeningBalancesCount += 1;
     }
-    const snap = await computeAuthoritativeCustomerAccount(shopId, String(cust._id));
+    const snap = accountSnapshots.get(String(cust._id));
+    if (!snap) continue;
     if (snap.netBalancePaise > 0) {
       totalCustomerOutstandingDuesPaise += snap.netBalancePaise;
       customersWithPendingDuesCount += 1;
@@ -168,7 +199,8 @@ export async function getFinanceDashboard(
   let monthBilledAmountPaise = 0;
   let monthPostedInvoicesCount = 0;
 
-  for (const inv of allPostedInvoices) {
+  for (const inv of allInvoices) {
+    if (inv.invoiceStatus !== INVOICE_STATUS.POSTED) continue;
     const invTotal = Number(inv.invoiceTotalPaise ?? 0);
     const remaining = Math.max(
       0,
@@ -272,6 +304,9 @@ export async function getBillingReport(
 
   const [invoices, allocations] = await Promise.all([
     InvoiceModel.find({ shopId, billingMonth: month })
+      .select(
+        '_id shopId customerId billingPeriodId billingMonth invoiceNumber invoiceType invoiceStatus issueDate dueDate periodStartDate periodEndDateExclusive customerSnapshot currency deliverySubtotalPaise additionalChargePaise discountPaise invoiceTotalPaise previousOutstandingSnapshotPaise availableAdvanceSnapshotPaise advanceAppliedPaiseAtIssue deliveredCalendarDaysCount deliveredVisitsCount sourceDeliveryItemCount reissuedFromInvoiceId supplementsInvoiceId version postedAt voidedAt createdAt updatedAt'
+      )
       .sort({ issueDate: 1, invoiceNumber: 1 })
       .lean(),
     PaymentAllocationModel.find({
@@ -366,8 +401,21 @@ export async function getOutstandingDuesReport(
 ) {
   const customers = await CustomerModel.find({ shopId })
     .sort({ customerCode: 1 })
-    .select('_id customerCode fullName mobile status routeId assignedEmployeeId')
+    .select(
+      '_id customerCode fullName mobile status routeId assignedEmployeeId openingBalanceType openingBalancePaise openingBalanceConsumed openingBalanceAsOfDate'
+    )
     .lean();
+
+  const accountSnapshots = await computeAuthoritativeCustomerAccountsForShop(
+    shopId,
+    {
+      preloaded: {
+        customers: customers as unknown as Array<
+          Record<string, unknown> & { _id: Types.ObjectId }
+        >,
+      },
+    }
+  );
 
   const aging = {
     openingDuesPaise: 0,
@@ -382,7 +430,8 @@ export async function getOutstandingDuesReport(
   const rows = [];
 
   for (const cust of customers) {
-    const snap = await computeAuthoritativeCustomerAccount(shopId, String(cust._id));
+    const snap = accountSnapshots.get(String(cust._id));
+    if (!snap) continue;
     if (snap.netBalancePaise <= 0 && snap.outstandingObligationsPaise <= 0) {
       continue;
     }
@@ -452,13 +501,16 @@ export async function getCollectionsReport(params: {
     paymentStatus: PAYMENT_STATUS.POSTED,
     paymentDate: { $gte: fromDate, $lte: toDate },
   })
+    .select(
+      '_id shopId customerId paymentNumber amountPaise currency paymentDate paymentMethod referenceNumber paymentStatus notes collectedByUserId collectedByEmployeeId recordedByUserId version createdAt updatedAt'
+    )
     .sort({ paymentDate: -1, createdAt: -1 })
     .lean();
 
   const payIds = payments.map((p) => p._id);
   const custIds = Array.from(new Set(payments.map((p) => String(p.customerId))));
 
-  const [customers, allocations, invoices] = await Promise.all([
+  const [customers, allocations] = await Promise.all([
     custIds.length > 0
       ? CustomerModel.find({ _id: { $in: custIds }, shopId: params.shopId })
           .select('_id customerCode fullName mobile')
@@ -470,12 +522,28 @@ export async function getCollectionsReport(params: {
           creditSourceType: 'PAYMENT',
           creditSourceId: { $in: payIds },
           allocationStatus: ALLOCATION_STATUS.ACTIVE,
-        }).lean()
+        })
+          .select('creditSourceId targetType targetId allocatedAmountPaise')
+          .lean()
       : [],
-    InvoiceModel.find({ shopId: params.shopId })
-      .select('_id invoiceNumber billingMonth')
-      .lean(),
   ]);
+
+  const invoiceTargetIds = Array.from(
+    new Set(
+      allocations
+        .filter((a) => a.targetType === ALLOCATION_TARGET_TYPES.INVOICE)
+        .map((a) => String(a.targetId))
+    )
+  );
+  const invoices =
+    invoiceTargetIds.length > 0
+      ? await InvoiceModel.find({
+          _id: { $in: invoiceTargetIds },
+          shopId: params.shopId,
+        })
+          .select('_id invoiceNumber billingMonth')
+          .lean()
+      : [];
 
   const custMap = new Map(customers.map((c) => [String(c._id), c]));
   const invMap = new Map(invoices.map((i) => [String(i._id), i]));
@@ -565,14 +633,27 @@ export async function getCollectionsReport(params: {
 export async function getAdvancesReport(shopId: Types.ObjectId | string) {
   const customers = await CustomerModel.find({ shopId })
     .sort({ customerCode: 1 })
-    .select('_id customerCode fullName mobile status')
+    .select(
+      '_id customerCode fullName mobile status openingBalanceType openingBalancePaise openingBalanceConsumed openingBalanceAsOfDate'
+    )
     .lean();
+
+  const accountSnapshots = await computeAuthoritativeCustomerAccountsForShop(
+    shopId,
+    {
+      preloaded: {
+        customers: customers as unknown as Array<
+          Record<string, unknown> & { _id: Types.ObjectId }
+        >,
+      },
+    }
+  );
 
   let totalAdvanceBalancePaise = 0;
   const items = [];
   for (const cust of customers) {
-    const snap = await computeAuthoritativeCustomerAccount(shopId, String(cust._id));
-    if (snap.unappliedAdvancePaise <= 0) continue;
+    const snap = accountSnapshots.get(String(cust._id));
+    if (!snap || snap.unappliedAdvancePaise <= 0) continue;
     totalAdvanceBalancePaise += snap.unappliedAdvancePaise;
     items.push({
       customerId: String(cust._id),
@@ -609,6 +690,9 @@ export async function getExpensesReport(params: {
     expenseStatus: EXPENSE_STATUS.POSTED,
     expenseDate: { $gte: fromDate, $lte: toDate },
   })
+    .select(
+      '_id expenseNumber expenseDate expenseCategoryId categoryNameSnapshot paymentMethod vendorName referenceNumber description expenseStatus amountPaise createdAt updatedAt'
+    )
     .sort({ expenseDate: -1, createdAt: -1 })
     .lean();
 
@@ -765,6 +849,9 @@ export async function getUnbilledDeliveriesReport(
 
   const [items, customers] = await Promise.all([
     DeliveryItemModel.find(filter)
+      .select(
+        '_id customerId productId deliveryDate deliveryShift productNameSnapshot baseUnitSnapshot displayUnitSnapshot deliveredQuantityBase scheduledQuantityBase actualAmountPaise rateStatus billingLockStatus status sourceType'
+      )
       .sort({ deliveryDate: 1, customerId: 1 })
       .lean(),
     CustomerModel.find({ shopId })
@@ -815,7 +902,9 @@ export async function getInvoiceOverdueSummary(
       shopId,
       invoiceStatus: INVOICE_STATUS.POSTED,
       dueDate: { $lt: todayIst },
-    }).lean(),
+    })
+      .select('_id invoiceNumber dueDate invoiceTotalPaise')
+      .lean(),
     PaymentAllocationModel.find({
       shopId,
       targetType: ALLOCATION_TARGET_TYPES.INVOICE,

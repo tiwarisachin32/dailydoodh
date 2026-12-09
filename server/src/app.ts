@@ -7,6 +7,7 @@ import { csrfProtection } from './middleware/csrf.ts';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.ts';
 import { apiRateLimiter } from './middleware/rateLimit.ts';
 import { apiRouter } from './routes/index.ts';
+import { recordApiRequestMetric } from './services/runtimeTelemetryService.ts';
 import { AppError } from './utils/errors.ts';
 import { resolveRequestOrigin } from './utils/requestOrigin.ts';
 
@@ -69,6 +70,15 @@ function createApiAppBase(): express.Express {
   });
   app.use(express.urlencoded({ extended: false, limit: '256kb' }));
   app.use(cookieParser());
+
+  app.use('/api', (_req, res, next) => {
+    const startNs = process.hrtime.bigint();
+    res.on('finish', () => {
+      const elapsedMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
+      recordApiRequestMetric(res.statusCode, elapsedMs);
+    });
+    next();
+  });
 
   app.use('/api', apiRateLimiter, csrfProtection, apiRouter);
   app.use('/api', notFoundHandler);

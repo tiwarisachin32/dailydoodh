@@ -77,10 +77,21 @@ export interface IShop extends Document {
   bankPaymentInstructions?: string | null;
   invoiceFooterNote?: string | null;
   documentBranding?: IShopDocumentBranding;
+  onboarding?: IShopOnboardingState;
   status: ShopStatus;
   activatedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface IShopOnboardingState {
+  currentStep?: number;
+  profileConfirmedAt?: Date | null;
+  subscriptionReviewedAt?: Date | null;
+  skippedSteps?: string[];
+  dismissedAt?: Date | null;
+  completedAt?: Date | null;
+  lastSavedAt?: Date | null;
 }
 
 const shopSchema = new Schema<IShop>(
@@ -356,6 +367,22 @@ const shopSchema = new Schema<IShop>(
             required: false,
             default: undefined,
           },
+        },
+        { _id: false }
+      ),
+      required: false,
+      default: undefined,
+    },
+    onboarding: {
+      type: new Schema<IShopOnboardingState>(
+        {
+          currentStep: { type: Number, min: 1, max: 7, default: 1 },
+          profileConfirmedAt: { type: Date, default: null },
+          subscriptionReviewedAt: { type: Date, default: null },
+          skippedSteps: { type: [String], default: [] },
+          dismissedAt: { type: Date, default: null },
+          completedAt: { type: Date, default: null },
+          lastSavedAt: { type: Date, default: null },
         },
         { _id: false }
       ),

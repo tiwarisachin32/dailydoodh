@@ -29,7 +29,13 @@ import {
 } from '../services/receiptPdfService.ts';
 import { getCustomerAccountStatement } from '../services/customerAccountStatementService.ts';
 import { generateCustomerAccountStatementPdfBuffer } from '../services/customerAccountStatementPdfService.ts';
+import { sanitizeDownloadFilename } from '../utils/pdfShared.ts';
 import { sendSuccess } from '../utils/response.ts';
+
+function getQuery<T>(req: Request): T {
+  return ((req as Request & { validatedQuery?: unknown }).validatedQuery ??
+    req.query) as T;
+}
 
 export async function handlePreviewPayment(req: Request, res: Response) {
   const preview = await previewCustomerPayment(req.tenantShopId!, req.body);
@@ -47,7 +53,7 @@ export async function handleRecordPayment(req: Request, res: Response) {
 }
 
 export async function handleListPayments(req: Request, res: Response) {
-  const q = req.query as {
+  const q = getQuery<{
     customerId?: string;
     fromDate?: string;
     toDate?: string;
@@ -57,7 +63,7 @@ export async function handleListPayments(req: Request, res: Response) {
     search?: string;
     page?: number;
     limit?: number;
-  };
+  }>(req);
   const result = await listPayments({
     shopId: req.tenantShopId!,
     ...q,
@@ -71,7 +77,7 @@ export async function handleListPayments(req: Request, res: Response) {
 }
 
 export async function handleExportPaymentsCsv(req: Request, res: Response) {
-  const q = req.query as {
+  const q = getQuery<{
     customerId?: string;
     fromDate?: string;
     toDate?: string;
@@ -79,7 +85,7 @@ export async function handleExportPaymentsCsv(req: Request, res: Response) {
     paymentStatus?: string;
     collectedByEmployeeId?: string;
     search?: string;
-  };
+  }>(req);
   const result = await listPayments({
     shopId: req.tenantShopId!,
     ...q,
@@ -103,17 +109,18 @@ export async function handleGetPaymentDetail(req: Request, res: Response) {
 }
 
 export async function handleDownloadPaymentPdf(req: Request, res: Response) {
-  const q = req.query as { download?: string };
+  const q = getQuery<{ download?: string }>(req);
   const isDownload = q.download === '1' || q.download === 'true';
   const { buffer, filename } = await generatePaymentReceiptPdfBuffer(
     req.tenantShopId!,
     req.params.id
   );
+  const safeFilename = sanitizeDownloadFilename(filename, '.pdf', 'payment-receipt');
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader(
     'Content-Disposition',
-    `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+    `${isDownload ? 'attachment' : 'inline'}; filename="${safeFilename}"`
   );
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -165,12 +172,12 @@ export async function handleGetCustomerAccountOverview(
 }
 
 export async function handleGetCustomerLedger(req: Request, res: Response) {
-  const q = req.query as {
+  const q = getQuery<{
     fromDate?: string;
     toDate?: string;
     page?: number;
     limit?: number;
-  };
+  }>(req);
   const result = await getCustomerLedgerEntries({
     shopId: req.tenantShopId!,
     customerId: req.params.id,
@@ -197,7 +204,7 @@ export async function handleExportCustomerLedgerCsv(
   req: Request,
   res: Response
 ) {
-  const q = req.query as { fromDate?: string; toDate?: string };
+  const q = getQuery<{ fromDate?: string; toDate?: string }>(req);
   const result = await getCustomerLedgerEntries({
     shopId: req.tenantShopId!,
     customerId: req.params.id,
@@ -211,10 +218,15 @@ export async function handleExportCustomerLedgerCsv(
     openingBalanceBeforeRangePaise: result.openingBalanceBeforeRangePaise,
     items: result.allFilteredItems as unknown as Array<Record<string, unknown>>,
   });
+  const safeFilename = sanitizeDownloadFilename(
+    `dailydoodh-ledger-${result.customer.customerCode}`,
+    '.csv',
+    'dailydoodh-ledger'
+  );
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="dailydoodh-ledger-${result.customer.customerCode}.csv"`
+    `attachment; filename="${safeFilename}"`
   );
   res.status(200).send(csv);
 }
@@ -223,7 +235,7 @@ export async function handleGetCustomerAccountStatement(
   req: Request,
   res: Response
 ) {
-  const q = req.query as { fromDate?: string; toDate?: string };
+  const q = getQuery<{ fromDate?: string; toDate?: string }>(req);
   const statement = await getCustomerAccountStatement({
     shopId: req.tenantShopId!,
     customerId: req.params.id,
@@ -237,11 +249,11 @@ export async function handleDownloadCustomerAccountStatementPdf(
   req: Request,
   res: Response
 ) {
-  const q = req.query as {
+  const q = getQuery<{
     fromDate?: string;
     toDate?: string;
     download?: string;
-  };
+  }>(req);
   const isDownload = q.download === '1' || q.download === 'true';
   const { buffer, filename } = await generateCustomerAccountStatementPdfBuffer({
     shopId: req.tenantShopId!,
@@ -249,11 +261,12 @@ export async function handleDownloadCustomerAccountStatementPdf(
     fromDate: q.fromDate,
     toDate: q.toDate,
   });
+  const safeFilename = sanitizeDownloadFilename(filename, '.pdf', 'account-statement');
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader(
     'Content-Disposition',
-    `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+    `${isDownload ? 'attachment' : 'inline'}; filename="${safeFilename}"`
   );
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -264,7 +277,7 @@ export async function handleListFinancialAdjustments(
   req: Request,
   res: Response
 ) {
-  const q = req.query as { customerId?: string; status?: string };
+  const q = getQuery<{ customerId?: string; status?: string }>(req);
   const items = await listFinancialAdjustments({
     shopId: req.tenantShopId!,
     customerId: q.customerId,
@@ -301,7 +314,7 @@ export async function handleReverseFinancialAdjustment(
 }
 
 export async function handleListCustomerRefunds(req: Request, res: Response) {
-  const q = req.query as { customerId?: string };
+  const q = getQuery<{ customerId?: string }>(req);
   const items = await listCustomerRefunds({
     shopId: req.tenantShopId!,
     customerId: q.customerId,
@@ -323,17 +336,18 @@ export async function handleDownloadCustomerRefundPdf(
   req: Request,
   res: Response
 ) {
-  const q = req.query as { download?: string };
+  const q = getQuery<{ download?: string }>(req);
   const isDownload = q.download === '1' || q.download === 'true';
   const { buffer, filename } = await generateRefundReceiptPdfBuffer(
     req.tenantShopId!,
     req.params.id
   );
+  const safeFilename = sanitizeDownloadFilename(filename, '.pdf', 'refund-receipt');
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader(
     'Content-Disposition',
-    `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+    `${isDownload ? 'attachment' : 'inline'}; filename="${safeFilename}"`
   );
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');

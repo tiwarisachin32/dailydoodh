@@ -16,6 +16,11 @@ export interface IPlatformSettings extends Document {
   defaultTimezone: string;
   supportEmail: string;
   supportMobile: string;
+  platformUpiEnabled: boolean;
+  platformUpiId: string | null;
+  platformUpiPayeeName: string;
+  platformPaymentInstructions: string;
+  storageQuotaMb?: number;
   maintenanceMode: boolean;
   updatedAt: Date;
 }
@@ -71,6 +76,37 @@ const platformSettingsSchema = new Schema<IPlatformSettings>(
       type: String,
       default: '',
       trim: true,
+    },
+    platformUpiEnabled: {
+      type: Boolean,
+      default: false,
+      required: true,
+    },
+    platformUpiId: {
+      type: String,
+      default: null,
+      trim: true,
+      lowercase: true,
+      maxlength: 100,
+    },
+    platformUpiPayeeName: {
+      type: String,
+      default: 'DailyDoodh',
+      trim: true,
+      maxlength: 120,
+    },
+    platformPaymentInstructions: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 500,
+    },
+    storageQuotaMb: {
+      type: Number,
+      default: 512,
+      min: 64,
+      max: 1_000_000,
+      required: false,
     },
     maintenanceMode: {
       type: Boolean,

@@ -510,8 +510,14 @@ export async function getShopDeliverySummary(params: {
   }
 
   const [stops, items] = await Promise.all([
-    DeliveryStopModel.find(stopFilter).lean(),
-    DeliveryItemModel.find(itemFilter).lean(),
+    DeliveryStopModel.find(stopFilter)
+      .select('status assignedEmployeeId')
+      .lean(),
+    DeliveryItemModel.find(itemFilter)
+      .select(
+        'productId productNameSnapshot baseUnitSnapshot displayUnitSnapshot sourceType status rateStatus scheduledQuantityBase deliveredQuantityBase estimatedAmountPaise actualAmountPaise'
+      )
+      .lean(),
   ]);
 
   const stopCounts = {

@@ -418,6 +418,12 @@ vi.mock('../src/models/InvoiceLine.ts', () => ({
 vi.mock('../src/models/PaymentAllocation.ts', () => ({
   PaymentAllocationModel: buildModelMock(() => [], {}),
 }));
+vi.mock('../src/models/SaaSSubscriptionPayment.ts', () => ({
+  SaaSSubscriptionPaymentModel: buildModelMock(() => [], {}),
+}));
+vi.mock('../src/models/ShopSubscriptionHistory.ts', () => ({
+  ShopSubscriptionHistoryModel: buildModelMock(() => [], {}),
+}));
 
 import { createApiApp } from '../src/app.ts';
 import { validateIsolatedTestConfig } from '../src/config/testDatabase.ts';

@@ -270,7 +270,7 @@ export function EmployeeDashboardPage() {
                   aria-label="Select requirement date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
-                  className="min-h-[40px] rounded-xl border border-slate-300 px-3 py-1.5 font-mono text-xs bg-white"
+                  className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm sm:text-xs bg-white"
                 />
               </div>
             </div>
@@ -416,7 +416,7 @@ export function EmployeeDashboardPage() {
               </div>
               <Link
                 to="/employee/deliveries"
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
               >
                 <span>Open Daily Sheet</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -463,10 +463,11 @@ export function EmployeeDashboardPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="search"
+                  enterKeyHint="search"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Search name, code, mobile, locality..."
-                  className="w-full min-h-[42px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-base sm:text-sm focus:border-teal-700 focus:outline-none"
                 />
               </div>
 
@@ -474,7 +475,7 @@ export function EmployeeDashboardPage() {
                 aria-label="Filter by route"
                 value={routeFilter}
                 onChange={(e) => setRouteFilter(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+                className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm sm:text-xs font-medium bg-white"
               >
                 <option value="">All Assigned Routes</option>
                 {dash.assignedRoutes.map((r) => (
@@ -490,7 +491,7 @@ export function EmployeeDashboardPage() {
                 onChange={(e) =>
                   setShiftFilter(e.target.value as 'ALL' | DeliveryShift)
                 }
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+                className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm sm:text-xs font-medium bg-white"
               >
                 <option value="ALL">All Shifts</option>
                 <option value="MORNING">Morning</option>
@@ -633,7 +634,7 @@ export function EmployeeDashboardPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedCustomerForSubs(c)}
-                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <Repeat className="h-3.5 w-3.5 text-teal-700" />
                         <span>View Subscriptions</span>
@@ -642,7 +643,7 @@ export function EmployeeDashboardPage() {
                       {telHref && (
                         <a
                           href={telHref}
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                         >
                           <Phone className="h-3.5 w-3.5" />
                           <span>Call</span>
@@ -653,7 +654,7 @@ export function EmployeeDashboardPage() {
                           href={waHref}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800"
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
                           <span>WhatsApp</span>
@@ -664,7 +665,7 @@ export function EmployeeDashboardPage() {
                           href={mapHref}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-800"
                         >
                           <Navigation className="h-3.5 w-3.5" />
                           <span>Directions</span>
@@ -687,7 +688,7 @@ export function EmployeeDashboardPage() {
           aria-modal="true"
           aria-labelledby="emp-cust-subs-title"
         >
-          <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200">
+          <div className="w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 pb-safe">
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
               <div>
                 <h2
@@ -704,7 +705,7 @@ export function EmployeeDashboardPage() {
                 type="button"
                 onClick={() => setSelectedCustomerForSubs(null)}
                 aria-label="Close"
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>

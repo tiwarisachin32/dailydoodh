@@ -9,6 +9,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ApiClientError,
+  resetApiClientSessionState,
   setUnauthorizedHandler,
 } from '../../services/apiClient';
 import { authApi, type AuthSessionPayload } from '../../services/authApi';
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('loading');
 
   const clearSessionState = useCallback(() => {
+    resetApiClientSessionState();
     setUser(null);
     setShop(null);
     setSubscriptionState(null);
@@ -74,6 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionStatus('authenticated');
     } catch (error) {
       if (error instanceof ApiClientError) {
+        if (error.code === 'SESSION_CHANGED') {
+          return;
+        }
         if (error.statusCode === 401) {
           clearSessionState();
         } else if (error.statusCode === 403) {
@@ -81,8 +86,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSessionStatus((prev) =>
             prev === 'authenticated' ? 'authenticated' : 'unauthenticated'
           );
-        } else if (error.statusCode === 503) {
-          // Do not treat database unavailability as invalid credentials.
+        } else if (
+          error.statusCode === 0 ||
+          error.statusCode >= 500
+        ) {
+          // Treat Render cold-start gateways (502/503/504), timeouts, and network errors as temporary unavailability.
           setSessionStatus((prev) =>
             prev === 'authenticated' ? 'authenticated' : 'service_unavailable'
           );
@@ -104,7 +112,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (identifier: string, password: string): Promise<AuthSessionPayload> => {
+      resetApiClientSessionState();
       await authApi.login(identifier, password);
+      resetApiClientSessionState();
 
       try {
         const verifiedSession = await authApi.getMe();
@@ -130,15 +140,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [clearSessionState, queryClient]
   );
 
-  const setSession = useCallback((payload: AuthSessionPayload) => {
-    setUser(payload.user);
-    setShop(payload.shop);
-    setSubscriptionState(payload.subscriptionState ?? null);
-    setSessionStatus('authenticated');
-    setIsLoading(false);
-  }, []);
+  const setSession = useCallback(
+    (payload: AuthSessionPayload) => {
+      resetApiClientSessionState();
+      queryClient.clear();
+      setUser(payload.user);
+      setShop(payload.shop);
+      setSubscriptionState(payload.subscriptionState ?? null);
+      setSessionStatus('authenticated');
+      setIsLoading(false);
+    },
+    [queryClient]
+  );
 
   const logout = useCallback(async () => {
+    resetApiClientSessionState();
     try {
       await authApi.logout();
     } finally {

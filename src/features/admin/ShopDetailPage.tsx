@@ -41,6 +41,8 @@ export function ShopDetailPage() {
     upiId: '',
   });
   const [tempPassword, setTempPassword] = useState('');
+  const [selectedPlanId, setSelectedPlanId] = useState('');
+  const [subscriptionReason, setSubscriptionReason] = useState('');
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -60,7 +62,14 @@ export function ShopDetailPage() {
         upiId: data.shop.upiId ?? '',
       });
     }
-  }, [data?.shop]);
+    if (data?.subscription?.planId) {
+      const pid =
+        typeof data.subscription.planId === 'object'
+          ? data.subscription.planId._id
+          : data.subscription.planId;
+      setSelectedPlanId(pid);
+    }
+  }, [data?.shop, data?.subscription?.planId]);
 
   function invalidateShopQueries() {
     void queryClient.invalidateQueries({ queryKey: ['admin-shop', id] });
@@ -134,14 +143,17 @@ export function ShopDetailPage() {
 
   const subscriptionMutation = useMutation({
     mutationFn: (payload: {
+      planId?: string;
       extendTrialMonths?: number;
       activateMonths?: number;
+      reason?: string;
     }) => adminApi.updateShopSubscription(id!, payload),
     onSuccess: () => {
+      setSubscriptionReason('');
       invalidateShopQueries();
       setFeedback({
         type: 'success',
-        message: 'Shop subscription schedule updated.',
+        message: 'Shop subscription updated.',
       });
     },
     onError: (err) => {
@@ -151,6 +163,40 @@ export function ShopDetailPage() {
           err instanceof ApiClientError
             ? err.message
             : 'Unable to update subscription.',
+      });
+    },
+  });
+
+  const verifyPaymentMutation = useMutation({
+    mutationFn: (vars: {
+      paymentId: string;
+      action: 'APPROVE' | 'REJECT';
+      rejectionReason?: string;
+    }) =>
+      adminApi.verifySubscriptionPayment(vars.paymentId, {
+        action: vars.action,
+        rejectionReason: vars.rejectionReason,
+      }),
+    onSuccess: (_res, vars) => {
+      invalidateShopQueries();
+      void queryClient.invalidateQueries({
+        queryKey: ['admin-subscription-payments'],
+      });
+      setFeedback({
+        type: 'success',
+        message:
+          vars.action === 'APPROVE'
+            ? 'Payment verified and subscription activated.'
+            : 'Payment submission rejected.',
+      });
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to verify payment.',
       });
     },
   });
@@ -447,15 +493,16 @@ export function ShopDetailPage() {
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt className="text-slate-500">Customer Limit Snapshot</dt>
+                      <dt className="text-slate-500">Customer Usage / Limit</dt>
                       <dd className="font-mono tabular-nums text-slate-900">
+                        {data.usage?.activeOrPausedCustomers ?? 0} /{' '}
                         {data.subscription.customerLimitSnapshot}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt className="text-slate-500">Employee Limit Snapshot</dt>
+                      <dt className="text-slate-500">Employee Usage / Limit</dt>
                       <dd className="font-mono tabular-nums text-slate-900">
-                        {data.employeeCount} /{' '}
+                        {data.usage?.activeEmployees ?? data.employeeCount} /{' '}
                         {data.subscription.employeeLimitSnapshot}
                       </dd>
                     </div>
@@ -466,9 +513,16 @@ export function ShopDetailPage() {
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt className="text-slate-500">Trial Expiry</dt>
+                      <dt className="text-slate-500">
+                        {data.subscription.currentPeriodEnd
+                          ? 'Paid Period Ends'
+                          : 'Trial Expiry'}
+                      </dt>
                       <dd className="font-mono text-xs tabular-nums text-slate-800">
-                        {formatIstDate(data.subscription.trialEndsAt)}
+                        {formatIstDate(
+                          data.subscription.currentPeriodEnd ??
+                            data.subscription.trialEndsAt
+                        )}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
@@ -480,27 +534,80 @@ export function ShopDetailPage() {
                   </dl>
                 )}
 
-                <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                  <button
-                    type="button"
-                    disabled={subscriptionMutation.isPending}
-                    onClick={() =>
-                      subscriptionMutation.mutate({ extendTrialMonths: 1 })
-                    }
-                    className="min-h-[40px] rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    +1 Month Trial
-                  </button>
-                  <button
-                    type="button"
-                    disabled={subscriptionMutation.isPending}
-                    onClick={() =>
-                      subscriptionMutation.mutate({ activateMonths: 1 })
-                    }
-                    className="min-h-[40px] rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700 cursor-pointer"
-                  >
-                    Activate 1 Month Paid
-                  </button>
+                <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+                  {data.plans && data.plans.length > 0 && (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <select
+                        aria-label="Select subscription plan"
+                        value={selectedPlanId}
+                        onChange={(e) => setSelectedPlanId(e.target.value)}
+                        className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900"
+                      >
+                        {data.plans.map((plan) => (
+                          <option key={plan._id} value={plan._id}>
+                            {plan.name} ({formatPaiseToInr(plan.monthlyPricePaise)}/mo ·{' '}
+                            {plan.maxCustomers} cust)
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={
+                          subscriptionMutation.isPending || !selectedPlanId
+                        }
+                        onClick={() =>
+                          subscriptionMutation.mutate({
+                            planId: selectedPlanId,
+                            reason: subscriptionReason.trim() || undefined,
+                          })
+                        }
+                        className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+                      >
+                        Apply Selected Plan
+                      </button>
+                    </div>
+                  )}
+
+                  <input
+                    type="text"
+                    value={subscriptionReason}
+                    onChange={(e) => setSubscriptionReason(e.target.value)}
+                    placeholder="Optional audit note for manual change..."
+                    maxLength={300}
+                    className="min-h-[38px] w-full rounded-xl border border-slate-300 px-3 text-xs"
+                  />
+
+                  <div className="flex flex-wrap gap-2">
+                    {!data.subscription?.currentPeriodStart &&
+                      data.subscription?.status !== 'ACTIVE' && (
+                        <button
+                          type="button"
+                          disabled={subscriptionMutation.isPending}
+                          onClick={() =>
+                            subscriptionMutation.mutate({
+                              extendTrialMonths: 1,
+                              reason: subscriptionReason.trim() || undefined,
+                            })
+                          }
+                          className="min-h-[40px] rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          +1 Month Trial
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      disabled={subscriptionMutation.isPending}
+                      onClick={() =>
+                        subscriptionMutation.mutate({
+                          activateMonths: 1,
+                          reason: subscriptionReason.trim() || undefined,
+                        })
+                      }
+                      className="min-h-[40px] rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700 cursor-pointer"
+                    >
+                      Activate / Extend 1 Month Paid
+                    </button>
+                  </div>
                 </div>
               </section>
 
@@ -549,6 +656,101 @@ export function ShopDetailPage() {
                       : 'Reset Owner Password'}
                   </button>
                 </form>
+              </section>
+
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                <h3 className="text-base font-semibold text-slate-900 mb-3">
+                  Subscription Payments
+                </h3>
+                {!data.subscriptionPayments ||
+                data.subscriptionPayments.length === 0 ? (
+                  <p className="text-sm text-slate-500">
+                    No subscription payments submitted yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 text-xs">
+                    {data.subscriptionPayments.map((payment) => (
+                      <li key={payment._id} className="py-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-semibold text-slate-900">
+                            {payment.utrReference}
+                          </span>
+                          <StatusText status={payment.status} />
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>
+                            {payment.planNameSnapshot} ({payment.billingMonths} mo)
+                          </span>
+                          <span className="font-mono font-semibold text-slate-900">
+                            {formatPaiseToInr(payment.amountPaise)}
+                          </span>
+                        </div>
+                        {payment.status === 'PENDING_VERIFICATION' && (
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={verifyPaymentMutation.isPending}
+                              onClick={() =>
+                                verifyPaymentMutation.mutate({
+                                  paymentId: payment._id,
+                                  action: 'APPROVE',
+                                })
+                              }
+                              className="min-h-[32px] rounded-lg bg-teal-700 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                            >
+                              Approve UTR
+                            </button>
+                            <button
+                              type="button"
+                              disabled={verifyPaymentMutation.isPending}
+                              onClick={() =>
+                                verifyPaymentMutation.mutate({
+                                  paymentId: payment._id,
+                                  action: 'REJECT',
+                                  rejectionReason:
+                                    'UTR payment not matched in platform bank statement.',
+                                })
+                              }
+                              className="min-h-[32px] rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                <h3 className="text-base font-semibold text-slate-900 mb-3">
+                  Subscription History
+                </h3>
+                {!data.subscriptionHistory ||
+                data.subscriptionHistory.length === 0 ? (
+                  <p className="text-sm text-slate-500">
+                    No subscription history yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 text-xs">
+                    {data.subscriptionHistory.map((item) => (
+                      <li key={item._id} className="py-2.5 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-800">
+                            {item.eventType.replaceAll('_', ' ')}
+                          </span>
+                          <span className="font-mono text-slate-500 tabular-nums">
+                            {formatIstDate(item.createdAt, true)}
+                          </span>
+                        </div>
+                        {item.reason && (
+                          <p className="text-slate-600">{item.reason}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </section>
 
               <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">

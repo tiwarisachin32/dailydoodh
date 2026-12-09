@@ -405,13 +405,28 @@ export function formatPaymentMethodPdfLabel(method: string | null | undefined): 
   }
 }
 
+export function sanitizeDownloadFilename(
+  rawName: string,
+  extension = '.pdf',
+  fallbackBase = 'document'
+): string {
+  const cleaned = rawName
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/\.{2,}/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const base = cleaned || fallbackBase;
+  const normalizedExt = extension.startsWith('.') ? extension : `.${extension}`;
+  return base.toLowerCase().endsWith(normalizedExt.toLowerCase())
+    ? base
+    : `${base}${normalizedExt}`;
+}
+
 export function sanitizePdfFilename(
   rawName: string,
   fallbackBase = 'document'
 ): string {
-  const cleaned = rawName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
-  const base = cleaned || fallbackBase;
-  return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`;
+  return sanitizeDownloadFilename(rawName, '.pdf', fallbackBase);
 }
 
 export interface ResolvedPdfShopContext {

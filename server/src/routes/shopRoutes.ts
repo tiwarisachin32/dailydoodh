@@ -69,6 +69,9 @@ import {
   getShopDashboard,
   getShopProfile,
   getShopSubscription,
+  handleGetShopOnboarding,
+  handleUpdateShopOnboarding,
+  submitShopSubscriptionPaymentHandler,
   updateShopProfile,
 } from '../controllers/shopController.ts';
 import {
@@ -199,6 +202,7 @@ import {
   shopDeliverySummaryQuerySchema,
   shopEmployeeLeavesQuerySchema,
   shopHolidaysQuerySchema,
+  submitShopSubscriptionPaymentSchema,
   subscriptionOverviewQuerySchema,
   updateCustomerDeliveryExceptionSchema,
   updateCustomerSchema,
@@ -214,6 +218,7 @@ import {
   updateRouteSchema,
   updateRouteStatusSchema,
   updateShopHolidaySchema,
+  updateShopOnboardingSchema,
   updateShopProfileSchema,
   updateDocumentSettingsSchema,
   updateTemporaryAssignmentSchema,
@@ -381,7 +386,20 @@ shopRouter.get(
 );
 
 shopRouter.get('/subscription', asyncHandler(getShopSubscription));
+shopRouter.post(
+  '/subscription/payments',
+  validateRequest({ body: submitShopSubscriptionPaymentSchema }),
+  asyncHandler(submitShopSubscriptionPaymentHandler)
+);
 shopRouter.get('/dashboard', asyncHandler(getShopDashboard));
+
+// Phase 8.8: Guided Shop Onboarding & Setup Checklist
+shopRouter.get('/onboarding', asyncHandler(handleGetShopOnboarding));
+shopRouter.patch(
+  '/onboarding',
+  validateRequest({ body: updateShopOnboardingSchema }),
+  asyncHandler(handleUpdateShopOnboarding)
+);
 
 // ---------------------------------------------------------------------------
 // Customer Routes (static paths registered before /:id)

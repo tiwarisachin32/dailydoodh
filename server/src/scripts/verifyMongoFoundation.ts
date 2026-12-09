@@ -47,9 +47,11 @@ import {
   PlatformSettingsModel,
   ProductModel,
   ProductPriceModel,
+  SaaSSubscriptionPaymentModel,
   ShopCounterModel,
   ShopHolidayModel,
   ShopModel,
+  ShopSubscriptionHistoryModel,
   ShopSubscriptionModel,
   TemporaryDeliveryAssignmentModel,
   UserModel,
@@ -154,6 +156,8 @@ async function run(): Promise<void> {
       ExpenseModel,
       FinancialOperationRequestModel,
       FinancialAuditEventModel,
+      SaaSSubscriptionPaymentModel,
+      ShopSubscriptionHistoryModel,
     ]);
     const verifiedCount = indexEntries.filter((e) => e.status === 'verified').length;
     const createdCount = indexEntries.filter((e) => e.status === 'created').length;

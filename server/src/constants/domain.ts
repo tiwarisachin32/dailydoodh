@@ -120,6 +120,8 @@ export const DEFAULT_PLANS = [
   {
     planCode: 'BASIC',
     name: 'Basic',
+    description:
+      'Starter plan for small neighbourhood dairy shops managing up to 100 customers.',
     monthlyPricePaise: 9900,
     maxCustomers: 100,
     maxEmployees: 3,
@@ -135,6 +137,8 @@ export const DEFAULT_PLANS = [
   {
     planCode: 'PROFESSIONAL',
     name: 'Professional',
+    description:
+      'Growth plan for expanding dairy routes with up to 500 customers and 10 riders.',
     monthlyPricePaise: 24900,
     maxCustomers: 500,
     maxEmployees: 10,
@@ -150,6 +154,8 @@ export const DEFAULT_PLANS = [
   {
     planCode: 'BUSINESS',
     name: 'Business',
+    description:
+      'Full-scale dairy operations plan supporting up to 2,000 customers and 30 delivery staff.',
     monthlyPricePaise: 49900,
     maxCustomers: 2000,
     maxEmployees: 30,
@@ -805,4 +811,41 @@ export const FINANCIAL_AUDIT_EVENT_TYPES = {
 
 export type FinancialAuditEventType =
   (typeof FINANCIAL_AUDIT_EVENT_TYPES)[keyof typeof FINANCIAL_AUDIT_EVENT_TYPES];
+
+// ---------------------------------------------------------------------------
+// Phase 8.7: SaaS Subscription Billing & Manual UPI Payment Verification
+// ---------------------------------------------------------------------------
+
+export const SAAS_PAYMENT_STATUS = {
+  PENDING_VERIFICATION: 'PENDING_VERIFICATION',
+  VERIFIED: 'VERIFIED',
+  REJECTED: 'REJECTED',
+} as const;
+
+export type SaasPaymentStatus =
+  (typeof SAAS_PAYMENT_STATUS)[keyof typeof SAAS_PAYMENT_STATUS];
+
+export const SAAS_PAYMENT_REQUEST_TYPE = {
+  NEW_PAID: 'NEW_PAID',
+  RENEWAL: 'RENEWAL',
+  UPGRADE: 'UPGRADE',
+  DOWNGRADE: 'DOWNGRADE',
+} as const;
+
+export type SaasPaymentRequestType =
+  (typeof SAAS_PAYMENT_REQUEST_TYPE)[keyof typeof SAAS_PAYMENT_REQUEST_TYPE];
+
+export const SUBSCRIPTION_HISTORY_EVENT_TYPES = {
+  TRIAL_STARTED: 'TRIAL_STARTED',
+  PAYMENT_SUBMITTED: 'PAYMENT_SUBMITTED',
+  PAYMENT_VERIFIED_ACTIVATED: 'PAYMENT_VERIFIED_ACTIVATED',
+  PAYMENT_REJECTED: 'PAYMENT_REJECTED',
+  PLAN_CHANGED: 'PLAN_CHANGED',
+  STATUS_CHANGED: 'STATUS_CHANGED',
+  TRIAL_EXTENDED: 'TRIAL_EXTENDED',
+  SUBSCRIPTION_ACTIVATED_MANUAL: 'SUBSCRIPTION_ACTIVATED_MANUAL',
+} as const;
+
+export type SubscriptionHistoryEventType =
+  (typeof SUBSCRIPTION_HISTORY_EVENT_TYPES)[keyof typeof SUBSCRIPTION_HISTORY_EVENT_TYPES];
 

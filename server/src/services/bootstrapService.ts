@@ -46,9 +46,11 @@ import {
   PlatformSettingsModel,
   ProductModel,
   ProductPriceModel,
+  SaaSSubscriptionPaymentModel,
   ShopCounterModel,
   ShopHolidayModel,
   ShopModel,
+  ShopSubscriptionHistoryModel,
   ShopSubscriptionModel,
   TemporaryDeliveryAssignmentModel,
   UserModel,
@@ -351,7 +353,9 @@ export async function verifyLiveDatabaseFoundation(options?: {
         ExpenseModel,
         FinancialOperationRequestModel,
         FinancialAuditEventModel,
-      ]);
+        SaaSSubscriptionPaymentModel,
+        ShopSubscriptionHistoryModel,
+      ].filter(Boolean));
     }
 
     const indexIssues = indexes.filter(

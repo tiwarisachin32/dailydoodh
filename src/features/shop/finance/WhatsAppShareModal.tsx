@@ -216,7 +216,7 @@ export function WhatsAppShareModal({
       aria-modal="true"
       aria-label={target.titleHint ?? 'Share via WhatsApp'}
     >
-      <div className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden">
+      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 bg-slate-50/70">
           <div className="min-w-0 flex items-center gap-2.5">
@@ -236,7 +236,7 @@ export function WhatsAppShareModal({
             type="button"
             onClick={onClose}
             aria-label="Close WhatsApp share modal"
-            className="p-2 rounded-lg text-slate-500 hover:bg-slate-200/70 cursor-pointer"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/70 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -264,7 +264,7 @@ export function WhatsAppShareModal({
               <button
                 type="button"
                 onClick={() => void prepareQuery.refetch()}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Retry</span>
@@ -462,7 +462,7 @@ export function WhatsAppShareModal({
                       type="button"
                       disabled={isDownloadingPdf}
                       onClick={() => void handleDownloadPdf()}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
                       <span>
@@ -475,7 +475,7 @@ export function WhatsAppShareModal({
                         type="button"
                         disabled={isSharingFile || !messageText.trim()}
                         onClick={() => void handleSharePdfOnDevice()}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-teal-700 bg-teal-700 px-3.5 font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-700 bg-teal-700 px-3.5 font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                       >
                         <Share2 className="h-4 w-4" aria-hidden="true" />
                         <span>
@@ -506,11 +506,11 @@ export function WhatsAppShareModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="border-t border-slate-200 bg-slate-50/70 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="border-t border-slate-200 bg-slate-50/70 px-5 py-3.5 pb-safe flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             Close
           </button>
@@ -521,7 +521,7 @@ export function WhatsAppShareModal({
                 type="button"
                 disabled={!messageText.trim()}
                 onClick={() => void handleCopyMessage()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
               >
                 {copied ? (
                   <>
@@ -541,7 +541,7 @@ export function WhatsAppShareModal({
                   href={waLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
                   <span>Open WhatsApp</span>
@@ -551,7 +551,7 @@ export function WhatsAppShareModal({
                 <button
                   type="button"
                   disabled
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-300 px-4 text-xs font-semibold text-slate-600 cursor-not-allowed"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-300 px-4 text-xs font-semibold text-slate-600 cursor-not-allowed"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
                   <span>Open WhatsApp</span>

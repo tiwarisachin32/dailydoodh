@@ -40,6 +40,7 @@ import {
   PRODUCT_DISPLAY_UNITS,
   PRODUCT_STATUS,
   ROUTE_STATUS,
+  SAAS_PAYMENT_STATUS,
   SHOP_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
   SUBSCRIPTION_FREQUENCIES,
@@ -48,7 +49,7 @@ import {
   TEMPORARY_ASSIGNMENT_SCOPES,
   WEEKDAYS,
 } from '../constants/domain.ts';
-import { validateUpiId } from '../services/upiQrService.ts';
+import { hasSafePlainText, validateUpiId } from '../services/upiQrService.ts';
 
 const mobileSchema = z
   .string()
@@ -120,7 +121,17 @@ export const createShopSchema = z
     city: z.string().trim().min(2).max(100),
     state: z.string().trim().min(2).max(100),
     postalCode: z.string().trim().min(4).max(12),
-    upiId: z.string().trim().max(100).optional().or(z.literal('')),
+    upiId: z
+      .string()
+      .trim()
+      .max(100, 'UPI ID must be 100 characters or fewer.')
+      .refine((val) => {
+        if (!val) return true;
+        return validateUpiId(val).valid;
+      }, 'Enter a valid UPI ID (for example, dairyshop@okicici).')
+      .optional()
+      .or(z.literal('')),
+    planId: objectIdSchema.optional(),
     initialPassword: z.string().min(8).max(128),
   })
   .strict();
@@ -165,6 +176,12 @@ export const createPlanSchema = z
       .max(32)
       .regex(/^[A-Za-z0-9_-]+$/, 'Plan code may contain letters, numbers, - and _'),
     name: z.string().trim().min(2).max(80),
+    description: z
+      .string()
+      .trim()
+      .max(300)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in description.')
+      .optional(),
     monthlyPricePaise: z.number().int().min(0).max(10_000_000),
     maxCustomers: z.number().int().min(1).max(1_000_000),
     maxEmployees: z.number().int().min(1).max(10_000),
@@ -177,6 +194,12 @@ export const createPlanSchema = z
 export const updatePlanSchema = z
   .object({
     name: z.string().trim().min(2).max(80).optional(),
+    description: z
+      .string()
+      .trim()
+      .max(300)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in description.')
+      .optional(),
     monthlyPricePaise: z.number().int().min(0).max(10_000_000).optional(),
     maxCustomers: z.number().int().min(1).max(1_000_000).optional(),
     maxEmployees: z.number().int().min(1).max(10_000).optional(),
@@ -200,6 +223,12 @@ export const updateSubscriptionAdminSchema = z
       .optional(),
     extendTrialMonths: z.number().int().min(1).max(12).optional(),
     activateMonths: z.number().int().min(1).max(24).optional(),
+    reason: z
+      .string()
+      .trim()
+      .max(300)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in reason.')
+      .optional(),
   })
   .strict();
 
@@ -210,7 +239,117 @@ export const updatePlatformSettingsSchema = z
     gracePeriodDays: z.number().int().min(0).max(60).optional(),
     supportEmail: z.string().trim().email().max(160).or(z.literal('')).optional(),
     supportMobile: z.string().trim().max(20).optional(),
+    platformUpiEnabled: z.boolean().optional(),
+    platformUpiId: z
+      .string()
+      .trim()
+      .max(100, 'Platform UPI ID must be 100 characters or fewer.')
+      .refine((val) => {
+        if (!val) return true;
+        return validateUpiId(val).valid;
+      }, 'Enter a valid UPI ID (for example, dailydoodh@okicici).')
+      .nullable()
+      .optional()
+      .or(z.literal('')),
+    platformUpiPayeeName: z
+      .string()
+      .trim()
+      .min(2, 'Platform payee name must be at least 2 characters.')
+      .max(120)
+      .refine((val) => hasSafePlainText(val), 'Invalid characters in payee name.')
+      .optional(),
+    platformPaymentInstructions: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (val) => !val || hasSafePlainText(val),
+        'Invalid characters in payment instructions.'
+      )
+      .optional(),
     maintenanceMode: z.boolean().optional(),
+    storageQuotaMb: z.number().int().min(64).max(1_000_000).optional(),
+  })
+  .strict();
+
+export const submitShopSubscriptionPaymentSchema = z
+  .object({
+    planId: objectIdSchema.optional(),
+    billingMonths: z.number().int().min(1).max(12).default(1),
+    utrReference: z
+      .string()
+      .trim()
+      .min(8, 'UTR / transaction reference must be at least 8 characters.')
+      .max(64, 'UTR / transaction reference must be 64 characters or fewer.')
+      .regex(
+        /^[A-Za-z0-9\s-]{8,64}$/,
+        'UTR reference may only contain letters, numbers, spaces, and hyphens.'
+      ),
+    paidDate: businessDateSchema.optional().or(z.literal('')),
+    notes: z
+      .string()
+      .trim()
+      .max(300)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in notes.')
+      .optional(),
+    idempotencyKey: z
+      .string()
+      .trim()
+      .min(4)
+      .max(120)
+      .regex(/^[A-Za-z0-9_.:-]+$/, 'Invalid idempotency key.')
+      .optional(),
+  })
+  .strict();
+
+export const verifySaasSubscriptionPaymentSchema = z
+  .object({
+    action: z.enum(['APPROVE', 'REJECT']),
+    verificationNotes: z
+      .string()
+      .trim()
+      .max(300)
+      .refine(
+        (val) => !val || hasSafePlainText(val),
+        'Invalid characters in verification notes.'
+      )
+      .optional(),
+    rejectionReason: z
+      .string()
+      .trim()
+      .max(300)
+      .refine(
+        (val) => !val || hasSafePlainText(val),
+        'Invalid characters in rejection reason.'
+      )
+      .optional(),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (
+      val.action === 'REJECT' &&
+      (!val.rejectionReason || val.rejectionReason.trim().length < 3)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['rejectionReason'],
+        message: 'Provide a clear rejection reason (at least 3 characters).',
+      });
+    }
+  });
+
+export const adminSaasPaymentsQuerySchema = z
+  .object({
+    status: z
+      .enum([
+        'ALL',
+        SAAS_PAYMENT_STATUS.PENDING_VERIFICATION,
+        SAAS_PAYMENT_STATUS.VERIFIED,
+        SAAS_PAYMENT_STATUS.REJECTED,
+      ])
+      .default('ALL'),
+    shopId: objectIdSchema.optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
   })
   .strict();
 
@@ -304,6 +443,29 @@ export const updateShopProfileSchema = z
       .nullable()
       .optional()
       .or(z.literal('')),
+  })
+  .strict();
+
+export const ONBOARDING_STEP_KEYS = [
+  'SHOP_PROFILE',
+  'SUBSCRIPTION_REVIEW',
+  'MILK_PRODUCTS',
+  'TEAM_AND_ROUTES',
+  'CUSTOMERS',
+  'MILK_SUBSCRIPTIONS',
+  'BRANDING_AND_LAUNCH',
+] as const;
+
+export const updateShopOnboardingSchema = z
+  .object({
+    currentStep: z.number().int().min(1).max(7).optional(),
+    confirmProfile: z.boolean().optional(),
+    markSubscriptionReviewed: z.boolean().optional(),
+    skipStep: z.enum(ONBOARDING_STEP_KEYS).optional(),
+    unskipStep: z.enum(ONBOARDING_STEP_KEYS).optional(),
+    dismissChecklist: z.boolean().optional(),
+    resumeChecklist: z.boolean().optional(),
+    completeOnboarding: z.boolean().optional(),
   })
   .strict();
 
@@ -2146,6 +2308,23 @@ export const whatsappSharePrepareQuerySchema = z
     customerId: objectIdSchema.optional(),
     fromDate: businessDateSchema.optional(),
     toDate: businessDateSchema.optional(),
+  })
+  .strict();
+
+export const adminAnalyticsQuerySchema = z
+  .object({
+    period: z.enum(['MONTHLY', 'QUARTERLY', 'ANNUAL']).optional(),
+    month: monthStringSchema.optional(),
+    quarter: z.coerce.number().int().min(1).max(4).optional(),
+    year: z.coerce.number().int().min(2020).max(2100).optional(),
+    refresh: z.enum(['true', 'false', '1', '0']).optional(),
+    storageRefresh: z.enum(['true', 'false', '1', '0']).optional(),
+  })
+  .strict();
+
+export const adminStorageQuerySchema = z
+  .object({
+    refresh: z.enum(['true', 'false', '1', '0']).optional(),
   })
   .strict();
 

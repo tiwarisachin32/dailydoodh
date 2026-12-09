@@ -227,6 +227,12 @@ vi.mock('../src/models/PlatformSettings.ts', () => ({
 vi.mock('../src/models/AuditLog.ts', () => ({
   AuditLogModel: buildModelMock(() => stores.auditLogs, { safeMetadata: {} }),
 }));
+vi.mock('../src/models/SaaSSubscriptionPayment.ts', () => ({
+  SaaSSubscriptionPaymentModel: buildModelMock(() => [], {}),
+}));
+vi.mock('../src/models/ShopSubscriptionHistory.ts', () => ({
+  ShopSubscriptionHistoryModel: buildModelMock(() => [], {}),
+}));
 
 import { createApiApp } from '../src/app.ts';
 import { env } from '../src/config/env.ts';

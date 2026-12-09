@@ -1,4 +1,6 @@
 import type { CookieOptions, Request, Response } from 'express';
+import mongoose from 'mongoose';
+import { isDatabaseConnected } from '../config/database.ts';
 import { env } from '../config/env.ts';
 import {
   DEFAULT_GRACE_PERIOD_DAYS,
@@ -6,13 +8,14 @@ import {
 } from '../constants/domain.ts';
 import { PlatformSettingsModel } from '../models/PlatformSettings.ts';
 import { ShopSubscriptionModel } from '../models/ShopSubscription.ts';
+import { UserModel } from '../models/User.ts';
 import { recordAuditLog } from '../services/auditService.ts';
 import {
   changeUserPassword,
   loginWithCredentials,
 } from '../services/authService.ts';
 import { deriveEffectiveSubscriptionState } from '../services/subscriptionService.ts';
-import { parseDurationToMs } from '../utils/jwt.ts';
+import { parseDurationToMs, verifyAuthToken } from '../utils/jwt.ts';
 import { isTrustedHttpsRequest } from '../utils/requestOrigin.ts';
 import { sendSuccess } from '../utils/response.ts';
 
@@ -88,14 +91,27 @@ export async function logout(req: Request, res: Response): Promise<void> {
   applyNoStoreHeaders(res);
   res.clearCookie(env.cookieName, clearOpts as CookieOptions);
 
-  if (req.auth?.user) {
-    await recordAuditLog({
-      shopId: req.auth.user.shopId,
-      actorUserId: req.auth.user._id,
-      action: 'USER_LOGOUT',
-      entityType: 'User',
-      entityId: String(req.auth.user._id),
-    }).catch(() => {});
+  const token = req.cookies?.[env.cookieName] as string | undefined;
+  if (token && isDatabaseConnected()) {
+    try {
+      const decoded = verifyAuthToken(token);
+      if (mongoose.Types.ObjectId.isValid(decoded.sub)) {
+        const user = await UserModel.findById(decoded.sub);
+        if (user && (user.tokenVersion ?? 0) === decoded.tokenVersion) {
+          user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+          await user.save();
+          await recordAuditLog({
+            shopId: user.shopId,
+            actorUserId: user._id,
+            action: 'USER_LOGOUT',
+            entityType: 'User',
+            entityId: String(user._id),
+          }).catch(() => {});
+        }
+      }
+    } catch {
+      // Expired/malformed cookie or unavailable DB must not prevent logout cookie clearing
+    }
   }
 
   sendSuccess(res, { loggedOut: true });

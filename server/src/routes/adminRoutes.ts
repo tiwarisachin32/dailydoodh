@@ -3,12 +3,16 @@ import { USER_ROLES } from '../constants/domain.ts';
 import {
   createPlan,
   createShop,
+  getAdminAnalytics,
   getAdminDashboard,
+  getAdminHealthMonitoring,
+  getAdminStorageMonitoring,
   getCounterIntegrityReport,
   getPlatformSettings,
   getShopDetail,
   listPlans,
   listShops,
+  listSubscriptionPayments,
   listSubscriptions,
   resetShopOwnerAccess,
   updatePlan,
@@ -16,6 +20,7 @@ import {
   updateShop,
   updateShopStatus,
   updateShopSubscription,
+  verifySubscriptionPaymentHandler,
 } from '../controllers/adminController.ts';
 import {
   authenticate,
@@ -26,6 +31,9 @@ import { requireDatabase } from '../middleware/dbReady.ts';
 import { validateRequest } from '../middleware/validate.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
 import {
+  adminAnalyticsQuerySchema,
+  adminSaasPaymentsQuerySchema,
+  adminStorageQuerySchema,
   createPlanSchema,
   createShopSchema,
   idParamSchema,
@@ -37,6 +45,7 @@ import {
   updateShopAdminSchema,
   updateShopStatusSchema,
   updateSubscriptionAdminSchema,
+  verifySaasSubscriptionPaymentSchema,
 } from '../validators/schemas.ts';
 
 export const adminRouter = Router();
@@ -49,6 +58,20 @@ adminRouter.use(
 );
 
 adminRouter.get('/dashboard', asyncHandler(getAdminDashboard));
+
+adminRouter.get(
+  '/analytics',
+  validateRequest({ query: adminAnalyticsQuerySchema }),
+  asyncHandler(getAdminAnalytics)
+);
+
+adminRouter.get(
+  '/analytics/storage',
+  validateRequest({ query: adminStorageQuerySchema }),
+  asyncHandler(getAdminStorageMonitoring)
+);
+
+adminRouter.get('/analytics/health', asyncHandler(getAdminHealthMonitoring));
 
 adminRouter.get(
   '/shops',
@@ -109,6 +132,21 @@ adminRouter.patch(
     body: updateSubscriptionAdminSchema,
   }),
   asyncHandler(updateShopSubscription)
+);
+
+adminRouter.get(
+  '/subscription-payments',
+  validateRequest({ query: adminSaasPaymentsQuerySchema }),
+  asyncHandler(listSubscriptionPayments)
+);
+
+adminRouter.post(
+  '/subscription-payments/:id/verify',
+  validateRequest({
+    params: idParamSchema,
+    body: verifySaasSubscriptionPaymentSchema,
+  }),
+  asyncHandler(verifySubscriptionPaymentHandler)
 );
 
 adminRouter.get('/settings', asyncHandler(getPlatformSettings));

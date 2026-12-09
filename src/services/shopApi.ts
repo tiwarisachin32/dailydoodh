@@ -3,11 +3,17 @@ import type {
   DerivedSubscriptionState,
   DocumentSettingsRecord,
   FinanceDashboardResponse,
+  OnboardingStepKey,
   PlanRecord,
+  PlatformUpiDetails,
   ProductRequirementRow,
+  SaaSSubscriptionPaymentRecord,
   ShopDashboardPhase5Summary,
+  ShopOnboardingState,
   ShopOperationalAlert,
+  ShopPlanOption,
   ShopRecord,
+  ShopSubscriptionHistoryRecord,
   ShopSubscriptionRecord,
   ShopUsageSummary,
   UnitRequirementTotal,
@@ -229,8 +235,57 @@ export const shopApi = {
       subscription: (ShopSubscriptionRecord & { planId: PlanRecord }) | null;
       subscriptionState: DerivedSubscriptionState;
       usage: ShopUsageSummary;
+      availablePlans: ShopPlanOption[];
+      platformUpi: PlatformUpiDetails;
+      paymentHistory: SaaSSubscriptionPaymentRecord[];
+      subscriptionHistory: ShopSubscriptionHistoryRecord[];
       supportContact: { email: string; mobile: string };
     }>('/api/shop/subscription');
     return res.data;
+  },
+
+  async submitSubscriptionPayment(payload: {
+    planId?: string;
+    billingMonths: number;
+    utrReference: string;
+    paidDate?: string;
+    notes?: string;
+    idempotencyKey?: string;
+  }) {
+    const res = await apiRequest<{
+      payment: SaaSSubscriptionPaymentRecord;
+      idempotentReplay: boolean;
+    }>('/api/shop/subscription/payments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async getOnboarding(): Promise<ShopOnboardingState> {
+    const res = await apiRequest<{ onboarding: ShopOnboardingState }>(
+      '/api/shop/onboarding'
+    );
+    return res.data.onboarding;
+  },
+
+  async updateOnboarding(payload: {
+    currentStep?: number;
+    confirmProfile?: boolean;
+    markSubscriptionReviewed?: boolean;
+    skipStep?: OnboardingStepKey;
+    unskipStep?: OnboardingStepKey;
+    dismissChecklist?: boolean;
+    resumeChecklist?: boolean;
+    completeOnboarding?: boolean;
+  }): Promise<ShopOnboardingState> {
+    const res = await apiRequest<{ onboarding: ShopOnboardingState }>(
+      '/api/shop/onboarding',
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data.onboarding;
   },
 };

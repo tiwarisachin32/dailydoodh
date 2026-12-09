@@ -1,7 +1,5 @@
 import crypto from 'node:crypto';
-import type mongoose from 'mongoose';
 import type { ClientSession } from 'mongoose';
-import { runCapacityTransaction } from './shopCounterService.ts';
 import {
   BILLING_CYCLES,
   DEFAULT_CURRENCY,
@@ -9,6 +7,7 @@ import {
   DEFAULT_TIMEZONE,
   DEFAULT_TRIAL_MONTHS,
   SHOP_STATUS,
+  SUBSCRIPTION_HISTORY_EVENT_TYPES,
   SUBSCRIPTION_STATUS,
   USER_ROLES,
   USER_STATUS,
@@ -16,6 +15,7 @@ import {
 import { PlanModel } from '../models/Plan.ts';
 import { PlatformSettingsModel } from '../models/PlatformSettings.ts';
 import { ShopModel } from '../models/Shop.ts';
+import { ShopSubscriptionHistoryModel } from '../models/ShopSubscriptionHistory.ts';
 import { ShopSubscriptionModel } from '../models/ShopSubscription.ts';
 import { UserModel } from '../models/User.ts';
 import { AppError } from '../utils/errors.ts';
@@ -24,7 +24,10 @@ import { normalizeMobile } from '../utils/sanitize.ts';
 import { recordAuditLog } from './auditService.ts';
 import { ensureDefaultExpenseCategories } from './expenseService.ts';
 import { ensureDefaultPlansAndSettings } from './initService.ts';
+import { runCapacityTransaction } from './shopCounterService.ts';
 import { calculateTrialSchedule } from './subscriptionService.ts';
+import { invalidatePlatformAnalyticsCache } from './platformAnalyticsService.ts';
+import { validateUpiId } from './upiQrService.ts';
 
 export interface OnboardShopInput {
   shopName: string;
@@ -36,6 +39,7 @@ export interface OnboardShopInput {
   state: string;
   postalCode: string;
   upiId?: string;
+  planId?: string;
   initialPassword: string;
   actorUserId: string;
 }
@@ -71,21 +75,49 @@ export async function onboardNewShop(input: OnboardShopInput) {
     );
   }
 
+  let normalizedUpiId: string | null = null;
+  if (input.upiId && input.upiId.trim()) {
+    const upiCheck = validateUpiId(input.upiId);
+    if (!upiCheck.valid || !upiCheck.normalized) {
+      throw new AppError(
+        400,
+        'INVALID_UPI_ID',
+        upiCheck.reason ?? 'Enter a valid UPI ID.'
+      );
+    }
+    normalizedUpiId = upiCheck.normalized;
+  }
+
   await ensureDefaultPlansAndSettings();
 
-  const [basicPlan, settings, existingOwner] = await Promise.all([
-    PlanModel.findOne({ planCode: 'BASIC' }).lean(),
+  const [selectedPlan, settings, existingOwner, existingShop] = await Promise.all([
+    input.planId
+      ? PlanModel.findById(input.planId).lean()
+      : PlanModel.findOne({ planCode: 'BASIC' }).lean(),
     PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' }).lean(),
     UserModel.findOne({
       $or: [{ mobile: normalizedMobile }, { email: normalizedEmail }],
     }).lean(),
+    ShopModel.findOne({
+      $or: [{ mobile: normalizedMobile }, { email: normalizedEmail }],
+    }).lean(),
   ]);
 
-  if (!basicPlan) {
+  if (!selectedPlan) {
     throw new AppError(
-      500,
-      'BASIC_PLAN_MISSING',
-      'Basic subscription plan is not configured.'
+      input.planId ? 404 : 500,
+      input.planId ? 'PLAN_NOT_FOUND' : 'BASIC_PLAN_MISSING',
+      input.planId
+        ? 'Selected subscription plan was not found.'
+        : 'Basic subscription plan is not configured.'
+    );
+  }
+
+  if (input.planId && !selectedPlan.isActive) {
+    throw new AppError(
+      400,
+      'PLAN_INACTIVE',
+      'Selected subscription plan is currently inactive. Please select an active plan.'
     );
   }
 
@@ -94,6 +126,14 @@ export async function onboardNewShop(input: OnboardShopInput) {
       409,
       'DUPLICATE_SHOP_OWNER',
       'A user account with this mobile number or email address already exists.'
+    );
+  }
+
+  if (existingShop) {
+    throw new AppError(
+      409,
+      'DUPLICATE_SHOP_CONTACT',
+      'A milk shop with this mobile number or email address already exists.'
     );
   }
 
@@ -111,7 +151,7 @@ export async function onboardNewShop(input: OnboardShopInput) {
     defaultTimezone
   );
 
-  return runCapacityTransaction(async (session) => {
+  const onboarded = await runCapacityTransaction(async (session) => {
     const shopCode = await generateUniqueShopCode(session);
 
     const [shop] = await ShopModel.create(
@@ -126,10 +166,19 @@ export async function onboardNewShop(input: OnboardShopInput) {
           city: input.city.trim(),
           state: input.state.trim(),
           postalCode: input.postalCode.trim(),
-          upiId: input.upiId?.trim() || null,
+          upiId: normalizedUpiId,
           currency: defaultCurrency,
           timezone: defaultTimezone,
           billingCycle: BILLING_CYCLES.CALENDAR_MONTH,
+          onboarding: {
+            currentStep: 1,
+            profileConfirmedAt: null,
+            subscriptionReviewedAt: null,
+            skippedSteps: [],
+            dismissedAt: null,
+            completedAt: null,
+            lastSavedAt: activatedAt,
+          },
           status: SHOP_STATUS.ACTIVE,
           activatedAt,
         },
@@ -157,7 +206,7 @@ export async function onboardNewShop(input: OnboardShopInput) {
       [
         {
           shopId: shop._id,
-          planId: basicPlan._id,
+          planId: selectedPlan._id,
           status: SUBSCRIPTION_STATUS.TRIAL,
           trialStartedAt: schedule.trialStartedAt,
           trialEndsAt: schedule.trialEndsAt,
@@ -165,9 +214,35 @@ export async function onboardNewShop(input: OnboardShopInput) {
           currentPeriodEnd: null,
           gracePeriodEndsAt: schedule.gracePeriodEndsAt,
           nextRenewalAt: schedule.nextRenewalAt,
-          customerLimitSnapshot: basicPlan.maxCustomers,
-          employeeLimitSnapshot: basicPlan.maxEmployees,
-          monthlyPriceSnapshotPaise: basicPlan.monthlyPricePaise,
+          customerLimitSnapshot: selectedPlan.maxCustomers,
+          employeeLimitSnapshot: selectedPlan.maxEmployees,
+          monthlyPriceSnapshotPaise: selectedPlan.monthlyPricePaise,
+        },
+      ],
+      session ? { session } : undefined
+    );
+
+    await ShopSubscriptionHistoryModel.create(
+      [
+        {
+          shopId: shop._id,
+          subscriptionId: subscription._id,
+          eventType: SUBSCRIPTION_HISTORY_EVENT_TYPES.TRIAL_STARTED,
+          actorUserId: input.actorUserId,
+          actorRole: USER_ROLES.SUPER_ADMIN,
+          previousStatus: null,
+          newStatus: SUBSCRIPTION_STATUS.TRIAL,
+          previousPlanId: null,
+          newPlanId: selectedPlan._id,
+          planCodeSnapshot: selectedPlan.planCode,
+          planNameSnapshot: selectedPlan.name,
+          monthlyPriceSnapshotPaise: selectedPlan.monthlyPricePaise,
+          customerLimitSnapshot: selectedPlan.maxCustomers,
+          employeeLimitSnapshot: selectedPlan.maxEmployees,
+          periodStart: schedule.trialStartedAt,
+          periodEnd: schedule.trialEndsAt,
+          gracePeriodEndsAt: schedule.gracePeriodEndsAt,
+          reason: `Initial ${trialMonths}-month free trial started on ${selectedPlan.name} plan`,
         },
       ],
       session ? { session } : undefined
@@ -185,7 +260,9 @@ export async function onboardNewShop(input: OnboardShopInput) {
         shopCode: shop.shopCode,
         shopName: shop.shopName,
         ownerUserId: String(owner._id),
-        planCode: basicPlan.planCode,
+        planId: String(selectedPlan._id),
+        planCode: selectedPlan.planCode,
+        planName: selectedPlan.name,
         trialEndsAt: schedule.trialEndsAt.toISOString(),
       },
       session,
@@ -197,4 +274,7 @@ export async function onboardNewShop(input: OnboardShopInput) {
       subscription: subscription.toJSON(),
     };
   });
+
+  invalidatePlatformAnalyticsCache();
+  return onboarded;
 }

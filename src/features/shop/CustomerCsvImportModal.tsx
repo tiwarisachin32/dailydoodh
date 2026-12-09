@@ -292,7 +292,7 @@ export function CustomerCsvImportModal({
                 </div>
               </div>
 
-              <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200">
+              <div className="max-h-64 overflow-auto rounded-xl border border-slate-200">
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600">
                     <tr>

@@ -9,6 +9,7 @@ import type {
   DeliveryItemStatus,
   DeliveryRateStatus,
   DeliveryStopStatus,
+  SaasPaymentStatus,
   ShopStatus,
   SubscriptionStatus,
 } from '../types/api';
@@ -16,6 +17,7 @@ import type {
 type AnyStatus =
   | ShopStatus
   | SubscriptionStatus
+  | SaasPaymentStatus
   | DeliveryItemStatus
   | DeliveryStopStatus
   | DeliveryRateStatus
@@ -139,6 +141,21 @@ const STATUS_META: Record<
     label: 'Scheduled',
     colorClass: 'text-sky-700',
     Icon: Clock,
+  },
+  PENDING_VERIFICATION: {
+    label: 'Pending Verification',
+    colorClass: 'text-amber-700',
+    Icon: Clock,
+  },
+  VERIFIED: {
+    label: 'Verified',
+    colorClass: 'text-emerald-700',
+    Icon: CheckCircle2,
+  },
+  REJECTED: {
+    label: 'Rejected',
+    colorClass: 'text-red-700',
+    Icon: XCircle,
   },
 };
 

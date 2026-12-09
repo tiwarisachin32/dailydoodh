@@ -17,7 +17,7 @@ describe('Phase 8.2 — Render Blueprint & Reverse Proxy Configuration', () => {
     expect(fs.existsSync(renderYamlPath)).toBe(true);
 
     const yaml = fs.readFileSync(renderYamlPath, 'utf8');
-    expect(yaml).toContain('name: dailydoodh-staging');
+    expect(yaml).toContain('name: dailydoodh');
     expect(yaml).toContain('type: web');
     expect(yaml).toContain('runtime: node');
     expect(yaml).toContain('plan: free');
@@ -35,9 +35,9 @@ describe('Phase 8.2 — Render Blueprint & Reverse Proxy Configuration', () => {
     expect(yaml).toContain('key: BUN_VERSION');
     expect(yaml).toContain('value: "1.4.5"');
 
-    // Separate staging database & safety flags
+    // Production database & safety flags
     expect(yaml).toContain('key: MONGODB_DB_NAME');
-    expect(yaml).toContain('value: dailydoodh_staging');
+    expect(yaml).toContain('value: dailydoodh');
     expect(yaml).toContain('key: ENABLE_ADMIN_BOOTSTRAP');
     expect(yaml).toContain('value: "false"');
     expect(yaml).toContain('key: TRUST_PROXY');
@@ -84,16 +84,16 @@ describe('Phase 8.2 — Render Blueprint & Reverse Proxy Configuration', () => {
 
     const res = await request(app)
       .post('/probe')
-      .set('Host', 'dailydoodh-staging.onrender.com')
-      .set('Origin', 'https://dailydoodh-staging.onrender.com')
+      .set('Host', 'dailydoodh.onrender.com')
+      .set('Origin', 'https://dailydoodh.onrender.com')
       .set('X-Forwarded-Proto', 'https')
-      .set('X-Forwarded-Host', 'dailydoodh-staging.onrender.com')
+      .set('X-Forwarded-Host', 'dailydoodh.onrender.com')
       .set('X-Forwarded-For', '203.0.113.77')
       .set('X-Requested-With', 'DailyDoodh')
       .expect(200);
 
     expect(res.body.ip).toBe('203.0.113.77');
-    expect(res.body.origin).toBe('https://dailydoodh-staging.onrender.com');
+    expect(res.body.origin).toBe('https://dailydoodh.onrender.com');
     expect(res.body.trustedHttps).toBe(true);
     expect(res.body.cookieOptions).toMatchObject({
       httpOnly: true,
@@ -106,7 +106,7 @@ describe('Phase 8.2 — Render Blueprint & Reverse Proxy Configuration', () => {
     // Cross-origin request from unknown domain is still blocked
     await request(app)
       .post('/probe')
-      .set('Host', 'dailydoodh-staging.onrender.com')
+      .set('Host', 'dailydoodh.onrender.com')
       .set('Origin', 'https://evil.example')
       .set('X-Forwarded-Proto', 'https')
       .set('X-Requested-With', 'DailyDoodh')

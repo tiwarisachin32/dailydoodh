@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, QrCode } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { LoadingState } from '../../components/LoadingState';
 import { AppShell } from '../../layouts/AppShell';
@@ -19,7 +19,12 @@ export function PlatformSettingsPage() {
     gracePeriodDays: '7',
     supportEmail: '',
     supportMobile: '',
+    platformUpiEnabled: false,
+    platformUpiId: '',
+    platformUpiPayeeName: 'DailyDoodh',
+    platformPaymentInstructions: '',
     maintenanceMode: false,
+    storageQuotaMb: '512',
   });
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -34,7 +39,12 @@ export function PlatformSettingsPage() {
         gracePeriodDays: String(data.gracePeriodDays),
         supportEmail: data.supportEmail ?? '',
         supportMobile: data.supportMobile ?? '',
+        platformUpiEnabled: Boolean(data.platformUpiEnabled),
+        platformUpiId: data.platformUpiId ?? '',
+        platformUpiPayeeName: data.platformUpiPayeeName ?? 'DailyDoodh',
+        platformPaymentInstructions: data.platformPaymentInstructions ?? '',
         maintenanceMode: data.maintenanceMode,
+        storageQuotaMb: String(data.storageQuotaMb ?? 512),
       });
     }
   }, [data]);
@@ -47,10 +57,17 @@ export function PlatformSettingsPage() {
         gracePeriodDays: Number.parseInt(form.gracePeriodDays, 10),
         supportEmail: form.supportEmail.trim(),
         supportMobile: form.supportMobile.trim(),
+        platformUpiEnabled: form.platformUpiEnabled,
+        platformUpiId: form.platformUpiId.trim() || null,
+        platformUpiPayeeName:
+          form.platformUpiPayeeName.trim() || 'DailyDoodh',
+        platformPaymentInstructions: form.platformPaymentInstructions.trim(),
         maintenanceMode: form.maintenanceMode,
+        storageQuotaMb: Number.parseInt(form.storageQuotaMb, 10) || 512,
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-analytics'] });
       setFeedback({
         type: 'success',
         message: 'Platform settings saved successfully.',
@@ -155,6 +172,25 @@ export function PlatformSettingsPage() {
             </div>
           </div>
 
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              MongoDB Storage Quota Threshold (MB)
+            </label>
+            <input
+              type="number"
+              min={64}
+              max={1000000}
+              value={form.storageQuotaMb}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, storageQuotaMb: e.target.value }))
+              }
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm font-mono tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Defaults to 512 MB for MongoDB Atlas M0 free tier. Triggers capacity alerts at 60%, 80%, and 90%.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -183,6 +219,95 @@ export function PlatformSettingsPage() {
                 }
                 placeholder="+91 98765 43210"
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+              />
+            </div>
+          </div>
+
+          {/* Platform SaaS UPI Billing Configuration (distinct from shop customer UPI) */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+            <div className="flex items-start gap-2.5">
+              <QrCode
+                className="h-4 w-4 text-teal-700 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Platform Subscription UPI Collection
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Configure the platform UPI ID where Milk Shop Owners pay
+                  subscription renewals. Separate from individual shop customer
+                  UPI settings.
+                </p>
+              </div>
+            </div>
+
+            <label className="flex min-h-[40px] items-center gap-2.5 text-sm text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.platformUpiEnabled}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    platformUpiEnabled: e.target.checked,
+                  }))
+                }
+                className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+              />
+              <span>Enable Manual UPI Subscription Payments</span>
+            </label>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Platform UPI ID
+                </label>
+                <input
+                  type="text"
+                  value={form.platformUpiId}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, platformUpiId: e.target.value }))
+                  }
+                  placeholder="dailydoodh@okicici"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-mono focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Platform Payee Name
+                </label>
+                <input
+                  type="text"
+                  value={form.platformUpiPayeeName}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      platformUpiPayeeName: e.target.value,
+                    }))
+                  }
+                  placeholder="DailyDoodh"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Payment Instructions for Shop Owners (Optional)
+              </label>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={form.platformPaymentInstructions}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    platformPaymentInstructions: e.target.value,
+                  }))
+                }
+                placeholder="Mention your Shop Code in UPI remarks and submit your 12-digit UTR number."
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
           </div>

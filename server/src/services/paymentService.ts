@@ -537,6 +537,9 @@ export async function listPayments(params: {
   }
 
   const payments = await CustomerPaymentModel.find(filter)
+    .select(
+      '_id shopId customerId paymentNumber amountPaise currency paymentDate paymentMethod referenceNumber paymentStatus notes collectedByUserId collectedByEmployeeId recordedByUserId version reversedBy reversedAt reversalReason createdAt updatedAt'
+    )
     .sort({ paymentDate: -1, createdAt: -1 })
     .lean();
 
@@ -559,9 +562,10 @@ export async function listPayments(params: {
           .select('creditSourceId allocatedAmountPaise')
           .lean()
       : [],
-    payIds.length > 0
+    payIds.length > 0 && custIds.length > 0
       ? CustomerRefundModel.find({
           shopId: params.shopId,
+          customerId: { $in: custIds },
         })
           .select('sourceCreditType sourceCreditId amountPaise sourceAllocations')
           .lean()

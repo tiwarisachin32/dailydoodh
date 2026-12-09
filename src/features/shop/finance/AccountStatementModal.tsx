@@ -317,14 +317,14 @@ export function AccountStatementModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 backdrop-blur-[1px]"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 sm:p-4 backdrop-blur-[1px]"
         role="dialog"
         aria-modal="true"
         aria-label={`Account statement for ${customer.fullName}`}
       >
-        <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl border border-slate-200">
+        <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl border border-slate-200">
           {/* Header */}
-          <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 bg-white">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 sm:px-5 py-3.5 bg-white">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <FileText className="h-4 w-4 text-teal-700 shrink-0" />
@@ -349,14 +349,14 @@ export function AccountStatementModal({
               type="button"
               onClick={onClose}
               aria-label="Close account statement modal"
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer shrink-0"
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer shrink-0"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
           {/* Date Controls */}
-          <div className="border-b border-slate-200 bg-slate-50/80 px-5 py-3.5 space-y-3">
+          <div className="border-b border-slate-200 bg-slate-50/80 px-4 sm:px-5 py-3 space-y-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -371,7 +371,7 @@ export function AccountStatementModal({
                   key={key}
                   type="button"
                   onClick={() => handleSelectPreset(key)}
-                  className={`min-h-[34px] rounded-xl px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[40px] sm:min-h-[36px] rounded-xl px-3 text-xs font-semibold transition-colors cursor-pointer ${
                     preset === key
                       ? 'bg-slate-900 text-white'
                       : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
@@ -383,7 +383,7 @@ export function AccountStatementModal({
               <button
                 type="button"
                 onClick={() => setPreset('custom')}
-                className={`min-h-[34px] rounded-xl px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-[36px] rounded-xl px-3 text-xs font-semibold transition-colors cursor-pointer ${
                   preset === 'custom'
                     ? 'bg-slate-900 text-white'
                     : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
@@ -412,7 +412,7 @@ export function AccountStatementModal({
                       setFromDate(e.target.value);
                       setActionError(null);
                     }}
-                    className="min-h-[38px] rounded-xl border border-slate-300 bg-white pl-8 pr-2.5 font-mono text-xs text-slate-900"
+                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white pl-8 pr-2.5 font-mono text-sm sm:text-xs text-slate-900"
                   />
                 </div>
               </div>
@@ -434,7 +434,7 @@ export function AccountStatementModal({
                       setToDate(e.target.value);
                       setActionError(null);
                     }}
-                    className="min-h-[38px] rounded-xl border border-slate-300 bg-white pl-8 pr-2.5 font-mono text-xs text-slate-900"
+                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white pl-8 pr-2.5 font-mono text-sm sm:text-xs text-slate-900"
                   />
                 </div>
               </div>
@@ -862,7 +862,7 @@ export function AccountStatementModal({
           </div>
 
           {/* Footer Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 bg-slate-50 px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 bg-slate-50 px-4 sm:px-5 py-3.5 pb-safe">
             <p className="text-[11px] text-slate-500">
               Read-only verified ledger statement · No account balances modified.
             </p>
@@ -871,7 +871,7 @@ export function AccountStatementModal({
                 type="button"
                 disabled={!canExportOrShare}
                 onClick={() => setPdfPreviewState({ autoPrint: false })}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
               >
                 <Eye className="h-3.5 w-3.5 text-teal-700" />
                 <span>Preview A4 PDF</span>
@@ -881,7 +881,7 @@ export function AccountStatementModal({
                 type="button"
                 disabled={!canExportOrShare}
                 onClick={() => setPdfPreviewState({ autoPrint: true })}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
               >
                 <Printer className="h-3.5 w-3.5" />
                 <span>Print A4</span>
@@ -891,7 +891,7 @@ export function AccountStatementModal({
                 type="button"
                 disabled={!canExportOrShare || isDownloadingPdf}
                 onClick={() => void handleDownloadPdf()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>
@@ -911,7 +911,7 @@ export function AccountStatementModal({
                     titleHint: `Account Statement · ${customer.fullName}`,
                   })
                 }
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
                 <span>Share via WhatsApp</span>

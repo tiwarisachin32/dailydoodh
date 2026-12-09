@@ -21,7 +21,7 @@ export function isRuntimeShuttingDown(): boolean {
   return runtimeShuttingDown;
 }
 
-async function computeHealthPayload() {
+export async function computeHealthPayload() {
   const db = getDatabaseStatus();
   const dbReady = db.state === 'connected' ? await pingDatabase() : false;
   const transactionsSupported = dbReady ? await supportsMongoTransactions() : false;

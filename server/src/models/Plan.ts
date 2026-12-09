@@ -4,6 +4,7 @@ export interface IPlan extends Document {
   _id: Types.ObjectId;
   planCode: string;
   name: string;
+  description: string;
   monthlyPricePaise: number;
   maxCustomers: number;
   maxEmployees: number;
@@ -28,6 +29,12 @@ const planSchema = new Schema<IPlan>(
       required: true,
       trim: true,
       maxlength: 80,
+    },
+    description: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 300,
     },
     monthlyPricePaise: {
       type: Number,

@@ -18,6 +18,7 @@ import {
 } from '../services/billingService.ts';
 import { buildMonthlyInvoicesCsv } from '../services/financeCsvService.ts';
 import { generateInvoicePdfBuffer } from '../services/invoicePdfService.ts';
+import { sanitizeDownloadFilename } from '../utils/pdfShared.ts';
 import { sendSuccess } from '../utils/response.ts';
 
 function getQuery<T>(req: Request): T {
@@ -117,6 +118,7 @@ export async function handleListInvoices(req: Request, res: Response) {
     search: q.search,
     page: q.page ? Number(q.page) : undefined,
     limit: q.limit ? Number(q.limit) : undefined,
+    includeAllItems: false,
   });
   sendSuccess(res, {
     items: result.items,
@@ -147,11 +149,15 @@ export async function handleExportInvoicesCsv(req: Request, res: Response) {
   const csv = buildMonthlyInvoicesCsv(
     result.allItems as unknown as Array<Record<string, unknown>>
   );
-  const tag = q.billingMonth || 'all';
+  const safeFilename = sanitizeDownloadFilename(
+    `dailydoodh-invoices-${q.billingMonth || 'all'}`,
+    '.csv',
+    'dailydoodh-invoices'
+  );
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="dailydoodh-invoices-${tag}.csv"`
+    `attachment; filename="${safeFilename}"`
   );
   res.status(200).send(csv);
 }
@@ -162,17 +168,18 @@ export async function handleGetInvoiceDetail(req: Request, res: Response) {
 }
 
 export async function handleDownloadInvoicePdf(req: Request, res: Response) {
-  const q = req.query as { download?: string };
+  const q = getQuery<{ download?: string }>(req);
   const isDownload = q.download === '1' || q.download === 'true';
   const { buffer, filename } = await generateInvoicePdfBuffer(
     req.tenantShopId!,
     req.params.id
   );
+  const safeFilename = sanitizeDownloadFilename(filename, '.pdf', 'invoice');
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader(
     'Content-Disposition',
-    `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+    `${isDownload ? 'attachment' : 'inline'}; filename="${safeFilename}"`
   );
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');

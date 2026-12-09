@@ -1,212 +1,21 @@
 import {
-  BarChart3,
-  CalendarDays,
-  CalendarOff,
-  ClipboardList,
-  CreditCard,
   KeyRound,
-  LayoutDashboard,
   LogOut,
-  MapPin,
-  MoreHorizontal,
-  Package,
   PanelLeftClose,
   PanelLeftOpen,
-  Receipt,
-  Repeat,
   Settings,
-  ShoppingBag,
-  Store,
-  Truck,
-  UserCheck,
-  Users,
-  ReceiptText,
-  Wallet,
-  type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { AppStatusBanners } from '../components/AppStatusBanners';
 import { DailyDoodhLogo } from '../components/DailyDoodhLogo';
+import { PWAInstallPrompt } from '../components/PWAInstallPrompt';
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { useAuth } from '../hooks/useAuth';
-
-interface NavItem {
-  to: string;
-  label: string;
-  shortLabel: string;
-  Icon: LucideIcon;
-  end?: boolean;
-  comingSoon?: boolean;
-  mobileOrder?: number;
-}
-
-function getNavItemsForRole(
-  role: 'SUPER_ADMIN' | 'SHOP_OWNER' | 'DELIVERY_EMPLOYEE'
-): NavItem[] {
-  if (role === 'SUPER_ADMIN') {
-    return [
-      {
-        to: '/admin',
-        label: 'Overview',
-        shortLabel: 'Overview',
-        Icon: LayoutDashboard,
-        end: true,
-      },
-      {
-        to: '/admin/shops',
-        label: 'Milk Shops',
-        shortLabel: 'Shops',
-        Icon: Store,
-      },
-      {
-        to: '/admin/plans',
-        label: 'Plans',
-        shortLabel: 'Plans',
-        Icon: Package,
-      },
-      {
-        to: '/admin/subscriptions',
-        label: 'Subscriptions',
-        shortLabel: 'Billing',
-        Icon: CreditCard,
-      },
-      {
-        to: '/admin/settings',
-        label: 'Platform Settings',
-        shortLabel: 'Settings',
-        Icon: Settings,
-      },
-    ];
-  }
-
-  if (role === 'SHOP_OWNER') {
-    return [
-      {
-        to: '/shop',
-        label: 'Overview',
-        shortLabel: 'Home',
-        Icon: LayoutDashboard,
-        end: true,
-        mobileOrder: 1,
-      },
-      {
-        to: '/shop/customers',
-        label: 'Customers',
-        shortLabel: 'Customers',
-        Icon: Users,
-        mobileOrder: 2,
-      },
-      {
-        to: '/shop/employees',
-        label: 'Employees',
-        shortLabel: 'Employees',
-        Icon: UserCheck,
-        mobileOrder: 3,
-      },
-      {
-        to: '/shop/routes',
-        label: 'Delivery Routes',
-        shortLabel: 'Routes',
-        Icon: MapPin,
-      },
-      {
-        to: '/shop/products',
-        label: 'Products & Rates',
-        shortLabel: 'Products',
-        Icon: ShoppingBag,
-      },
-      {
-        to: '/shop/subscriptions',
-        label: 'Subscriptions',
-        shortLabel: 'Plans',
-        Icon: Repeat,
-      },
-      {
-        to: '/shop/requirements',
-        label: 'Daily Forecast',
-        shortLabel: 'Forecast',
-        Icon: ClipboardList,
-      },
-      {
-        to: '/shop/deliveries',
-        label: 'Deliveries',
-        shortLabel: 'Deliveries',
-        Icon: Truck,
-        mobileOrder: 4,
-      },
-      {
-        to: '/shop/operations/calendar',
-        label: 'Operations Calendar',
-        shortLabel: 'Calendar',
-        Icon: CalendarDays,
-      },
-      {
-        to: '/shop/holidays',
-        label: 'Shop Holidays',
-        shortLabel: 'Holidays',
-        Icon: CalendarOff,
-      },
-      {
-        to: '/shop/billing',
-        label: 'Monthly Bills',
-        shortLabel: 'Bills',
-        Icon: ReceiptText,
-      },
-      {
-        to: '/shop/payments',
-        label: 'Payments',
-        shortLabel: 'Payments',
-        Icon: Wallet,
-      },
-      {
-        to: '/shop/expenses',
-        label: 'Expenses',
-        shortLabel: 'Expenses',
-        Icon: Receipt,
-      },
-      {
-        to: '/shop/reports',
-        label: 'Reports',
-        shortLabel: 'Reports',
-        Icon: BarChart3,
-      },
-      {
-        to: '/shop/subscription',
-        label: 'Subscription',
-        shortLabel: 'Plan',
-        Icon: CreditCard,
-      },
-      {
-        to: '/shop/settings',
-        label: 'Shop Settings',
-        shortLabel: 'Settings',
-        Icon: Settings,
-      },
-    ];
-  }
-
-  return [
-    {
-      to: '/employee',
-      label: 'My Route & Customers',
-      shortLabel: 'Home',
-      Icon: LayoutDashboard,
-      end: true,
-    },
-    {
-      to: '/employee/deliveries',
-      label: 'Daily Sheet',
-      shortLabel: 'Deliveries',
-      Icon: Truck,
-    },
-    {
-      to: '/employee/profile',
-      label: 'My Profile',
-      shortLabel: 'Profile',
-      Icon: Users,
-    },
-  ];
-}
+import {
+  getMobileBottomNavItemsForRole,
+  getNavItemsForRole,
+} from './navConfig';
 
 export function AppShell({
   title,
@@ -223,21 +32,7 @@ export function AppShell({
   if (!user) return null;
 
   const navItems = getNavItemsForRole(user.role);
-  // Keep mobile bottom bar strictly <= 5 items for ergonomic thumb targets
-  const mobileBottomItems: NavItem[] =
-    user.role === 'SHOP_OWNER'
-      ? [
-          ...navItems
-            .filter((item) => item.mobileOrder)
-            .sort((a, b) => (a.mobileOrder ?? 99) - (b.mobileOrder ?? 99)),
-          {
-            to: '/shop/more',
-            label: 'More',
-            shortLabel: 'More',
-            Icon: MoreHorizontal,
-          },
-        ]
-      : navItems.slice(0, 5);
+  const mobileBottomItems = getMobileBottomNavItemsForRole(user.role);
   const roleLabel =
     user.role === 'SUPER_ADMIN'
       ? 'Platform Admin'
@@ -246,7 +41,7 @@ export function AppShell({
       : 'Delivery Team';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
+    <div className="min-h-[100dvh] bg-slate-50 text-slate-900 lg:flex">
       {/* Desktop Left Sidebar */}
       <aside
         className={`hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:border-r lg:border-slate-200 lg:bg-white transition-[width] duration-200 ${
@@ -404,43 +199,45 @@ export function AppShell({
 
       {/* Main Column */}
       <div
-        className={`flex-1 flex flex-col min-h-screen transition-[padding] duration-200 ${
+        className={`flex-1 flex flex-col min-h-[100dvh] transition-[padding] duration-200 ${
           sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
         }`}
       >
-        {/* Mobile Compact Top App Bar (56px) */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 backdrop-blur-sm px-4 lg:hidden">
-          <DailyDoodhLogo variant="compact" size="sm" />
-          <div className="flex items-center gap-1.5">
-            {user.role === 'SHOP_OWNER' && (
-              <NavLink
-                to="/shop/settings"
-                aria-label="Shop Settings"
-                className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
-                  location.pathname === '/shop/settings'
-                    ? 'bg-teal-50 text-teal-700'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
+        {/* Mobile Compact Top App Bar (48px inner + safe top) */}
+        <header className="sticky top-0 z-30 pt-safe border-b border-slate-200 bg-white/95 backdrop-blur-sm lg:hidden">
+          <div className="flex h-12 items-center justify-between gap-2 px-3 sm:px-4">
+            <DailyDoodhLogo variant="compact" size="sm" />
+            <div className="flex items-center gap-1">
+              {user.role === 'SHOP_OWNER' && (
+                <NavLink
+                  to="/shop/settings"
+                  aria-label="Shop Settings"
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+                    location.pathname === '/shop/settings'
+                      ? 'bg-teal-50 text-teal-700'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Settings className="h-5 w-5" aria-hidden="true" />
+                </NavLink>
+              )}
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(true)}
+                aria-label="Change Password"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
               >
-                <Settings className="h-5 w-5" aria-hidden="true" />
-              </NavLink>
-            )}
-            <button
-              type="button"
-              onClick={() => setPasswordModalOpen(true)}
-              aria-label="Change Password"
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              <KeyRound className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              aria-label="Sign Out"
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
-            >
-              <LogOut className="h-5 w-5" aria-hidden="true" />
-            </button>
+                <KeyRound className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                aria-label="Sign Out"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+              >
+                <LogOut className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -463,11 +260,26 @@ export function AppShell({
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-7 lg:pb-10">
+        <main className="flex-1 px-3.5 py-4 pb-24 sm:px-6 lg:px-8 lg:py-7 lg:pb-10">
           <div className="mx-auto max-w-7xl">
-            <div className="mb-4 lg:hidden">
-              <h1 className="text-xl font-bold text-slate-900">{title}</h1>
+            <AppStatusBanners />
+            <div className="mb-4 flex items-center justify-between gap-3 lg:hidden">
+              <h1 className="text-xl font-bold text-slate-900 min-w-0 truncate">
+                {title}
+              </h1>
+              {shop && (
+                <span className="shrink-0 truncate max-w-[130px] text-xs font-medium text-slate-500">
+                  {shop.shopName}
+                </span>
+              )}
             </div>
+            {(location.pathname === '/shop' ||
+              location.pathname === '/employee' ||
+              location.pathname === '/admin') && (
+              <div className="mb-4">
+                <PWAInstallPrompt variant="banner" />
+              </div>
+            )}
             {children}
           </div>
         </main>
@@ -478,7 +290,7 @@ export function AppShell({
           className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden"
         >
           <div
-            className={`grid h-16 items-center ${
+            className={`grid h-14 items-center ${
               mobileBottomItems.length === 3
                 ? 'grid-cols-3'
                 : mobileBottomItems.length === 4
@@ -494,7 +306,7 @@ export function AppShell({
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `flex h-full min-h-[44px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors ${
+                    `flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors ${
                       isActive
                         ? 'text-teal-700'
                         : 'text-slate-500 hover:text-slate-900'

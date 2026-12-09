@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { LoadingState } from '../../components/LoadingState';
+import { PWAInstallPrompt } from '../../components/PWAInstallPrompt';
 import { StatusText } from '../../components/StatusText';
 import { AppShell } from '../../layouts/AppShell';
 import { employeeApi } from '../../services/employeeApi';
@@ -186,6 +187,9 @@ export function EmployeeProfilePage() {
               </ul>
             </section>
           )}
+          <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <PWAInstallPrompt variant="menu-row" />
+          </section>
         </div>
       )}
     </AppShell>

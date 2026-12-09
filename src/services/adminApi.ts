@@ -1,12 +1,21 @@
 import type {
+  AdminAnalyticsOverviewResponse,
+  AdminHealthMonitoringSnapshot,
+  AdminStorageMonitoringSnapshot,
+  AdminSubscriptionRevenueSummary,
+  AnalyticsPeriodType,
   AuditLogRecord,
   AuthUser,
   DerivedSubscriptionState,
   PlanRecord,
   PlatformSettingsRecord,
+  SaaSSubscriptionPaymentRecord,
+  SaasPaymentStatus,
   ShopRecord,
   ShopStatus,
+  ShopSubscriptionHistoryRecord,
   ShopSubscriptionRecord,
+  ShopUsageSummary,
   SubscriptionStatus,
 } from '../types/api';
 import { apiRequest } from './apiClient';
@@ -22,6 +31,7 @@ export interface AdminDashboardResponse {
     gracePeriodShops: number;
     expiredShops: number;
   };
+  revenueSummary?: AdminSubscriptionRevenueSummary;
   upcomingRenewals: Array<{
     shopId: string;
     shopCode: string;
@@ -50,6 +60,7 @@ export interface CreateShopPayload {
   state: string;
   postalCode: string;
   upiId?: string;
+  planId?: string;
   initialPassword: string;
 }
 
@@ -57,6 +68,44 @@ export const adminApi = {
   async getDashboard(): Promise<AdminDashboardResponse> {
     const res = await apiRequest<AdminDashboardResponse>('/api/admin/dashboard');
     return res.data;
+  },
+
+  async getAnalytics(params?: {
+    period?: AnalyticsPeriodType;
+    month?: string;
+    quarter?: number;
+    year?: number;
+    refresh?: boolean;
+    storageRefresh?: boolean;
+  }): Promise<AdminAnalyticsOverviewResponse> {
+    const qs = new URLSearchParams();
+    if (params?.period) qs.set('period', params.period);
+    if (params?.month) qs.set('month', params.month);
+    if (params?.quarter) qs.set('quarter', String(params.quarter));
+    if (params?.year) qs.set('year', String(params.year));
+    if (params?.refresh) qs.set('refresh', 'true');
+    if (params?.storageRefresh) qs.set('storageRefresh', 'true');
+    const queryString = qs.toString();
+    const res = await apiRequest<AdminAnalyticsOverviewResponse>(
+      `/api/admin/analytics${queryString ? `?${queryString}` : ''}`
+    );
+    return res.data;
+  },
+
+  async getStorageStats(
+    forceRefresh = false
+  ): Promise<AdminStorageMonitoringSnapshot> {
+    const res = await apiRequest<{ storage: AdminStorageMonitoringSnapshot }>(
+      `/api/admin/analytics/storage${forceRefresh ? '?refresh=true' : ''}`
+    );
+    return res.data.storage;
+  },
+
+  async getHealthMonitoring(): Promise<AdminHealthMonitoringSnapshot> {
+    const res = await apiRequest<{ health: AdminHealthMonitoringSnapshot }>(
+      '/api/admin/analytics/health'
+    );
+    return res.data.health;
   },
 
   async listShops(params: {
@@ -103,6 +152,10 @@ export const adminApi = {
       owner: AuthUser | null;
       subscription: (ShopSubscriptionRecord & { planId: PlanRecord }) | null;
       subscriptionState: DerivedSubscriptionState;
+      usage: ShopUsageSummary;
+      plans: PlanRecord[];
+      subscriptionPayments: SaaSSubscriptionPaymentRecord[];
+      subscriptionHistory: ShopSubscriptionHistoryRecord[];
       employeeCount: number;
       auditLogs: AuditLogRecord[];
     }>(`/api/admin/shops/${id}`);
@@ -148,6 +201,7 @@ export const adminApi = {
   async createPlan(payload: {
     planCode: string;
     name: string;
+    description?: string;
     monthlyPricePaise: number;
     maxCustomers: number;
     maxEmployees: number;
@@ -166,6 +220,7 @@ export const adminApi = {
     id: string,
     payload: Partial<{
       name: string;
+      description: string;
       monthlyPricePaise: number;
       maxCustomers: number;
       maxEmployees: number;
@@ -190,8 +245,17 @@ export const adminApi = {
           subscriptionState: DerivedSubscriptionState;
         }
       >;
+      statusBreakdown: {
+        total: number;
+        trial: number;
+        active: number;
+        gracePeriod: number;
+        expired: number;
+        suspended: number;
+      };
+      revenueSummary: AdminSubscriptionRevenueSummary;
     }>('/api/admin/subscriptions');
-    return res.data.subscriptions;
+    return res.data;
   },
 
   async updateShopSubscription(
@@ -201,6 +265,7 @@ export const adminApi = {
       status?: SubscriptionStatus;
       extendTrialMonths?: number;
       activateMonths?: number;
+      reason?: string;
     }
   ) {
     const res = await apiRequest<{
@@ -208,6 +273,43 @@ export const adminApi = {
       subscriptionState: DerivedSubscriptionState;
     }>(`/api/admin/subscriptions/${shopId}`, {
       method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async listSubscriptionPayments(params?: {
+    status?: 'ALL' | SaasPaymentStatus;
+    shopId?: string;
+    limit?: number;
+  }) {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.shopId) qs.set('shopId', params.shopId);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const queryString = qs.toString();
+    const res = await apiRequest<{
+      payments: SaaSSubscriptionPaymentRecord[];
+      revenueSummary: AdminSubscriptionRevenueSummary;
+      pendingCount: number;
+    }>(`/api/admin/subscription-payments${queryString ? `?${queryString}` : ''}`);
+    return res.data;
+  },
+
+  async verifySubscriptionPayment(
+    id: string,
+    payload: {
+      action: 'APPROVE' | 'REJECT';
+      verificationNotes?: string;
+      rejectionReason?: string;
+    }
+  ) {
+    const res = await apiRequest<{
+      payment: SaaSSubscriptionPaymentRecord;
+      subscription: ShopSubscriptionRecord;
+      subscriptionState: DerivedSubscriptionState;
+    }>(`/api/admin/subscription-payments/${id}/verify`, {
+      method: 'POST',
       body: JSON.stringify(payload),
     });
     return res.data;

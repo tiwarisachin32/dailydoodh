@@ -45,6 +45,7 @@ export async function ensureDefaultPlansAndSettings(): Promise<InitDefaultsResul
         await PlanModel.create({
           planCode: plan.planCode,
           name: plan.name,
+          description: plan.description,
           monthlyPricePaise: plan.monthlyPricePaise,
           maxCustomers: plan.maxCustomers,
           maxEmployees: plan.maxEmployees,

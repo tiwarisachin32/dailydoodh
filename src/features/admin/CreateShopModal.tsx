@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Check, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { adminApi, type CreateShopPayload } from '../../services/adminApi';
 import { ApiClientError } from '../../services/apiClient';
+import { formatPaiseToInr } from '../../utils/formatters';
 
 export function CreateShopModal({
   onClose,
@@ -22,12 +23,32 @@ export function CreateShopModal({
     state: '',
     postalCode: '',
     upiId: '',
+    planId: '',
     initialPassword: '',
   });
   const [error, setError] = useState<string | null>(null);
 
+  const plansQuery = useQuery({
+    queryKey: ['admin-plans'],
+    queryFn: () => adminApi.listPlans(),
+  });
+
+  const activePlans = (plansQuery.data ?? []).filter((p) => p.isActive);
+
+  useEffect(() => {
+    if (activePlans.length > 0 && !form.planId) {
+      const basicPlan =
+        activePlans.find((p) => p.planCode === 'BASIC') ?? activePlans[0];
+      setForm((prev) => ({ ...prev, planId: basicPlan._id }));
+    }
+  }, [activePlans, form.planId]);
+
   const mutation = useMutation({
-    mutationFn: (payload: CreateShopPayload) => adminApi.createShop(payload),
+    mutationFn: (payload: CreateShopPayload) =>
+      adminApi.createShop({
+        ...payload,
+        planId: payload.planId || undefined,
+      }),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ['admin-shops'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
@@ -45,6 +66,7 @@ export function CreateShopModal({
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (mutation.isPending) return;
     setError(null);
 
     if (
@@ -72,6 +94,9 @@ export function CreateShopModal({
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
+  const selectedPlan =
+    activePlans.find((p) => p._id === form.planId) ?? activePlans[0] ?? null;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4"
@@ -90,21 +115,24 @@ export function CreateShopModal({
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
               Creates the shop, provisions the Shop Owner account, and starts a
-              2-month Basic free trial.
+              2-calendar-month free trial on the selected plan.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 flex items-start gap-2">
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 flex items-start gap-2"
+          >
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
           </div>
@@ -219,6 +247,66 @@ export function CreateShopModal({
             </div>
           </div>
 
+          {/* Plan Selection (2-month free trial) */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-sm font-medium text-slate-700">
+                Subscription Plan (2-Month Free Trial) *
+              </label>
+              {selectedPlan && (
+                <span className="font-mono text-xs text-slate-600 tabular-nums">
+                  {selectedPlan.maxCustomers} customers · {selectedPlan.maxEmployees} riders
+                </span>
+              )}
+            </div>
+
+            {plansQuery.isLoading ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">
+                Loading active plans...
+              </div>
+            ) : activePlans.length === 0 ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800">
+                Default Basic plan will be assigned automatically.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {activePlans.map((plan) => {
+                  const isSelected = plan._id === form.planId;
+                  return (
+                    <button
+                      key={plan._id}
+                      type="button"
+                      onClick={() => updateField('planId', plan._id)}
+                      className={`min-h-[76px] text-left rounded-xl border p-3 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'border-teal-700 bg-teal-50/70 ring-1 ring-teal-700'
+                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-slate-900">
+                          {plan.name}
+                        </span>
+                        {isSelected && (
+                          <Check
+                            className="h-4 w-4 text-teal-700 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <p className="mt-0.5 font-mono text-xs font-semibold text-teal-800 tabular-nums">
+                        {formatPaiseToInr(plan.monthlyPricePaise)}/mo
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                        {plan.maxCustomers} cust · {plan.maxEmployees} staff
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -263,7 +351,9 @@ export function CreateShopModal({
               disabled={mutation.isPending}
               className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
             >
-              {mutation.isPending ? 'Creating Shop...' : 'Create Shop & Start Trial'}
+              {mutation.isPending
+                ? 'Creating Shop...'
+                : `Create Shop & Start ${selectedPlan?.name ?? 'Free'} Trial`}
             </button>
           </div>
         </form>
