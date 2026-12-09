@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Archive,
   CheckCircle2,
   Download,
   Eye,
   FilePlus2,
+  FileText,
   Layers,
   Lock,
   LockOpen,
@@ -14,7 +16,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
@@ -24,6 +26,7 @@ import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
 import type {
   BillingCustomerSummaryRow,
+  BulkInvoiceDownloadFormat,
   InvoiceType,
 } from '../../../types/api';
 import {
@@ -120,6 +123,19 @@ export function MonthlyInvoicesPage() {
   const [whatsappTarget, setWhatsappTarget] =
     useState<WhatsAppShareTarget | null>(null);
 
+  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
+  const [isSelectingFiltered, setIsSelectingFiltered] = useState(false);
+  const [bulkSelectionNotice, setBulkSelectionNotice] = useState<string | null>(
+    null
+  );
+  const [bulkDownloadFormatInFlight, setBulkDownloadFormatInFlight] =
+    useState<BulkInvoiceDownloadFormat | null>(null);
+  const [bulkDownloadFeedback, setBulkDownloadFeedback] = useState<{
+    type: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
+  const bulkDownloadAbortRef = useRef<AbortController | null>(null);
+
   const handleDownloadInvoicePdf = async (
     invoiceId: string,
     invoiceNumber?: string | null
@@ -142,6 +158,12 @@ export function MonthlyInvoicesPage() {
       setDownloadingPdfId(null);
     }
   };
+
+  useEffect(() => {
+    return () => {
+      bulkDownloadAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -295,6 +317,160 @@ export function MonthlyInvoicesPage() {
     }
     return true;
   });
+
+  const bulkDownloadLimit = invoicesQuery.data?.bulkDownloadLimit ?? 25;
+  const pageInvoices = invoicesQuery.data?.items ?? [];
+  const pageInvoiceIds = pageInvoices.map((inv) => inv._id);
+  const selectedIdSet = new Set(selectedInvoiceIds);
+  const allPageSelected =
+    pageInvoiceIds.length > 0 &&
+    pageInvoiceIds.every((id) => selectedIdSet.has(id));
+  const somePageSelected = pageInvoiceIds.some((id) => selectedIdSet.has(id));
+  const exceedsBulkLimit = selectedInvoiceIds.length > bulkDownloadLimit;
+
+  const handleToggleInvoiceSelection = (invoiceId: string) => {
+    setBulkSelectionNotice(null);
+    setBulkDownloadFeedback(null);
+    setSelectedInvoiceIds((prev) =>
+      prev.includes(invoiceId)
+        ? prev.filter((id) => id !== invoiceId)
+        : [...prev, invoiceId]
+    );
+  };
+
+  const handleToggleSelectPage = () => {
+    if (pageInvoiceIds.length === 0) return;
+    setBulkSelectionNotice(null);
+    setBulkDownloadFeedback(null);
+    setSelectedInvoiceIds((prev) => {
+      if (allPageSelected) {
+        const pageSet = new Set(pageInvoiceIds);
+        return prev.filter((id) => !pageSet.has(id));
+      }
+      const next = [...prev];
+      const existing = new Set(prev);
+      for (const id of pageInvoiceIds) {
+        if (!existing.has(id)) {
+          existing.add(id);
+          next.push(id);
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleSelectAllFiltered = async () => {
+    if (isSelectingFiltered || bulkDownloadFormatInFlight) return;
+    setIsSelectingFiltered(true);
+    setBulkDownloadFeedback(null);
+    try {
+      const res = await financeApi.listInvoices({
+        billingMonth: filterMonthOnly ? billingMonth : undefined,
+        invoiceStatus:
+          invoiceStatusFilter === 'ALL' ? undefined : invoiceStatusFilter,
+        paymentStatus:
+          paymentStatusFilter === 'ALL' ? undefined : paymentStatusFilter,
+        overdueOnly: overdueOnly || undefined,
+        search: debouncedInvSearch || undefined,
+        page: 1,
+        limit: bulkDownloadLimit,
+      });
+      const ids = res.items.map((inv) => inv._id);
+      setSelectedInvoiceIds(ids);
+      if (ids.length === 0) {
+        setBulkSelectionNotice('No matching invoices found for current filters.');
+      } else if (res.pagination.total > bulkDownloadLimit) {
+        setBulkSelectionNotice(
+          `Selected the first ${ids.length} of ${res.pagination.total} matching invoices (max ${bulkDownloadLimit} per download). Narrow filters or move to the next page for the rest.`
+        );
+      } else {
+        setBulkSelectionNotice(
+          `Selected all ${ids.length} matching invoice${ids.length === 1 ? '' : 's'}.`
+        );
+      }
+    } catch (err) {
+      setBulkDownloadFeedback({
+        type: 'error',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : 'Unable to select filtered invoices.',
+      });
+    } finally {
+      setIsSelectingFiltered(false);
+    }
+  };
+
+  const handleClearSelection = () => {
+    setSelectedInvoiceIds([]);
+    setBulkSelectionNotice(null);
+    setBulkDownloadFeedback(null);
+  };
+
+  const handleTrimSelectionToLimit = () => {
+    setSelectedInvoiceIds((prev) => prev.slice(0, bulkDownloadLimit));
+    setBulkSelectionNotice(
+      `Selection trimmed to the maximum batch of ${bulkDownloadLimit} invoices.`
+    );
+  };
+
+  const handleStartBulkDownload = async (format: BulkInvoiceDownloadFormat) => {
+    if (
+      bulkDownloadFormatInFlight ||
+      selectedInvoiceIds.length === 0 ||
+      exceedsBulkLimit
+    ) {
+      return;
+    }
+
+    bulkDownloadAbortRef.current?.abort();
+    const controller = new AbortController();
+    bulkDownloadAbortRef.current = controller;
+    setBulkDownloadFormatInFlight(format);
+    setBulkDownloadFeedback(null);
+
+    try {
+      const { filename } = await financeApi.downloadBulkInvoices(
+        {
+          invoiceIds: selectedInvoiceIds,
+          format,
+        },
+        { signal: controller.signal }
+      );
+      setBulkDownloadFeedback({
+        type: 'success',
+        text: `Downloaded ${filename} (${selectedInvoiceIds.length} invoice${selectedInvoiceIds.length === 1 ? '' : 's'}).`,
+      });
+    } catch (err) {
+      const isAbort =
+        controller.signal.aborted ||
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof Error && err.name === 'AbortError');
+      if (isAbort) {
+        setBulkDownloadFeedback({
+          type: 'info',
+          text: 'Bulk invoice download cancelled.',
+        });
+      } else {
+        setBulkDownloadFeedback({
+          type: 'error',
+          text:
+            err instanceof ApiClientError
+              ? err.message
+              : 'Unable to download selected invoices.',
+        });
+      }
+    } finally {
+      if (bulkDownloadAbortRef.current === controller) {
+        bulkDownloadAbortRef.current = null;
+      }
+      setBulkDownloadFormatInFlight(null);
+    }
+  };
+
+  const handleCancelBulkDownload = () => {
+    bulkDownloadAbortRef.current?.abort();
+  };
 
   return (
     <AppShell title="Monthly Bills & Invoices">
@@ -1060,11 +1236,201 @@ export function MonthlyInvoicesPage() {
 
           {invoicesQuery.data && invoicesQuery.data.items.length > 0 && (
             <>
+              {/* Bulk Invoice Selection & Download Bar */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {selectedInvoiceIds.length} selected
+                    </span>
+                    <span className="text-slate-500 tabular-nums">
+                      (max {bulkDownloadLimit} per download ·{' '}
+                      {invoicesQuery.data.pagination.total} matching)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={
+                        isSelectingFiltered ||
+                        Boolean(bulkDownloadFormatInFlight)
+                      }
+                      onClick={handleToggleSelectPage}
+                      className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      {allPageSelected ? 'Deselect Page' : 'Select Page'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        isSelectingFiltered ||
+                        Boolean(bulkDownloadFormatInFlight)
+                      }
+                      onClick={() => void handleSelectAllFiltered()}
+                      className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSelectingFiltered
+                        ? 'Selecting...'
+                        : invoicesQuery.data.pagination.total >
+                            bulkDownloadLimit
+                          ? `Select First ${bulkDownloadLimit} Filtered`
+                          : `Select All Filtered (${invoicesQuery.data.pagination.total})`}
+                    </button>
+                    {selectedInvoiceIds.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={Boolean(bulkDownloadFormatInFlight)}
+                        onClick={handleClearSelection}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Clear</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={
+                        selectedInvoiceIds.length === 0 ||
+                        exceedsBulkLimit ||
+                        Boolean(bulkDownloadFormatInFlight)
+                      }
+                      onClick={() =>
+                        void handleStartBulkDownload('COMBINED_PDF')
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                    >
+                      <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {bulkDownloadFormatInFlight === 'COMBINED_PDF'
+                          ? 'Generating Combined PDF...'
+                          : 'Download Combined PDF'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        selectedInvoiceIds.length === 0 ||
+                        exceedsBulkLimit ||
+                        Boolean(bulkDownloadFormatInFlight)
+                      }
+                      onClick={() => void handleStartBulkDownload('ZIP')}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-teal-700 bg-white px-3.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                    >
+                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {bulkDownloadFormatInFlight === 'ZIP'
+                          ? 'Preparing ZIP...'
+                          : 'Download ZIP (Individual PDFs)'}
+                      </span>
+                    </button>
+                    {bulkDownloadFormatInFlight && (
+                      <button
+                        type="button"
+                        onClick={handleCancelBulkDownload}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Cancel</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {exceedsBulkLimit && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle
+                        className="h-4 w-4 shrink-0 text-amber-700"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        You selected {selectedInvoiceIds.length} invoices,
+                        which exceeds the single-batch limit of{' '}
+                        {bulkDownloadLimit}. Trim to {bulkDownloadLimit} or
+                        narrow your filters to download in batches.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleTrimSelectionToLimit}
+                      className="inline-flex min-h-[30px] items-center rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 cursor-pointer"
+                    >
+                      Trim to {bulkDownloadLimit}
+                    </button>
+                  </div>
+                )}
+
+                {bulkSelectionNotice && !exceedsBulkLimit && (
+                  <p className="text-xs text-slate-600">
+                    {bulkSelectionNotice}
+                  </p>
+                )}
+
+                {bulkDownloadFeedback && (
+                  <div
+                    role={
+                      bulkDownloadFeedback.type === 'error'
+                        ? 'alert'
+                        : 'status'
+                    }
+                    className={`rounded-lg border p-2.5 text-xs flex items-center justify-between gap-2 ${
+                      bulkDownloadFeedback.type === 'success'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : bulkDownloadFeedback.type === 'error'
+                          ? 'border-red-200 bg-red-50 text-red-800'
+                          : 'border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {bulkDownloadFeedback.type === 'success' ? (
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : bulkDownloadFeedback.type === 'error' ? (
+                        <AlertTriangle
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span>{bulkDownloadFeedback.text}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBulkDownloadFeedback(null)}
+                      aria-label="Dismiss download message"
+                      className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {/* Desktop Invoices Table */}
               <div className="hidden md:block overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
+                      <th className="w-10 px-3 py-2.5">
+                        <input
+                          type="checkbox"
+                          checked={allPageSelected}
+                          ref={(el) => {
+                            if (el) {
+                              el.indeterminate =
+                                !allPageSelected && somePageSelected;
+                            }
+                          }}
+                          onChange={handleToggleSelectPage}
+                          aria-label="Select all invoices on this page"
+                          className="h-4 w-4 accent-teal-700 cursor-pointer"
+                        />
+                      </th>
                       <th className="px-3.5 py-2.5 font-semibold">Bill #</th>
                       <th className="px-3.5 py-2.5 font-semibold">Customer</th>
                       <th className="px-3.5 py-2.5 font-semibold">Month</th>
@@ -1082,8 +1448,28 @@ export function MonthlyInvoicesPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {invoicesQuery.data.items.map((inv) => (
-                      <tr key={inv._id} className="hover:bg-slate-50/70">
+                    {invoicesQuery.data.items.map((inv) => {
+                      const isSelected = selectedIdSet.has(inv._id);
+                      return (
+                      <tr
+                        key={inv._id}
+                        className={
+                          isSelected
+                            ? 'bg-teal-50/40 hover:bg-teal-50/70'
+                            : 'hover:bg-slate-50/70'
+                        }
+                      >
+                        <td className="px-3 py-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() =>
+                              handleToggleInvoiceSelection(inv._id)
+                            }
+                            aria-label={`Select invoice ${inv.invoiceNumber ?? inv._id.slice(-6)} for ${inv.customerSnapshot?.fullName ?? 'Customer'}`}
+                            className="h-4 w-4 accent-teal-700 cursor-pointer"
+                          />
+                        </td>
                         <td className="px-3.5 py-2.5 font-mono">
                           <Link
                             to={`/shop/invoices/${inv._id}`}
@@ -1226,32 +1612,50 @@ export function MonthlyInvoicesPage() {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    );
+                    })}
                   </tbody>
                 </table>
               </div>
 
               {/* Mobile Invoices List */}
               <div className="md:hidden space-y-3">
-                {invoicesQuery.data.items.map((inv) => (
+                {invoicesQuery.data.items.map((inv) => {
+                  const isSelected = selectedIdSet.has(inv._id);
+                  return (
                   <div
                     key={inv._id}
-                    className="rounded-xl border border-slate-200 p-3.5 space-y-2.5 text-xs"
+                    className={`rounded-xl border p-3.5 space-y-2.5 text-xs ${
+                      isSelected
+                        ? 'border-teal-500 bg-teal-50/30'
+                        : 'border-slate-200'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <Link
-                          to={`/shop/invoices/${inv._id}`}
-                          className="font-mono font-bold text-teal-700 hover:underline"
-                        >
-                          {inv.invoiceNumber ?? inv._id.slice(-6)}
-                        </Link>
-                        <p className="font-semibold text-slate-900 mt-0.5">
-                          {inv.customerSnapshot?.fullName ?? 'Customer'}
-                        </p>
-                        <p className="font-mono text-[11px] text-slate-500">
-                          {inv.customerSnapshot?.customerCode ?? '—'} · {inv.billingMonth}
-                        </p>
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() =>
+                            handleToggleInvoiceSelection(inv._id)
+                          }
+                          aria-label={`Select invoice ${inv.invoiceNumber ?? inv._id.slice(-6)} for ${inv.customerSnapshot?.fullName ?? 'Customer'}`}
+                          className="mt-1 h-4 w-4 accent-teal-700 cursor-pointer shrink-0"
+                        />
+                        <div>
+                          <Link
+                            to={`/shop/invoices/${inv._id}`}
+                            className="font-mono font-bold text-teal-700 hover:underline"
+                          >
+                            {inv.invoiceNumber ?? inv._id.slice(-6)}
+                          </Link>
+                          <p className="font-semibold text-slate-900 mt-0.5">
+                            {inv.customerSnapshot?.fullName ?? 'Customer'}
+                          </p>
+                          <p className="font-mono text-[11px] text-slate-500">
+                            {inv.customerSnapshot?.customerCode ?? '—'} · {inv.billingMonth}
+                          </p>
+                        </div>
                       </div>
                       <div className="text-right font-mono tabular-nums">
                         <p className="font-bold text-slate-900">
@@ -1338,7 +1742,8 @@ export function MonthlyInvoicesPage() {
                       </Link>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {invoicesQuery.data.pagination.totalPages > 1 && (

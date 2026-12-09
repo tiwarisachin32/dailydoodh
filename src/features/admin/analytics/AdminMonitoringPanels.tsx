@@ -87,11 +87,11 @@ export function StorageMonitoringPanel({
           <div className="flex items-center gap-2">
             <HardDrive className="h-4 w-4 text-teal-700" aria-hidden="true" />
             <h3 className="text-base font-semibold text-slate-900">
-              Database Storage & Capacity Monitoring
+              Database Storage & Capacity Monitoring (Database-Only)
             </h3>
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            Strictly read-only measurements for database{' '}
+            Strictly read-only measurements scoped exclusively to application database{' '}
             <span className="font-mono font-semibold text-slate-800">
               {storage.databaseName}
             </span>
@@ -159,8 +159,8 @@ export function StorageMonitoringPanel({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <span className="text-xs font-medium text-slate-600">
-                  Atlas Quota Utilization (Measured Footprint vs{' '}
-                  {storage.quota.configuredQuotaMb} MB Limit)
+                  Database-Only Quota Utilization (Logical dataSize + indexSize vs{' '}
+                  {storage.quota.configuredQuotaMb} MB Threshold)
                 </span>
                 <p className={`text-sm font-semibold ${alertMeta.textColor}`}>
                   {alertMeta.label} ·{' '}
@@ -173,13 +173,16 @@ export function StorageMonitoringPanel({
               </div>
               <div className="text-right font-mono text-xs text-slate-700 tabular-nums">
                 <div>
-                  Used:{' '}
+                  DB Logical + Index:{' '}
                   <span className="font-semibold text-slate-900">
-                    {formatBytes(storage.measured.estimatedAtlasFootprintBytes)}
+                    {formatBytes(
+                      storage.measured.atlasM0QuotaFootprintBytes ??
+                        storage.measured.estimatedAtlasFootprintBytes
+                    )}
                   </span>
                 </div>
                 <div>
-                  Remaining:{' '}
+                  DB Headroom:{' '}
                   <span className="font-semibold text-slate-900">
                     {formatBytes(storage.quota.remainingCapacityBytes)}
                   </span>
@@ -224,24 +227,27 @@ export function StorageMonitoringPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
               <p className="text-xs font-medium text-slate-500">
-                Atlas Quota Footprint (Measured)
+                Atlas M0 Accounting (DB-Only)
               </p>
               <p className="mt-1.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
-                {formatBytes(storage.measured.estimatedAtlasFootprintBytes)}
+                {formatBytes(
+                  storage.measured.atlasM0QuotaFootprintBytes ??
+                    storage.measured.estimatedAtlasFootprintBytes
+                )}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Compressed storage + all indexes
+                Logical BSON (dataSize) + indexes
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
               <p className="text-xs font-medium text-slate-500">
-                Compressed Storage (Measured)
+                Logical BSON Size (Measured)
               </p>
-              <p className="mt-1.5 font-mono text-lg font-bold text-teal-800 tabular-nums">
-                {formatBytes(storage.measured.compressedStorageSizeBytes)}
+              <p className="mt-1.5 font-mono text-lg font-bold text-slate-700 tabular-nums">
+                {formatBytes(storage.measured.logicalDataSizeBytes)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                WiredTiger on-disk data allocation
+                Uncompressed BSON documents
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
@@ -259,13 +265,16 @@ export function StorageMonitoringPanel({
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
               <p className="text-xs font-medium text-slate-500">
-                Logical BSON Size (Measured)
+                Compressed Disk (WiredTiger)
               </p>
-              <p className="mt-1.5 font-mono text-lg font-bold text-slate-700 tabular-nums">
-                {formatBytes(storage.measured.logicalDataSizeBytes)}
+              <p className="mt-1.5 font-mono text-lg font-bold text-teal-800 tabular-nums">
+                {formatBytes(storage.measured.compressedStorageSizeBytes)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Uncompressed BSON document size
+                Disk + indexes:{' '}
+                {formatBytes(
+                  storage.measured.compressedDiskFootprintBytes ?? null
+                )}
               </p>
             </div>
           </div>
@@ -369,7 +378,7 @@ export function StorageMonitoringPanel({
                     Indexes
                   </th>
                   <th className="px-3 py-2.5 text-right font-semibold">
-                    Footprint
+                    Disk + Index
                   </th>
                 </tr>
               </thead>

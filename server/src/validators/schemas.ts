@@ -1823,6 +1823,16 @@ export const invoicePdfQuerySchema = z
   })
   .strict();
 
+export const bulkInvoiceDownloadSchema = z
+  .object({
+    invoiceIds: z
+      .array(objectIdSchema)
+      .min(1, 'Select at least one invoice to download.')
+      .max(200, 'Too many invoice IDs in a single selection.'),
+    format: z.enum(['COMBINED_PDF', 'ZIP']),
+  })
+  .strict();
+
 export const voidInvoiceSchema = z
   .object({
     expectedVersion: z.number().int().min(1),

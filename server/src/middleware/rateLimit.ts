@@ -48,3 +48,19 @@ export const importRateLimiter = rateLimit({
   },
 });
 
+export const bulkDownloadRateLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: env.isTest ? 500 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.isTest,
+  message: {
+    success: false,
+    error: {
+      code: 'BULK_DOWNLOAD_RATE_LIMIT_EXCEEDED',
+      message:
+        'Too many bulk invoice downloads in a short window. Please wait a few minutes before starting another batch.',
+    },
+  },
+});
+

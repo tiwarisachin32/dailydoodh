@@ -1,4 +1,6 @@
+import { PassThrough } from 'node:stream';
 import type { Request, Response } from 'express';
+import { env } from '../config/env.ts';
 import {
   closeBillingPeriod,
   generateCustomerInvoice,
@@ -17,7 +19,14 @@ import {
   voidInvoice,
 } from '../services/billingService.ts';
 import { buildMonthlyInvoicesCsv } from '../services/financeCsvService.ts';
-import { generateInvoicePdfBuffer } from '../services/invoicePdfService.ts';
+import {
+  acquireShopBulkExportSlot,
+  type BulkInvoiceDownloadFormat,
+  generateInvoicePdfBuffer,
+  streamBulkCombinedInvoicesPdf,
+  streamBulkInvoicesZip,
+  validateBulkInvoiceExportSelection,
+} from '../services/invoicePdfService.ts';
 import { sanitizeDownloadFilename } from '../utils/pdfShared.ts';
 import { sendSuccess } from '../utils/response.ts';
 
@@ -123,6 +132,7 @@ export async function handleListInvoices(req: Request, res: Response) {
   sendSuccess(res, {
     items: result.items,
     pagination: result.pagination,
+    bulkDownloadLimit: env.bulkInvoiceMaxBatch,
   });
 }
 
@@ -184,6 +194,79 @@ export async function handleDownloadInvoicePdf(req: Request, res: Response) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.status(200).send(buffer);
+}
+
+export async function handleBulkDownloadInvoicesPdf(
+  req: Request,
+  res: Response
+) {
+  const { invoiceIds, format } = req.body as {
+    invoiceIds: string[];
+    format: BulkInvoiceDownloadFormat;
+  };
+  const shopId = req.tenantShopId!;
+
+  // Validate tenant ownership & batch cap BEFORE acquiring slot or sending headers
+  const batch = await validateBulkInvoiceExportSelection(
+    shopId,
+    invoiceIds,
+    format
+  );
+
+  const releaseSlot = acquireShopBulkExportSlot(shopId);
+  const abortController = new AbortController();
+  const timeoutHandle = setTimeout(() => {
+    abortController.abort();
+  }, 90_000);
+  timeoutHandle.unref?.();
+
+  const onResClose = () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  };
+  res.on('close', onResClose);
+
+  try {
+    res.setHeader(
+      'Content-Type',
+      format === 'ZIP' ? 'application/zip' : 'application/pdf'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${batch.archiveFilename}"`
+    );
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200);
+
+    if (format === 'COMBINED_PDF') {
+      const pass = new PassThrough();
+      pass.pipe(res);
+      await streamBulkCombinedInvoicesPdf({
+        shopId,
+        orderedInvoiceIds: batch.orderedInvoiceIds,
+        billingMonthTag: batch.billingMonthTag,
+        outputStream: pass,
+        signal: abortController.signal,
+      });
+    } else {
+      await streamBulkInvoicesZip({
+        shopId,
+        orderedInvoiceIds: batch.orderedInvoiceIds,
+        outputStream: res,
+        signal: abortController.signal,
+      });
+      if (!res.writableEnded && !res.destroyed) {
+        res.end();
+      }
+    }
+  } finally {
+    clearTimeout(timeoutHandle);
+    res.off('close', onResClose);
+    releaseSlot();
+  }
 }
 
 export async function handleVoidInvoice(req: Request, res: Response) {

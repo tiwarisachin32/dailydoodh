@@ -20,6 +20,7 @@ export interface CollectionStorageMetric {
   logicalDataSizeBytes: number | null;
   compressedStorageSizeBytes: number | null;
   indexSizeBytes: number | null;
+  logicalPlusIndexBytes: number | null;
   totalAllocatedBytes: number | null;
 }
 
@@ -34,6 +35,7 @@ export interface StorageGrowthEstimate {
 
 export interface DatabaseStorageSnapshot {
   databaseName: string;
+  scope: 'DATABASE_ONLY';
   connected: boolean;
   statsAvailable: boolean;
   unavailableReason: string | null;
@@ -49,9 +51,13 @@ export interface DatabaseStorageSnapshot {
     logicalDataSizeBytes: number | null;
     compressedStorageSizeBytes: number | null;
     indexSizeBytes: number | null;
+    compressedDiskFootprintBytes: number | null;
+    atlasM0QuotaFootprintBytes: number | null;
     estimatedAtlasFootprintBytes: number | null;
   };
   quota: {
+    scope: 'DATABASE_ONLY';
+    accountingBasis: 'LOGICAL_DATA_PLUS_INDEXES';
     configuredQuotaMb: number;
     configuredQuotaBytes: number;
     utilizationPercent: number | null;
@@ -74,7 +80,8 @@ interface RawStorageSnapshot {
   logicalDataSizeBytes: number | null;
   compressedStorageSizeBytes: number | null;
   indexSizeBytes: number | null;
-  estimatedAtlasFootprintBytes: number | null;
+  compressedDiskFootprintBytes: number | null;
+  atlasM0QuotaFootprintBytes: number | null;
   collections: CollectionStorageMetric[];
 }
 
@@ -116,6 +123,10 @@ async function readCollectionStatsSafe(
     const logicalDataSizeBytes = toNullableNumber(stats.size);
     const compressedStorageSizeBytes = toNullableNumber(stats.storageSize);
     const indexSizeBytes = toNullableNumber(stats.totalIndexSize);
+    const logicalPlusIndexBytes =
+      logicalDataSizeBytes !== null && indexSizeBytes !== null
+        ? logicalDataSizeBytes + indexSizeBytes
+        : logicalDataSizeBytes ?? indexSizeBytes;
     const totalAllocatedBytes =
       compressedStorageSizeBytes !== null && indexSizeBytes !== null
         ? compressedStorageSizeBytes + indexSizeBytes
@@ -130,6 +141,7 @@ async function readCollectionStatsSafe(
       logicalDataSizeBytes,
       compressedStorageSizeBytes,
       indexSizeBytes,
+      logicalPlusIndexBytes,
       totalAllocatedBytes,
     };
   } catch (collStatsError) {
@@ -147,6 +159,10 @@ async function readCollectionStatsSafe(
         const logicalDataSizeBytes = toNullableNumber(ss.size);
         const compressedStorageSizeBytes = toNullableNumber(ss.storageSize);
         const indexSizeBytes = toNullableNumber(ss.totalIndexSize);
+        const logicalPlusIndexBytes =
+          logicalDataSizeBytes !== null && indexSizeBytes !== null
+            ? logicalDataSizeBytes + indexSizeBytes
+            : logicalDataSizeBytes ?? indexSizeBytes;
         const totalAllocatedBytes =
           compressedStorageSizeBytes !== null && indexSizeBytes !== null
             ? compressedStorageSizeBytes + indexSizeBytes
@@ -161,6 +177,7 @@ async function readCollectionStatsSafe(
           logicalDataSizeBytes,
           compressedStorageSizeBytes,
           indexSizeBytes,
+          logicalPlusIndexBytes,
           totalAllocatedBytes,
         };
       }
@@ -177,6 +194,7 @@ async function readCollectionStatsSafe(
       logicalDataSizeBytes: null,
       compressedStorageSizeBytes: null,
       indexSizeBytes: null,
+      logicalPlusIndexBytes: null,
       totalAllocatedBytes: null,
     };
   }
@@ -198,7 +216,8 @@ async function inspectCurrentDatabaseStorage(): Promise<RawStorageSnapshot> {
       logicalDataSizeBytes: null,
       compressedStorageSizeBytes: null,
       indexSizeBytes: null,
-      estimatedAtlasFootprintBytes: null,
+      compressedDiskFootprintBytes: null,
+      atlasM0QuotaFootprintBytes: null,
       collections: [],
     };
   }
@@ -273,10 +292,16 @@ async function inspectCurrentDatabaseStorage(): Promise<RawStorageSnapshot> {
       ? collectionsWithStats.reduce((sum, c) => sum + (c.indexSizeBytes ?? 0), 0)
       : null);
 
-  const estimatedAtlasFootprintBytes =
+  const compressedDiskFootprintBytes =
     compressedStorageSizeBytes !== null && indexSizeBytes !== null
       ? compressedStorageSizeBytes + indexSizeBytes
       : toNullableNumber(dbStatsDoc?.totalSize);
+
+  // Official MongoDB Atlas M0/Free-tier 512 MB limit accounts for logical dataSize + indexSize
+  const atlasM0QuotaFootprintBytes =
+    logicalDataSizeBytes !== null && indexSizeBytes !== null
+      ? logicalDataSizeBytes + indexSizeBytes
+      : logicalDataSizeBytes ?? indexSizeBytes;
 
   const totalDocuments =
     toNullableNumber(dbStatsDoc?.objects) ??
@@ -306,7 +331,8 @@ async function inspectCurrentDatabaseStorage(): Promise<RawStorageSnapshot> {
     logicalDataSizeBytes,
     compressedStorageSizeBytes,
     indexSizeBytes,
-    estimatedAtlasFootprintBytes,
+    compressedDiskFootprintBytes,
+    atlasM0QuotaFootprintBytes,
     collections,
   };
 }
@@ -384,9 +410,9 @@ export function computeStorageGrowthEstimate(input: {
 
   const recommendedTierNote =
     remaining <= 0
-      ? 'Configured storage quota is exhausted. Upgrade MongoDB Atlas tier immediately.'
+      ? 'Configured database storage threshold is exhausted. Upgrade MongoDB Atlas tier (Flex or M10+) immediately.'
       : estimatedMonthsRemaining !== null && estimatedMonthsRemaining < 3
-      ? 'Approaching quota threshold. Plan an Atlas M2/M10 upgrade and review operational collection sizes.'
+      ? 'Approaching database storage threshold. Plan an Atlas Flex/M10+ upgrade and review operational collection sizes.'
       : 'Capacity remains healthy for current shop and customer volume.';
 
   return {
@@ -448,7 +474,7 @@ export async function getDatabaseStorageSnapshot(options?: {
   }
 
   const raw = entry.raw;
-  const footprint = raw.estimatedAtlasFootprintBytes;
+  const footprint = raw.atlasM0QuotaFootprintBytes;
   const utilizationPercent =
     footprint !== null && configuredQuotaBytes > 0
       ? Math.round((footprint / configuredQuotaBytes) * 10000) / 100
@@ -467,6 +493,7 @@ export async function getDatabaseStorageSnapshot(options?: {
 
   return {
     databaseName: raw.databaseName,
+    scope: 'DATABASE_ONLY',
     connected: raw.connected,
     statsAvailable: raw.statsAvailable,
     unavailableReason: raw.unavailableReason,
@@ -482,16 +509,20 @@ export async function getDatabaseStorageSnapshot(options?: {
       logicalDataSizeBytes: raw.logicalDataSizeBytes,
       compressedStorageSizeBytes: raw.compressedStorageSizeBytes,
       indexSizeBytes: raw.indexSizeBytes,
+      compressedDiskFootprintBytes: raw.compressedDiskFootprintBytes,
+      atlasM0QuotaFootprintBytes: raw.atlasM0QuotaFootprintBytes,
       estimatedAtlasFootprintBytes: footprint,
     },
     quota: {
+      scope: 'DATABASE_ONLY',
+      accountingBasis: 'LOGICAL_DATA_PLUS_INDEXES',
       configuredQuotaMb,
       configuredQuotaBytes,
       utilizationPercent,
       remainingCapacityBytes,
       alertLevel,
       sharedClusterNote:
-        'Atlas quota tracks compressed storage plus indexes across all databases on the shared cluster, whereas logical data size measures uncompressed BSON documents.',
+        'Database-only measurement for this application database (logical BSON dataSize + indexSize, aligned with MongoDB Atlas M0 quota accounting). System databases (admin, local) and any other databases sharing the cluster are excluded, so cluster-wide utilization is not represented here.',
     },
     topCollections: raw.collections.slice(0, 10),
     collections: raw.collections,

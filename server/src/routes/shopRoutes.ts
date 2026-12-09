@@ -102,7 +102,10 @@ import {
   requireRoles,
 } from '../middleware/auth.ts';
 import { requireDatabase } from '../middleware/dbReady.ts';
-import { importRateLimiter } from '../middleware/rateLimit.ts';
+import {
+  bulkDownloadRateLimiter,
+  importRateLimiter,
+} from '../middleware/rateLimit.ts';
 import {
   attachSubscriptionState,
   requireWritableSubscription,
@@ -259,8 +262,10 @@ import {
   updateExpenseCategorySchema,
   voidInvoiceSchema,
   whatsappSharePrepareQuerySchema,
+  bulkInvoiceDownloadSchema,
 } from '../validators/schemas.ts';
 import {
+  handleBulkDownloadInvoicesPdf,
   handleBulkGenerateInvoices,
   handleCloseBillingPeriod,
   handleDownloadInvoicePdf,
@@ -1083,6 +1088,12 @@ shopRouter.post(
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: retryBulkJobSchema }),
   asyncHandler(handleRetryBulkBillingJob)
+);
+shopRouter.post(
+  '/invoices/bulk-download',
+  bulkDownloadRateLimiter,
+  validateRequest({ body: bulkInvoiceDownloadSchema }),
+  asyncHandler(handleBulkDownloadInvoicesPdf)
 );
 shopRouter.get(
   '/invoices/export',

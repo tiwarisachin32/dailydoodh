@@ -2917,6 +2917,7 @@ export interface CollectionStorageMetric {
   logicalDataSizeBytes: number | null;
   compressedStorageSizeBytes: number | null;
   indexSizeBytes: number | null;
+  logicalPlusIndexBytes?: number | null;
   totalAllocatedBytes: number | null;
 }
 
@@ -2931,6 +2932,7 @@ export interface StorageGrowthEstimate {
 
 export interface AdminStorageMonitoringSnapshot {
   databaseName: string;
+  scope?: 'DATABASE_ONLY';
   connected: boolean;
   statsAvailable: boolean;
   unavailableReason: string | null;
@@ -2946,9 +2948,13 @@ export interface AdminStorageMonitoringSnapshot {
     logicalDataSizeBytes: number | null;
     compressedStorageSizeBytes: number | null;
     indexSizeBytes: number | null;
+    compressedDiskFootprintBytes?: number | null;
+    atlasM0QuotaFootprintBytes?: number | null;
     estimatedAtlasFootprintBytes: number | null;
   };
   quota: {
+    scope?: 'DATABASE_ONLY';
+    accountingBasis?: 'LOGICAL_DATA_PLUS_INDEXES';
     configuredQuotaMb: number;
     configuredQuotaBytes: number;
     utilizationPercent: number | null;
@@ -3144,5 +3150,7 @@ export interface AdminAnalyticsOverviewResponse {
   health: AdminHealthMonitoringSnapshot;
   alerts: OperationalAlertItem[];
 }
+
+export type BulkInvoiceDownloadFormat = 'COMBINED_PDF' | 'ZIP';
 
 

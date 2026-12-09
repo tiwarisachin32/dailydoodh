@@ -125,4 +125,12 @@ export const env = {
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   enableAdminBootstrap: parseBooleanFlag(process.env.ENABLE_ADMIN_BOOTSTRAP),
   storageQuotaMb: parsePositiveInt(process.env.STORAGE_QUOTA_MB, 512),
+  bulkInvoiceMaxBatch: Math.min(
+    50,
+    Math.max(1, parsePositiveInt(process.env.BULK_INVOICE_MAX_BATCH, 25))
+  ),
+  bulkDownloadConcurrencyPerShop: Math.min(
+    3,
+    Math.max(1, parsePositiveInt(process.env.BULK_DOWNLOAD_CONCURRENCY_PER_SHOP, 1))
+  ),
 };

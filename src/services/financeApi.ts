@@ -7,6 +7,7 @@ import type {
   BillingPeriodRecord,
   BillingSummaryResponse,
   BulkBillingJobRecord,
+  BulkInvoiceDownloadFormat,
   CashMovementReportResponse,
   CollectionsReportResponse,
   CustomerAccountOverviewResponse,
@@ -286,6 +287,7 @@ export const financeApi = {
         total: number;
         totalPages: number;
       };
+      bulkDownloadLimit?: number;
     }>(`/api/shop/invoices${q}`);
     return res.data;
   },
@@ -342,6 +344,91 @@ export const financeApi = {
     });
     triggerBlobDownload(blob, filename);
     return { filename };
+  },
+
+  async bulkDownloadInvoices(
+    payload: {
+      invoiceIds: string[];
+      format: BulkInvoiceDownloadFormat;
+    },
+    options?: { signal?: AbortSignal }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const endpoint = '/api/shop/invoices/bulk-download';
+    const expectedExt = payload.format === 'ZIP' ? '.zip' : '.pdf';
+    const expectedMime =
+      payload.format === 'ZIP' ? 'application/zip' : 'application/pdf';
+
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      signal: options?.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: expectedMime,
+        'X-Requested-With': 'DailyDoodh',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      let message = 'Unable to download selected invoices.';
+      let code = 'BULK_PDF_DOWNLOAD_FAILED';
+      try {
+        const json = (await response.json()) as {
+          error?: { code?: string; message?: string };
+        };
+        if (json?.error?.message) message = json.error.message;
+        if (json?.error?.code) code = json.error.code;
+      } catch {
+        // ignore non-json error body
+      }
+      notifyUnauthorizedResponse(response.status, endpoint, code);
+      throw new ApiClientError(response.status, code, message);
+    }
+
+    const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+    const mimeOk =
+      payload.format === 'ZIP'
+        ? contentType.includes('application/zip') ||
+          contentType.includes('application/x-zip-compressed')
+        : contentType.includes('application/pdf');
+    if (!mimeOk) {
+      throw new ApiClientError(
+        response.status,
+        'INVALID_BULK_DOWNLOAD_RESPONSE',
+        payload.format === 'ZIP'
+          ? 'Server did not return a valid ZIP archive.'
+          : 'Server did not return a valid combined PDF document.'
+      );
+    }
+
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const match = disposition.match(/filename="?([^";\r\n]+)"?/i);
+    const rawName = match?.[1]?.trim() ?? '';
+    const safeName =
+      rawName.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 120) ||
+      `DailyDoodh-Invoices${expectedExt}`;
+    const filename = safeName.toLowerCase().endsWith(expectedExt)
+      ? safeName
+      : `${safeName}${expectedExt}`;
+
+    const blob = await response.blob();
+    return { blob, filename };
+  },
+
+  async downloadBulkInvoices(
+    payload: {
+      invoiceIds: string[];
+      format: BulkInvoiceDownloadFormat;
+    },
+    options?: { signal?: AbortSignal }
+  ): Promise<{ filename: string; sizeBytes: number }> {
+    const { blob, filename } = await financeApi.bulkDownloadInvoices(
+      payload,
+      options
+    );
+    triggerBlobDownload(blob, filename);
+    return { filename, sizeBytes: blob.size };
   },
 
   async voidInvoice(

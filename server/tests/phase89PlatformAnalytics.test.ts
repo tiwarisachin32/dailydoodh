@@ -781,15 +781,15 @@ describe('Phase 8.9: Platform Analytics & Monitoring', () => {
     expect(annualRange.startIso).toBe('2025-12-31T18:30:00.000Z');
   });
 
-  it('distinguishes logical vs compressed storage, enforces 15-minute cache & forceRefresh, and fires 60%/80%/90% alerts', async () => {
+  it('distinguishes logical vs compressed storage, uses Atlas M0 logical+index accounting with DATABASE_ONLY scope, enforces 15-minute cache, and fires 60%/80%/90% alerts', async () => {
     const adminCookie = cookieForUser(superAdmin);
 
-    // Lower quota to 65 MB via settings -> 60 MB footprint = 92.31% => CRITICAL_90
+    // Lower quota to 150 MB via settings -> 140 MB (120 MB dataSize + 20 MB indexSize) = 93.33% => CRITICAL_90
     await request(app)
       .patch('/api/admin/settings')
       .set('Cookie', adminCookie)
       .set('X-Requested-With', 'XMLHttpRequest')
-      .send({ storageQuotaMb: 65 })
+      .send({ storageQuotaMb: 150 })
       .expect(200);
 
     const first = await request(app)
@@ -799,11 +799,17 @@ describe('Phase 8.9: Platform Analytics & Monitoring', () => {
 
     const s1 = first.body.data.storage;
     expect(s1.statsAvailable).toBe(true);
+    expect(s1.scope).toBe('DATABASE_ONLY');
     expect(s1.cache.cached).toBe(false);
     expect(s1.measured.logicalDataSizeBytes).toBe(120 * 1024 * 1024);
     expect(s1.measured.compressedStorageSizeBytes).toBe(40 * 1024 * 1024);
     expect(s1.measured.indexSizeBytes).toBe(20 * 1024 * 1024);
-    expect(s1.measured.estimatedAtlasFootprintBytes).toBe(60 * 1024 * 1024);
+    expect(s1.measured.compressedDiskFootprintBytes).toBe(60 * 1024 * 1024);
+    expect(s1.measured.atlasM0QuotaFootprintBytes).toBe(140 * 1024 * 1024);
+    expect(s1.measured.estimatedAtlasFootprintBytes).toBe(140 * 1024 * 1024);
+    expect(s1.quota.scope).toBe('DATABASE_ONLY');
+    expect(s1.quota.accountingBasis).toBe('LOGICAL_DATA_PLUS_INDEXES');
+    expect(s1.quota.sharedClusterNote).toContain('Database-only');
     expect(s1.quota.alertLevel).toBe('CRITICAL_90');
     expect(s1.growthEstimate.isEstimate).toBe(true);
     expect(s1.topCollections[0].name).toBe('deliveryitems');
@@ -828,10 +834,10 @@ describe('Phase 8.9: Platform Analytics & Monitoring', () => {
       commandCountAfterFirst
     );
 
-    // Threshold checks at 70 MB (85.7% -> WARNING_80) and 90 MB (66.7% -> NOTICE_60)
-    const warnSnap = await getDatabaseStorageSnapshot({ quotaMb: 70 });
+    // Threshold checks at 165 MB (84.85% -> WARNING_80) and 200 MB (70.0% -> NOTICE_60)
+    const warnSnap = await getDatabaseStorageSnapshot({ quotaMb: 165 });
     expect(warnSnap.quota.alertLevel).toBe('WARNING_80');
-    const noticeSnap = await getDatabaseStorageSnapshot({ quotaMb: 90 });
+    const noticeSnap = await getDatabaseStorageSnapshot({ quotaMb: 200 });
     expect(noticeSnap.quota.alertLevel).toBe('NOTICE_60');
   });
 

@@ -20,6 +20,13 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
+  if (res.headersSent) {
+    if (!res.writableEnded && !res.destroyed) {
+      res.destroy();
+    }
+    return;
+  }
+
   if (err instanceof AppError) {
     if (err.statusCode >= 500) {
       recordSanitizedRuntimeError({

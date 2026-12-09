@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import mongoose, { type Types } from 'mongoose';
 import PDFDocument from 'pdfkit';
-import type { Types } from 'mongoose';
+import { env } from '../config/env.ts';
 import {
   ALLOCATION_STATUS,
   ALLOCATION_TARGET_TYPES,
@@ -22,6 +24,18 @@ import { ShopModel } from '../models/Shop.ts';
 import { ShopLogoAssetModel } from '../models/ShopLogoAsset.ts';
 import { AppError } from '../utils/errors.ts';
 import {
+  drawDailyDoodhPlatformHeaderBadge,
+  loadDailyDoodhPlatformIconBuffer,
+  PLATFORM_BRAND_COLORS,
+  PLATFORM_BRAND_NAME,
+  PLATFORM_BRAND_TAGLINE,
+  sanitizeDownloadFilename,
+} from '../utils/pdfShared.ts';
+import {
+  StreamingZipArchive,
+  ZipWriteAbortedError,
+} from '../utils/streamingZip.ts';
+import {
   DEFAULT_BRAND_ACCENT_COLOR,
   DEFAULT_BRAND_PRIMARY_COLOR,
   formatDefaultShopAddress,
@@ -29,13 +43,6 @@ import {
   normalizeAssetBuffer,
   normalizeHexColor,
 } from './documentBrandingService.ts';
-import {
-  drawDailyDoodhPlatformHeaderBadge,
-  loadDailyDoodhPlatformIconBuffer,
-  PLATFORM_BRAND_COLORS,
-  PLATFORM_BRAND_NAME,
-  PLATFORM_BRAND_TAGLINE,
-} from '../utils/pdfShared.ts';
 import {
   generateFixedUpiQrPngBuffer,
   resolveShopUpiSettings,
@@ -307,6 +314,27 @@ export function sanitizePdfFilename(rawName: string): string {
   return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`;
 }
 
+export function buildIndividualZipInvoiceFilename(input: {
+  invoiceId: string;
+  invoiceNumber?: string | null;
+  customerCode?: string | null;
+  customerName?: string | null;
+  billingMonth?: string | null;
+}): string {
+  const invTag = input.invoiceNumber?.trim() || String(input.invoiceId).slice(-6);
+  const custNameSlug = String(input.customerName ?? 'Customer')
+    .trim()
+    .slice(0, 36);
+  const custCodeTag = String(input.customerCode ?? '').trim();
+  const monthTag = String(input.billingMonth ?? '').trim();
+  const raw = ['DailyDoodh', invTag, custNameSlug, custCodeTag, monthTag]
+    .filter(Boolean)
+    .join('-');
+  return sanitizeDownloadFilename(raw, '.pdf', `invoice-${String(input.invoiceId).slice(-6)}`);
+}
+
+export type BulkInvoiceDownloadFormat = 'COMBINED_PDF' | 'ZIP';
+
 export interface GeneratedInvoicePdfResult {
   buffer: Buffer;
   filename: string;
@@ -314,11 +342,164 @@ export interface GeneratedInvoicePdfResult {
   isLegacyReconstructed: boolean;
 }
 
-export async function generateInvoicePdfBuffer(
+interface BatchRenderSharedContext {
+  fontPaths: { regular: string | null; bold: string | null };
+  currentShopDocPromise: Promise<Record<string, unknown> | null> | null;
+  logoCache: Map<string, Buffer | null>;
+  upiQrCache: Map<string, Buffer | null>;
+}
+
+function createBatchSharedContext(): BatchRenderSharedContext {
+  return {
+    fontPaths: resolveFontPaths(),
+    currentShopDocPromise: null,
+    logoCache: new Map(),
+    upiQrCache: new Map(),
+  };
+}
+
+interface PreparedInvoicePdfPayload {
+  invoice: Record<string, unknown> & {
+    _id: Types.ObjectId | string;
+    customerId: Types.ObjectId | string;
+    billingMonth: string;
+    invoiceNumber?: string | null;
+    invoiceType?: string;
+    invoiceStatus?: string;
+    issueDate?: string | null;
+    dueDate?: string | null;
+    periodStartDate?: string | null;
+    periodEndDateExclusive?: string | null;
+    deliveredCalendarDaysCount?: number | null;
+    deliveredVisitsCount?: number | null;
+    sourceDeliveryItemCount?: number | null;
+    deliverySubtotalPaise?: number | null;
+    additionalChargePaise?: number | null;
+    discountPaise?: number | null;
+    invoiceTotalPaise?: number | null;
+    voidReason?: string | null;
+    voidedAt?: Date | string | null;
+    notes?: string | null;
+  };
+  isLegacyReconstructed: boolean;
+  reissuedFromNumber: string | null;
+  supplementsNumber: string | null;
+  replacementNumber: string | null;
+  primaryColor: string;
+  accentColor: string;
+  primaryOnColor: string;
+  primaryText: string;
+  primaryTint: string;
+  primaryBorder: string;
+  shopInfo: {
+    shopCode: string;
+    shopName: string;
+    displayName: string;
+    tagline: string | null;
+    ownerName: string;
+    mobile: string;
+    whatsappNumber: string | null;
+    email: string;
+    address: string;
+    businessAddress: string;
+    city: string;
+    state: string;
+    postalCode: string;
+    logoUrl: string | null;
+    logoAssetId: string | null;
+    upiId: string | null;
+    upiDisplayName: string | null;
+    bankPaymentInstructions: string | null;
+    invoiceFooterNote: string | null;
+    termsAndConditions: string | null;
+    showPreviousBalanceOnInvoice: boolean;
+    showPaymentInstructionsOnInvoice: boolean;
+    showLogo: boolean;
+    showCustomerMobileAndAddress: boolean;
+    showDeliverySummary: boolean;
+    showPoweredByDailyDoodh: boolean;
+    hasSnapshotBrandingVersion: boolean;
+    useUpdatedPlatformBranding: boolean;
+  };
+  customerInfo: {
+    customerCode: string;
+    fullName: string;
+    mobile: string;
+    whatsappNumber: string | null;
+    addressLine1: string;
+    locality: string | null;
+    city: string;
+    state: string;
+    postalCode: string | null;
+  };
+  deliveredDaysCount: number | null;
+  deliveredVisitsCount: number | null;
+  deliverySubtotalPaise: number | null;
+  additionalChargePaise: number;
+  discountPaise: number;
+  invoiceTotalPaise: number | null;
+  previousOutstandingAtIssue: number | null;
+  advanceAppliedAtIssue: number | null;
+  isVoided: boolean;
+  activeAllocatedPaise: number;
+  currentRemainingPaise: number;
+  livePaymentStatusLabel: string;
+  totalPayableAtIssuePaise: number | null;
+  deliveryLines: Array<Record<string, unknown>>;
+  additionalChargeLine: Record<string, unknown> | undefined;
+  discountLine: Record<string, unknown> | undefined;
+  currencyGlyph: string;
+  logoBuffer: Buffer | null;
+  currentUpiConfig: ReturnType<typeof resolveShopUpiSettings> | null;
+  currentUpiQrBuffer: Buffer | null;
+  individualZipFilename: string;
+}
+
+async function loadShopLogoCached(
   shopId: Types.ObjectId | string,
-  invoiceId: string
-): Promise<GeneratedInvoicePdfResult> {
-  // Strictly READ-ONLY: zero mutations to MongoDB collections
+  showLogo: boolean,
+  logoAssetId: string | null,
+  logoUrl: string | null,
+  sharedCtx?: BatchRenderSharedContext
+): Promise<Buffer | null> {
+  if (!showLogo) return null;
+
+  let logoBuffer: Buffer | null = null;
+  if (logoAssetId) {
+    const cacheKey = `asset:${logoAssetId}`;
+    if (sharedCtx?.logoCache.has(cacheKey)) {
+      logoBuffer = sharedCtx.logoCache.get(cacheKey) ?? null;
+    } else {
+      const persistedAsset = await ShopLogoAssetModel.findOne({
+        _id: logoAssetId,
+        shopId,
+      })
+        .select('data mimeType')
+        .lean();
+      logoBuffer = normalizeAssetBuffer(persistedAsset?.data);
+      sharedCtx?.logoCache.set(cacheKey, logoBuffer);
+    }
+  }
+
+  if (!logoBuffer && logoUrl) {
+    const cacheKey = `url:${logoUrl.trim()}`;
+    if (sharedCtx?.logoCache.has(cacheKey)) {
+      logoBuffer = sharedCtx.logoCache.get(cacheKey) ?? null;
+    } else {
+      logoBuffer = resolveSafeLocalOrDataLogo(logoUrl);
+      sharedCtx?.logoCache.set(cacheKey, logoBuffer);
+    }
+  }
+
+  return logoBuffer;
+}
+
+export async function prepareInvoicePdfPayload(
+  shopId: Types.ObjectId | string,
+  invoiceId: string,
+  sharedCtx?: BatchRenderSharedContext
+): Promise<PreparedInvoicePdfPayload> {
+  // Strictly READ-ONLY: enforce tenant isolation on invoice lookup
   const invoice = await InvoiceModel.findOne({ _id: invoiceId, shopId }).lean();
   if (!invoice) {
     throw new AppError(404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
@@ -343,7 +524,6 @@ export async function generateInvoicePdfBuffer(
       : Promise.resolve([]),
   ]);
 
-  // Read-only reference numbers for voided/reissued/supplemental invoices
   const [reissuedFromDoc, supplementsDoc, replacementDoc] = await Promise.all([
     invoice.reissuedFromInvoiceId
       ? InvoiceModel.findOne({ _id: invoice.reissuedFromInvoiceId, shopId })
@@ -375,13 +555,22 @@ export async function generateInvoicePdfBuffer(
   const needCustFallback =
     !rawCustSnap.fullName || !rawCustSnap.customerCode || !rawCustSnap.addressLine1;
 
+  if (sharedCtx && !sharedCtx.currentShopDocPromise) {
+    sharedCtx.currentShopDocPromise = ShopModel.findById(shopId)
+      .lean()
+      .then((doc) => doc as unknown as Record<string, unknown> | null);
+  }
+
   const [currentShopDoc, fallbackCustomer] = await Promise.all([
-    ShopModel.findById(shopId).lean(),
+    sharedCtx?.currentShopDocPromise ??
+      (ShopModel.findById(shopId).lean() as Promise<Record<string, unknown> | null>),
     needCustFallback
       ? CustomerModel.findOne({ _id: invoice.customerId, shopId }).lean()
       : Promise.resolve(null),
   ]);
-  const fallbackShop = needShopFallback ? currentShopDoc : null;
+  const fallbackShop = needShopFallback
+    ? (currentShopDoc as unknown as Record<string, unknown> | null)
+    : null;
 
   if (
     (!rawShopSnap.shopName && fallbackShop) ||
@@ -448,7 +637,9 @@ export async function generateInvoicePdfBuffer(
   );
   const whatsappNumber =
     (rawShopSnap.whatsappNumber as string | null | undefined) ??
-    (!rawShopSnap.shopName ? fallbackShop?.whatsappNumber : null) ??
+    (!rawShopSnap.shopName
+      ? (fallbackShop?.whatsappNumber as string | null | undefined)
+      : null) ??
     null;
 
   const logoAssetId =
@@ -532,22 +723,28 @@ export async function generateInvoicePdfBuffer(
     postalCode: String(rawShopSnap.postalCode ?? fallbackShop?.postalCode ?? ''),
     logoUrl:
       (rawShopSnap.logoUrl as string | null | undefined) ??
-      (!rawShopSnap.shopName ? fallbackShop?.logoUrl : null) ??
+      (!rawShopSnap.shopName
+        ? (fallbackShop?.logoUrl as string | null | undefined)
+        : null) ??
       null,
     logoAssetId,
     upiId:
-      (rawShopSnap.upiId as string | null | undefined) ?? fallbackShop?.upiId ?? null,
+      (rawShopSnap.upiId as string | null | undefined) ??
+      (fallbackShop?.upiId as string | null | undefined) ??
+      null,
     upiDisplayName:
       (rawShopSnap.upiDisplayName as string | null | undefined) ??
-      fallbackShop?.upiDisplayName ??
+      (fallbackShop?.upiDisplayName as string | null | undefined) ??
       null,
     bankPaymentInstructions:
       (rawShopSnap.bankPaymentInstructions as string | null | undefined) ??
-      fallbackShop?.bankPaymentInstructions ??
+      (fallbackShop?.bankPaymentInstructions as string | null | undefined) ??
       null,
     invoiceFooterNote:
       (rawShopSnap.invoiceFooterNote as string | null | undefined) ??
-      (!rawShopSnap.shopName ? fallbackShop?.invoiceFooterNote : null) ??
+      (!rawShopSnap.shopName
+        ? (fallbackShop?.invoiceFooterNote as string | null | undefined)
+        : null) ??
       null,
     termsAndConditions,
     showPreviousBalanceOnInvoice:
@@ -593,7 +790,6 @@ export async function generateInvoicePdfBuffer(
       null,
   };
 
-  // Reconstruct delivery days/visits ONLY from persisted source records if legacy invoice lacks counters
   let deliveredDaysCount: number | null =
     typeof invoice.deliveredCalendarDaysCount === 'number'
       ? invoice.deliveredCalendarDaysCount
@@ -619,7 +815,6 @@ export async function generateInvoicePdfBuffer(
     }
   }
 
-  // Persisted financial totals & snapshots (never recalculate from current product prices!)
   const deliverySubtotalPaise =
     typeof invoice.deliverySubtotalPaise === 'number'
       ? invoice.deliverySubtotalPaise
@@ -689,42 +884,31 @@ export async function generateInvoicePdfBuffer(
         : null
       : netBillAtIssuePaise;
 
-  // Separate persisted delivery lines from summary charge/discount lines to avoid double counting
   const deliveryLines = linesRaw.filter(
     (l) =>
       String(l.lineType) === INVOICE_LINE_TYPES.DELIVERY ||
       String(l.lineType) === 'DELIVERY_GROUP'
-  );
+  ) as unknown as Array<Record<string, unknown>>;
   const additionalChargeLine = linesRaw.find(
     (l) => String(l.lineType) === INVOICE_LINE_TYPES.ADDITIONAL_CHARGE
-  );
+  ) as unknown as Record<string, unknown> | undefined;
   const discountLine = linesRaw.find(
     (l) => String(l.lineType) === INVOICE_LINE_TYPES.DISCOUNT
-  );
+  ) as unknown as Record<string, unknown> | undefined;
 
-  // Fonts & persisted tenant-scoped logo (or safe inline/local logo fallback)
-  const fontPaths = resolveFontPaths();
+  const fontPaths = sharedCtx?.fontPaths ?? resolveFontPaths();
   const hasNotoFont = Boolean(fontPaths.regular && fontPaths.bold);
   const currencyGlyph = hasNotoFont ? '₹' : 'Rs. ';
 
-  let logoBuffer: Buffer | null = null;
-  if (shopInfo.showLogo) {
-    if (shopInfo.logoAssetId) {
-      const persistedAsset = await ShopLogoAssetModel.findOne({
-        _id: shopInfo.logoAssetId,
-        shopId,
-      })
-        .select('data mimeType')
-        .lean();
-      logoBuffer = normalizeAssetBuffer(persistedAsset?.data);
-    }
-    if (!logoBuffer) {
-      logoBuffer = resolveSafeLocalOrDataLogo(shopInfo.logoUrl);
-    }
-  }
+  const logoBuffer = await loadShopLogoCached(
+    shopId,
+    shopInfo.showLogo,
+    shopInfo.logoAssetId,
+    shopInfo.logoUrl,
+    sharedCtx
+  );
 
-  // Phase 7.5: Current authorized shop fixed UPI QR (separate from immutable historical invoice snapshots).
-  // Never render payment-request QR codes on voided or fully paid invoices.
+  // Phase 7.5: Current authorized shop fixed UPI QR (never on voided or fully paid invoices).
   const currentUpiConfig = currentShopDoc
     ? resolveShopUpiSettings(
         currentShopDoc as unknown as Record<string, unknown>,
@@ -742,28 +926,66 @@ export async function generateInvoicePdfBuffer(
       currentUpiConfig.isUpiConfigValid &&
       currentUpiConfig.upiPaymentUri
   );
-  const currentUpiQrBuffer =
-    canRenderCurrentUpiQr && currentUpiConfig?.upiPaymentUri
-      ? await generateFixedUpiQrPngBuffer(currentUpiConfig.upiPaymentUri, 260)
-      : null;
 
-  const doc = new PDFDocument({
-    size: 'A4',
-    margins: {
-      top: MARGIN_TOP,
-      bottom: 20,
-      left: MARGIN_X,
-      right: MARGIN_X,
-    },
-    bufferPages: true,
-    info: {
-      Title: `${shopInfo.displayName} Invoice ${invoice.invoiceNumber ?? invoice.billingMonth}`,
-      Author: shopInfo.displayName,
-      Subject: `Monthly Milk Invoice - ${invoice.billingMonth}`,
-      Creator: shopInfo.showPoweredByDailyDoodh ? 'DailyDoodh' : shopInfo.displayName,
-    },
-  });
+  let currentUpiQrBuffer: Buffer | null = null;
+  if (canRenderCurrentUpiQr && currentUpiConfig?.upiPaymentUri) {
+    const qrUri = currentUpiConfig.upiPaymentUri;
+    if (sharedCtx?.upiQrCache.has(qrUri)) {
+      currentUpiQrBuffer = sharedCtx.upiQrCache.get(qrUri) ?? null;
+    } else {
+      currentUpiQrBuffer = await generateFixedUpiQrPngBuffer(qrUri, 260);
+      sharedCtx?.upiQrCache.set(qrUri, currentUpiQrBuffer);
+    }
+  }
 
+  return {
+    invoice: invoice as unknown as PreparedInvoicePdfPayload['invoice'],
+    isLegacyReconstructed,
+    reissuedFromNumber: reissuedFromDoc?.invoiceNumber ?? null,
+    supplementsNumber: supplementsDoc?.invoiceNumber ?? null,
+    replacementNumber: replacementDoc?.invoiceNumber ?? null,
+    primaryColor,
+    accentColor,
+    primaryOnColor,
+    primaryText,
+    primaryTint,
+    primaryBorder,
+    shopInfo,
+    customerInfo,
+    deliveredDaysCount,
+    deliveredVisitsCount,
+    deliverySubtotalPaise,
+    additionalChargePaise,
+    discountPaise,
+    invoiceTotalPaise,
+    previousOutstandingAtIssue,
+    advanceAppliedAtIssue,
+    isVoided,
+    activeAllocatedPaise,
+    currentRemainingPaise,
+    livePaymentStatusLabel,
+    totalPayableAtIssuePaise,
+    deliveryLines,
+    additionalChargeLine,
+    discountLine,
+    currencyGlyph,
+    logoBuffer,
+    currentUpiConfig,
+    currentUpiQrBuffer,
+    individualZipFilename: buildIndividualZipInvoiceFilename({
+      invoiceId: String(invoice._id),
+      invoiceNumber: invoice.invoiceNumber,
+      customerCode: customerInfo.customerCode,
+      customerName: customerInfo.fullName,
+      billingMonth: invoice.billingMonth,
+    }),
+  };
+}
+
+function registerDocumentFonts(
+  doc: PDFKit.PDFDocument,
+  fontPaths: { regular: string | null; bold: string | null }
+): void {
   if (fontPaths.regular && fontPaths.bold) {
     doc.registerFont('Body', fontPaths.regular);
     doc.registerFont('BodyBold', fontPaths.bold);
@@ -771,16 +993,67 @@ export async function generateInvoicePdfBuffer(
     doc.registerFont('Body', 'Helvetica');
     doc.registerFont('BodyBold', 'Helvetica-Bold');
   }
+}
 
-  const chunks: Buffer[] = [];
-  const pdfBufferPromise = new Promise<Buffer>((resolve, reject) => {
-    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
+/**
+ * Renders one complete customer invoice (1 or more A4 pages) into an open
+ * `PDFDocument` (`bufferPages: true, autoFirstPage: false`), stamps its per-invoice
+ * VOID watermark and `Page X of Y` footer, and calls `doc.flushPages()` so finished
+ * pages stream out immediately with bounded memory in bulk combined PDFs.
+ */
+function renderPreparedInvoiceToDoc(
+  doc: PDFKit.PDFDocument,
+  p: PreparedInvoicePdfPayload
+): number {
+  const {
+    invoice,
+    isLegacyReconstructed,
+    reissuedFromNumber,
+    supplementsNumber,
+    replacementNumber,
+    primaryColor,
+    accentColor,
+    primaryOnColor,
+    primaryText,
+    primaryTint,
+    primaryBorder,
+    shopInfo,
+    customerInfo,
+    deliveredDaysCount,
+    deliveredVisitsCount,
+    deliverySubtotalPaise,
+    additionalChargePaise,
+    discountPaise,
+    invoiceTotalPaise,
+    previousOutstandingAtIssue,
+    advanceAppliedAtIssue,
+    isVoided,
+    activeAllocatedPaise,
+    currentRemainingPaise,
+    livePaymentStatusLabel,
+    totalPayableAtIssuePaise,
+    deliveryLines,
+    additionalChargeLine,
+    discountLine,
+    currencyGlyph,
+    logoBuffer,
+    currentUpiConfig,
+    currentUpiQrBuffer,
+  } = p;
+
+  doc.addPage({
+    size: 'A4',
+    margins: {
+      top: MARGIN_TOP,
+      bottom: 20,
+      left: MARGIN_X,
+      right: MARGIN_X,
+    },
   });
 
   const formatMoney = (paise: number) => formatIndianInrFromPaise(paise, currencyGlyph);
-  const invoiceNumberDisplay = invoice.invoiceNumber ?? `Legacy (${String(invoice._id).slice(-6)})`;
+  const invoiceNumberDisplay =
+    invoice.invoiceNumber ?? `Legacy (${String(invoice._id).slice(-6)})`;
 
   // Top primary brand accent strip
   doc.rect(0, 0, PAGE_WIDTH, 6).fill(primaryColor);
@@ -794,7 +1067,11 @@ export async function generateInvoicePdfBuffer(
   if (shopInfo.showLogo) {
     if (logoBuffer) {
       try {
-        doc.image(logoBuffer, leftX, y, { fit: [44, 44], align: 'center', valign: 'center' });
+        doc.image(logoBuffer, leftX, y, {
+          fit: [44, 44],
+          align: 'center',
+          valign: 'center',
+        });
         shopTextX = leftX + 54;
       } catch {
         doc.roundedRect(leftX, y, 42, 42, 8).fill(primaryColor);
@@ -952,7 +1229,6 @@ export async function generateInvoicePdfBuffer(
     .stroke();
   y += 10;
 
-  // Status / Void / Replacement / Supplemental / Legacy Banners
   if (isVoided) {
     const voidParts = [
       `VOIDED INVOICE`,
@@ -960,34 +1236,48 @@ export async function generateInvoicePdfBuffer(
       invoice.voidedAt
         ? `Voided on ${formatBusinessDateDisplay(new Date(invoice.voidedAt).toISOString().slice(0, 10))}`
         : null,
-      replacementDoc?.invoiceNumber
-        ? `Replaced by: ${replacementDoc.invoiceNumber}`
-        : null,
+      replacementNumber ? `Replaced by: ${replacementNumber}` : null,
     ].filter(Boolean);
     const text = voidParts.join(' · ');
-    const h = doc.font('BodyBold').fontSize(8.5).heightOfString(text, { width: CONTENT_WIDTH - 20 }) + 12;
-    doc.roundedRect(MARGIN_X, y, CONTENT_WIDTH, h, 5).fillAndStroke(COLORS.redTint, COLORS.redBorder);
-    doc.font('BodyBold').fontSize(8.5).fillColor(COLORS.red).text(text, MARGIN_X + 10, y + 6, {
-      width: CONTENT_WIDTH - 20,
-    });
+    const h =
+      doc.font('BodyBold').fontSize(8.5).heightOfString(text, { width: CONTENT_WIDTH - 20 }) +
+      12;
+    doc
+      .roundedRect(MARGIN_X, y, CONTENT_WIDTH, h, 5)
+      .fillAndStroke(COLORS.redTint, COLORS.redBorder);
+    doc
+      .font('BodyBold')
+      .fontSize(8.5)
+      .fillColor(COLORS.red)
+      .text(text, MARGIN_X + 10, y + 6, {
+        width: CONTENT_WIDTH - 20,
+      });
     y += h + 8;
   }
 
-  if (reissuedFromDoc?.invoiceNumber || supplementsDoc?.invoiceNumber) {
+  if (reissuedFromNumber || supplementsNumber) {
     const refParts = [
-      reissuedFromDoc?.invoiceNumber
-        ? `Replacement invoice for voided bill ${reissuedFromDoc.invoiceNumber}`
+      reissuedFromNumber
+        ? `Replacement invoice for voided bill ${reissuedFromNumber}`
         : null,
-      supplementsDoc?.invoiceNumber
-        ? `Supplemental invoice linked to ${supplementsDoc.invoiceNumber}`
+      supplementsNumber
+        ? `Supplemental invoice linked to ${supplementsNumber}`
         : null,
     ].filter(Boolean);
     const refText = refParts.join(' · ');
-    const h = doc.font('BodyBold').fontSize(8.5).heightOfString(refText, { width: CONTENT_WIDTH - 20 }) + 12;
-    doc.roundedRect(MARGIN_X, y, CONTENT_WIDTH, h, 5).fillAndStroke(primaryTint, primaryBorder);
-    doc.font('BodyBold').fontSize(8.5).fillColor(primaryText).text(refText, MARGIN_X + 10, y + 6, {
-      width: CONTENT_WIDTH - 20,
-    });
+    const h =
+      doc.font('BodyBold').fontSize(8.5).heightOfString(refText, { width: CONTENT_WIDTH - 20 }) +
+      12;
+    doc
+      .roundedRect(MARGIN_X, y, CONTENT_WIDTH, h, 5)
+      .fillAndStroke(primaryTint, primaryBorder);
+    doc
+      .font('BodyBold')
+      .fontSize(8.5)
+      .fillColor(primaryText)
+      .text(refText, MARGIN_X + 10, y + 6, {
+        width: CONTENT_WIDTH - 20,
+      });
     y += h + 8;
   }
 
@@ -995,7 +1285,8 @@ export async function generateInvoicePdfBuffer(
     const legacyText =
       'Legacy Reconstructed Document & Branding: Missing historical shop/branding, customer snapshot, or counter metadata was reconstructed from persisted records without recalculating amounts.';
     const h =
-      doc.font('Body').fontSize(8).heightOfString(legacyText, { width: CONTENT_WIDTH - 20 }) + 10;
+      doc.font('Body').fontSize(8).heightOfString(legacyText, { width: CONTENT_WIDTH - 20 }) +
+      10;
     doc
       .roundedRect(MARGIN_X, y, CONTENT_WIDTH, h, 5)
       .fillAndStroke(COLORS.amberTint, COLORS.amberBorder);
@@ -1048,9 +1339,12 @@ export async function generateInvoicePdfBuffer(
       16
     : 52;
   const rightCardTextH = shopInfo.showDeliverySummary ? 14 + 4 * 13 + 12 : 0;
-  const cardH = Math.max(leftCardTextH, rightCardTextH, shopInfo.showDeliverySummary ? 76 : 54);
+  const cardH = Math.max(
+    leftCardTextH,
+    rightCardTextH,
+    shopInfo.showDeliverySummary ? 76 : 54
+  );
 
-  // Left card: Billed To (presentation toggle only hides mobile & address; never hides customer name or code)
   doc.roundedRect(MARGIN_X, y, colW, cardH, 6).fillAndStroke(COLORS.stripe, COLORS.borderLight);
   doc
     .font('BodyBold')
@@ -1090,7 +1384,6 @@ export async function generateInvoicePdfBuffer(
       );
   }
 
-  // Right card: Delivery Summary (optional presentation section)
   if (shopInfo.showDeliverySummary) {
     const rightCardX = MARGIN_X + colW + cardGap;
     doc
@@ -1113,9 +1406,13 @@ export async function generateInvoicePdfBuffer(
     ];
     let sy = y + 22;
     for (const [lbl, val] of summaryRows) {
-      doc.font('Body').fontSize(8.5).fillColor(COLORS.slateMuted).text(lbl, rightCardX + 10, sy, {
-        width: 118,
-      });
+      doc
+        .font('Body')
+        .fontSize(8.5)
+        .fillColor(COLORS.slateMuted)
+        .text(lbl, rightCardX + 10, sy, {
+          width: 118,
+        });
       doc
         .font('BodyBold')
         .fontSize(8.5)
@@ -1127,7 +1424,6 @@ export async function generateInvoicePdfBuffer(
 
   y += cardH + 14;
 
-  // Table Geometry & Helpers (for multi-page repeating headers)
   const colWidths = {
     idx: 26,
     desc: 215,
@@ -1192,7 +1488,15 @@ export async function generateInvoicePdfBuffer(
 
   const ensureSpace = (neededHeight: number, repeatTableHeader = false) => {
     if (y + neededHeight > PAGE_CONTENT_BOTTOM) {
-      doc.addPage();
+      doc.addPage({
+        size: 'A4',
+        margins: {
+          top: MARGIN_TOP,
+          bottom: 20,
+          left: MARGIN_X,
+          right: MARGIN_X,
+        },
+      });
       drawContinuationPageHeader();
       if (repeatTableHeader) {
         drawTableHeader();
@@ -1200,7 +1504,6 @@ export async function generateInvoicePdfBuffer(
     }
   };
 
-  // Draw Table Header on Page 1
   drawTableHeader();
 
   if (deliveryLines.length === 0) {
@@ -1284,11 +1587,18 @@ export async function generateInvoicePdfBuffer(
       }
 
       const qtyText = formatQuantityDisplay(
-        line.quantityBase,
-        line.baseUnit,
-        line.displayUnit
+        line.quantityBase as number | null | undefined,
+        line.baseUnit as ProductBaseUnit | string | null | undefined,
+        line.displayUnit as ProductDisplayUnit | string | null | undefined
       );
-      const rateText = formatHistoricalRateDisplay(line, currencyGlyph);
+      const rateText = formatHistoricalRateDisplay(
+        line as {
+          ratePaise?: number | null;
+          pricingQuantityBase?: number | null;
+          baseUnit?: ProductBaseUnit | string | null;
+        },
+        currencyGlyph
+      );
       const amtText = formatMoney(Number(line.lineAmountPaise ?? 0));
 
       doc
@@ -1328,13 +1638,12 @@ export async function generateInvoicePdfBuffer(
   const rightSumX = MARGIN_X + leftNoteW + 16;
   const rightSumW = CONTENT_WIDTH - leftNoteW - 16;
 
-  // Financial Summary & Payment Instructions Block (keep together cleanly)
   const summaryLinesCount =
     5 +
     (additionalChargePaise > 0 ? 1 : 0) +
     (discountPaise > 0 ? 1 : 0) +
     (shopInfo.showPreviousBalanceOnInvoice ? 2 : 1) +
-    2; // current payment status section
+    2;
   let estimatedLeftHeight = 36;
   const qrBoxSize = 58;
   const qrTextWidth = leftNoteW - 82;
@@ -1412,7 +1721,6 @@ export async function generateInvoicePdfBuffer(
 
   const summaryStartY = y;
 
-  // Left: Current Shop UPI Scan & Pay (if eligible), Payment Instructions, Bill Notes, Terms & Thank-you
   let ly = summaryStartY;
   if (currentUpiQrBuffer && currentUpiConfig && currentUpiConfig.upiId) {
     const qrBoxTop = ly;
@@ -1584,7 +1892,7 @@ export async function generateInvoicePdfBuffer(
 
   if (additionalChargePaise > 0) {
     const label = additionalChargeLine?.description
-      ? `Additional Charge (${additionalChargeLine.description})`
+      ? `Additional Charge (${String(additionalChargeLine.description)})`
       : 'Additional Charge';
     sumRows.push({
       label,
@@ -1594,7 +1902,7 @@ export async function generateInvoicePdfBuffer(
 
   if (discountPaise > 0) {
     const label = discountLine?.description
-      ? `Discount (${discountLine.description})`
+      ? `Discount (${String(discountLine.description)})`
       : 'Discount';
     sumRows.push({
       label,
@@ -1669,7 +1977,6 @@ export async function generateInvoicePdfBuffer(
     color: isVoided ? COLORS.red : accentColor,
   });
 
-  // Compute exact box height
   const boxTopY = summaryStartY;
   let ry = boxTopY + 12;
   const labelW = rightSumW - 108;
@@ -1707,9 +2014,13 @@ export async function generateInvoicePdfBuffer(
     const textColor = r.color ?? COLORS.slateText;
     const labelH = doc.font(fontName).fontSize(fsSize).heightOfString(r.label, { width: labelW });
 
-    doc.font(fontName).fontSize(fsSize).fillColor(textColor).text(r.label, rightSumX + 10, ry, {
-      width: labelW,
-    });
+    doc
+      .font(fontName)
+      .fontSize(fsSize)
+      .fillColor(textColor)
+      .text(r.label, rightSumX + 10, ry, {
+        width: labelW,
+      });
     doc
       .font(fontName)
       .fontSize(fsSize)
@@ -1721,7 +2032,7 @@ export async function generateInvoicePdfBuffer(
     ry += Math.max(13, labelH + 3);
   }
 
-  // Post-pass over buffered pages: VOID watermark + page numbers + optional DailyDoodh footer
+  // Post-pass over buffered pages for THIS invoice: VOID watermark + page numbers + footer
   const pageRange = doc.bufferedPageRange();
   const useUpdatedBrandFooter = Boolean(
     shopInfo.showPoweredByDailyDoodh && shopInfo.useUpdatedPlatformBranding
@@ -1795,16 +2106,417 @@ export async function generateInvoicePdfBuffer(
       );
   }
 
-  doc.end();
-  const buffer = await pdfBufferPromise;
+  doc.flushPages();
+  return pageRange.count;
+}
 
-  const safeInvTag = invoice.invoiceNumber ?? String(invoice._id).slice(-6);
-  const filename = sanitizePdfFilename(`DailyDoodh-${safeInvTag}-${invoice.billingMonth}.pdf`);
+function renderSinglePreparedPdfBuffer(
+  prepared: PreparedInvoicePdfPayload,
+  fontPaths: { regular: string | null; bold: string | null }
+): Promise<{ buffer: Buffer; pageCount: number }> {
+  const doc = new PDFDocument({
+    size: 'A4',
+    autoFirstPage: false,
+    bufferPages: true,
+    margins: {
+      top: MARGIN_TOP,
+      bottom: 20,
+      left: MARGIN_X,
+      right: MARGIN_X,
+    },
+    info: {
+      Title: `${prepared.shopInfo.displayName} Invoice ${prepared.invoice.invoiceNumber ?? prepared.invoice.billingMonth}`,
+      Author: prepared.shopInfo.displayName,
+      Subject: `Monthly Milk Invoice - ${prepared.invoice.billingMonth}`,
+      Creator: prepared.shopInfo.showPoweredByDailyDoodh
+        ? 'DailyDoodh'
+        : prepared.shopInfo.displayName,
+    },
+  });
+
+  registerDocumentFonts(doc, fontPaths);
+
+  const chunks: Buffer[] = [];
+  const pdfBufferPromise = new Promise<Buffer>((resolve, reject) => {
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+
+  const pageCount = renderPreparedInvoiceToDoc(doc, prepared);
+  doc.end();
+  return pdfBufferPromise.then((buffer) => ({ buffer, pageCount }));
+}
+
+export async function generateInvoicePdfBuffer(
+  shopId: Types.ObjectId | string,
+  invoiceId: string
+): Promise<GeneratedInvoicePdfResult> {
+  const fontPaths = resolveFontPaths();
+  const prepared = await prepareInvoicePdfPayload(shopId, invoiceId);
+  const { buffer, pageCount } = await renderSinglePreparedPdfBuffer(
+    prepared,
+    fontPaths
+  );
+
+  const safeInvTag =
+    prepared.invoice.invoiceNumber ?? String(prepared.invoice._id).slice(-6);
+  const filename = sanitizePdfFilename(
+    `DailyDoodh-${safeInvTag}-${prepared.invoice.billingMonth}.pdf`
+  );
 
   return {
     buffer,
     filename,
-    pageCount: pageRange.count,
-    isLegacyReconstructed,
+    pageCount,
+    isLegacyReconstructed: prepared.isLegacyReconstructed,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8.10: Bulk Monthly Invoice PDF & ZIP Streaming
+// ---------------------------------------------------------------------------
+
+const activeBulkExportsByShop = new Map<string, number>();
+
+export function acquireShopBulkExportSlot(
+  shopId: Types.ObjectId | string
+): () => void {
+  const key = String(shopId);
+  const activeCount = activeBulkExportsByShop.get(key) ?? 0;
+  if (activeCount >= env.bulkDownloadConcurrencyPerShop) {
+    throw new AppError(
+      429,
+      'BULK_EXPORT_CONCURRENCY_LIMIT',
+      'Another bulk invoice download is already running for your shop. Please wait for it to complete before starting a new batch.'
+    );
+  }
+  activeBulkExportsByShop.set(key, activeCount + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const current = activeBulkExportsByShop.get(key) ?? 0;
+    if (current <= 1) {
+      activeBulkExportsByShop.delete(key);
+    } else {
+      activeBulkExportsByShop.set(key, current - 1);
+    }
+  };
+}
+
+export function resetBulkExportConcurrencyForTesting(): void {
+  activeBulkExportsByShop.clear();
+}
+
+export interface ValidatedBulkExportBatch {
+  orderedInvoiceIds: string[];
+  billingMonthTag: string;
+  archiveFilename: string;
+  count: number;
+}
+
+/**
+ * Resolves and validates selected invoice IDs strictly scoped to `shopId`.
+ * Rejects empty selections, invalid ObjectIds, cross-shop/missing IDs, and batches
+ * exceeding `env.bulkInvoiceMaxBatch` before streaming begins.
+ */
+export async function validateBulkInvoiceExportSelection(
+  shopId: Types.ObjectId | string,
+  rawInvoiceIds: string[],
+  format: BulkInvoiceDownloadFormat
+): Promise<ValidatedBulkExportBatch> {
+  const seen = new Set<string>();
+  const orderedInvoiceIds: string[] = [];
+
+  for (const rawId of rawInvoiceIds) {
+    const trimmed = String(rawId).trim();
+    if (!mongoose.Types.ObjectId.isValid(trimmed)) {
+      throw new AppError(
+        400,
+        'INVALID_INVOICE_ID',
+        'One or more selected invoice IDs are invalid.'
+      );
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      orderedInvoiceIds.push(trimmed);
+    }
+  }
+
+  if (orderedInvoiceIds.length === 0) {
+    throw new AppError(
+      400,
+      'EMPTY_INVOICE_SELECTION',
+      'Select at least one invoice to download.'
+    );
+  }
+
+  const maxBatch = env.bulkInvoiceMaxBatch;
+  if (orderedInvoiceIds.length > maxBatch) {
+    throw new AppError(
+      400,
+      'BULK_DOWNLOAD_LIMIT_EXCEEDED',
+      `You can download up to ${maxBatch} invoices per batch (${orderedInvoiceIds.length} selected). Filter by billing month, payment status, or page and download in batches of ${maxBatch}.`
+    );
+  }
+
+  const objectIds = orderedInvoiceIds.map((id) => new mongoose.Types.ObjectId(id));
+  const matchedDocs = await InvoiceModel.find({
+    _id: { $in: objectIds },
+    shopId,
+  })
+    .select('_id billingMonth')
+    .lean();
+
+  if (matchedDocs.length !== orderedInvoiceIds.length) {
+    throw new AppError(
+      404,
+      'INVOICE_NOT_FOUND',
+      'One or more selected invoices were not found for this shop.'
+    );
+  }
+
+  const uniqueMonths = Array.from(
+    new Set(matchedDocs.map((d) => String(d.billingMonth || '')).filter(Boolean))
+  );
+  const billingMonthTag =
+    uniqueMonths.length === 1 ? uniqueMonths[0] : 'multi-month';
+
+  const ext = format === 'ZIP' ? '.zip' : '.pdf';
+  const archiveFilename = sanitizeDownloadFilename(
+    `DailyDoodh-Invoices-${billingMonthTag}-${orderedInvoiceIds.length}bills`,
+    ext,
+    `dailydoodh-invoices-${billingMonthTag}`
+  );
+
+  return {
+    orderedInvoiceIds,
+    billingMonthTag,
+    archiveFilename,
+    count: orderedInvoiceIds.length,
+  };
+}
+
+export class BulkExportAbortedError extends Error {
+  constructor(message = 'Bulk invoice download aborted by client or timeout.') {
+    super(message);
+    this.name = 'BulkExportAbortedError';
+  }
+}
+
+export interface BulkExportStreamResult {
+  processedInvoices: number;
+  totalPages: number;
+  aborted: boolean;
+}
+
+/**
+ * Streams a combined multi-page A4 PDF directly to `outputStream` one invoice at a time,
+ * using `doc.flushPages()` after each invoice to keep memory flat across 25-invoice batches.
+ */
+export async function streamBulkCombinedInvoicesPdf(params: {
+  shopId: Types.ObjectId | string;
+  orderedInvoiceIds: string[];
+  billingMonthTag: string;
+  outputStream: Writable;
+  signal?: AbortSignal;
+}): Promise<BulkExportStreamResult> {
+  const { shopId, orderedInvoiceIds, billingMonthTag, outputStream, signal } =
+    params;
+  const sharedCtx = createBatchSharedContext();
+  const shopDoc = await ShopModel.findById(shopId)
+    .select('shopName documentBranding')
+    .lean();
+  const branding = (shopDoc?.documentBranding ?? {}) as Record<string, unknown>;
+  const displayName = String(
+    (typeof branding.displayName === 'string' && branding.displayName.trim()) ||
+      shopDoc?.shopName ||
+      'DailyDoodh Shop'
+  );
+
+  const doc = new PDFDocument({
+    size: 'A4',
+    autoFirstPage: false,
+    bufferPages: true,
+    margins: {
+      top: MARGIN_TOP,
+      bottom: 20,
+      left: MARGIN_X,
+      right: MARGIN_X,
+    },
+    info: {
+      Title: `${displayName} Monthly Invoices (${billingMonthTag})`,
+      Author: displayName,
+      Subject: `Bulk Monthly Milk Invoices - ${billingMonthTag}`,
+      Creator: 'DailyDoodh',
+    },
+  });
+
+  registerDocumentFonts(doc, sharedCtx.fontPaths);
+
+  const streamCompletion = new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const finishOk = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    const finishErr = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+    const onAbort = () => {
+      try {
+        doc.end();
+      } catch {
+        // ignore
+      }
+      finishOk();
+    };
+    const onStreamClose = () => {
+      if (!outputStream.writableFinished) {
+        finishOk();
+      }
+    };
+    const cleanup = () => {
+      doc.off('error', finishErr);
+      outputStream.off('finish', finishOk);
+      outputStream.off('error', finishErr);
+      outputStream.off('close', onStreamClose);
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    doc.on('error', finishErr);
+    outputStream.on('finish', finishOk);
+    outputStream.on('error', finishErr);
+    outputStream.on('close', onStreamClose);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
+  doc.pipe(outputStream);
+
+  let processedInvoices = 0;
+  let totalPages = 0;
+  let aborted = false;
+
+  try {
+    for (const invoiceId of orderedInvoiceIds) {
+      if (signal?.aborted || outputStream.destroyed || outputStream.writableEnded) {
+        aborted = true;
+        break;
+      }
+
+      const prepared = await prepareInvoicePdfPayload(shopId, invoiceId, sharedCtx);
+
+      if (signal?.aborted || outputStream.destroyed || outputStream.writableEnded) {
+        aborted = true;
+        break;
+      }
+
+      const pagesRendered = renderPreparedInvoiceToDoc(doc, prepared);
+      processedInvoices += 1;
+      totalPages += pagesRendered;
+    }
+  } finally {
+    if (!doc.destroyed) {
+      try {
+        doc.end();
+      } catch {
+        // ignore if already ended
+      }
+    }
+  }
+
+  await streamCompletion;
+
+  return {
+    processedInvoices,
+    totalPages,
+    aborted: aborted || Boolean(signal?.aborted),
+  };
+}
+
+/**
+ * Streams a ZIP archive containing individual customer invoice PDFs one at a time,
+ * flushing each PDF buffer immediately to `outputStream` without buffering all PDFs in RAM.
+ */
+export async function streamBulkInvoicesZip(params: {
+  shopId: Types.ObjectId | string;
+  orderedInvoiceIds: string[];
+  outputStream: Writable;
+  signal?: AbortSignal;
+}): Promise<{
+  processedInvoices: number;
+  entryNames: string[];
+  totalZipBytes: number;
+  aborted: boolean;
+}> {
+  const { shopId, orderedInvoiceIds, outputStream, signal } = params;
+  const sharedCtx = createBatchSharedContext();
+  const archive = new StreamingZipArchive(outputStream, { signal });
+  const entryNames: string[] = [];
+  let aborted = false;
+
+  try {
+    for (const invoiceId of orderedInvoiceIds) {
+      if (signal?.aborted || outputStream.destroyed || outputStream.writableEnded) {
+        aborted = true;
+        break;
+      }
+
+      const prepared = await prepareInvoicePdfPayload(shopId, invoiceId, sharedCtx);
+      const { buffer } = await renderSinglePreparedPdfBuffer(
+        prepared,
+        sharedCtx.fontPaths
+      );
+
+      if (signal?.aborted || outputStream.destroyed || outputStream.writableEnded) {
+        aborted = true;
+        break;
+      }
+
+      const modDate = prepared.invoice.postedAt
+        ? new Date(String(prepared.invoice.postedAt))
+        : new Date();
+      const validModDate = Number.isNaN(modDate.getTime()) ? new Date() : modDate;
+
+      const addedName = await archive.addFile(
+        prepared.individualZipFilename,
+        buffer,
+        validModDate
+      );
+      entryNames.push(addedName);
+    }
+
+    if (aborted || signal?.aborted || outputStream.destroyed || outputStream.writableEnded) {
+      return {
+        processedInvoices: entryNames.length,
+        entryNames,
+        totalZipBytes: 0,
+        aborted: true,
+      };
+    }
+
+    const summary = await archive.finalize();
+    return {
+      processedInvoices: entryNames.length,
+      entryNames,
+      totalZipBytes: summary.totalBytes,
+      aborted: false,
+    };
+  } catch (err) {
+    if (err instanceof ZipWriteAbortedError || signal?.aborted) {
+      return {
+        processedInvoices: entryNames.length,
+        entryNames,
+        totalZipBytes: 0,
+        aborted: true,
+      };
+    }
+    throw err;
+  }
 }
