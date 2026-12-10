@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Check, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { adminApi, type CreateShopPayload } from '../../services/adminApi';
 import { ApiClientError } from '../../services/apiClient';
 import { formatPaiseToInr } from '../../utils/formatters';
@@ -12,6 +13,7 @@ export function CreateShopModal({
   onClose: () => void;
   onCreated: (shopId: string) => void;
 }) {
+  const { t } = useTranslation(['admin', 'common']);
   const queryClient = useQueryClient();
   const [form, setForm] = useState<CreateShopPayload>({
     shopName: '',
@@ -59,7 +61,7 @@ export function CreateShopModal({
       setError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to onboard shop. Please check the form details.'
+          : t('admin:createShopModal.submitError')
       );
     },
   });
@@ -80,7 +82,7 @@ export function CreateShopModal({
       !form.postalCode.trim() ||
       !form.initialPassword
     ) {
-      setError('Please complete all required shop and owner fields.');
+      setError(t('admin:createShopModal.requiredFieldsError'));
       return;
     }
 
@@ -111,17 +113,16 @@ export function CreateShopModal({
               id="create-shop-title"
               className="text-lg font-bold text-slate-900"
             >
-              Onboard New Milk Shop
+              {t('admin:createShopModal.title')}
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Creates the shop, provisions the Shop Owner account, and starts a
-              2-calendar-month free trial on the selected plan.
+              {t('admin:createShopModal.subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -142,52 +143,52 @@ export function CreateShopModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Shop Name *
+                {t('admin:createShopModal.shopNameLabel')}
               </label>
               <input
                 type="text"
                 value={form.shopName}
                 onChange={(e) => updateField('shopName', e.target.value)}
-                placeholder="Shree Ganesh Dairy"
+                placeholder={t('admin:createShopModal.shopNamePlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Owner Full Name *
+                {t('admin:createShopModal.ownerNameLabel')}
               </label>
               <input
                 type="text"
                 value={form.ownerName}
                 onChange={(e) => updateField('ownerName', e.target.value)}
-                placeholder="Ramesh Patel"
+                placeholder={t('admin:createShopModal.ownerNamePlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Owner Mobile *
+                {t('admin:createShopModal.ownerMobileLabel')}
               </label>
               <input
                 type="tel"
                 value={form.mobile}
                 onChange={(e) => updateField('mobile', e.target.value)}
-                placeholder="9876543210"
+                placeholder={t('admin:createShopModal.ownerMobilePlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Owner Email *
+                {t('admin:createShopModal.ownerEmailLabel')}
               </label>
               <input
                 type="email"
                 value={form.email}
                 onChange={(e) => updateField('email', e.target.value)}
-                placeholder="ramesh@ganeshdairy.in"
+                placeholder={t('admin:createShopModal.ownerEmailPlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
@@ -195,13 +196,13 @@ export function CreateShopModal({
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
-              Shop Street Address *
+              {t('admin:createShopModal.addressLabel')}
             </label>
             <input
               type="text"
               value={form.address}
               onChange={(e) => updateField('address', e.target.value)}
-              placeholder="Shop 4, Station Road, Near Dairy Circle"
+              placeholder={t('admin:createShopModal.addressPlaceholder')}
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
           </div>
@@ -209,39 +210,39 @@ export function CreateShopModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                City *
+                {t('admin:createShopModal.cityLabel')}
               </label>
               <input
                 type="text"
                 value={form.city}
                 onChange={(e) => updateField('city', e.target.value)}
-                placeholder="Pune"
+                placeholder={t('admin:createShopModal.cityPlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                State *
+                {t('admin:createShopModal.stateLabel')}
               </label>
               <input
                 type="text"
                 value={form.state}
                 onChange={(e) => updateField('state', e.target.value)}
-                placeholder="Maharashtra"
+                placeholder={t('admin:createShopModal.statePlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                PIN Code *
+                {t('admin:createShopModal.postalCodeLabel')}
               </label>
               <input
                 type="text"
                 value={form.postalCode}
                 onChange={(e) => updateField('postalCode', e.target.value)}
-                placeholder="411001"
+                placeholder={t('admin:createShopModal.postalCodePlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
@@ -251,22 +252,25 @@ export function CreateShopModal({
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between gap-2">
               <label className="block text-sm font-medium text-slate-700">
-                Subscription Plan (2-Month Free Trial) *
+                {t('admin:createShopModal.planLabel')}
               </label>
               {selectedPlan && (
                 <span className="font-mono text-xs text-slate-600 tabular-nums">
-                  {selectedPlan.maxCustomers} customers · {selectedPlan.maxEmployees} riders
+                  {t('admin:createShopModal.planLimitsLine', {
+                    customers: selectedPlan.maxCustomers,
+                    employees: selectedPlan.maxEmployees,
+                  })}
                 </span>
               )}
             </div>
 
             {plansQuery.isLoading ? (
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">
-                Loading active plans...
+                {t('admin:createShopModal.loadingPlans')}
               </div>
             ) : activePlans.length === 0 ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800">
-                Default Basic plan will be assigned automatically.
+                {t('admin:createShopModal.defaultBasicNotice')}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -295,10 +299,14 @@ export function CreateShopModal({
                         )}
                       </div>
                       <p className="mt-0.5 font-mono text-xs font-semibold text-teal-800 tabular-nums">
-                        {formatPaiseToInr(plan.monthlyPricePaise)}/mo
+                        {formatPaiseToInr(plan.monthlyPricePaise)}
+                        {t('admin:createShopModal.perMo')}
                       </p>
                       <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                        {plan.maxCustomers} cust · {plan.maxEmployees} staff
+                        {t('admin:createShopModal.planCardLimits', {
+                          customers: plan.maxCustomers,
+                          employees: plan.maxEmployees,
+                        })}
                       </p>
                     </button>
                   );
@@ -310,30 +318,30 @@ export function CreateShopModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Shop UPI ID (Optional)
+                {t('admin:createShopModal.upiIdLabel')}
               </label>
               <input
                 type="text"
                 value={form.upiId ?? ''}
                 onChange={(e) => updateField('upiId', e.target.value)}
-                placeholder="ganeshdairy@upi"
+                placeholder={t('admin:createShopModal.upiIdPlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
-                Temporary Owner Password *
+                {t('admin:createShopModal.tempPasswordLabel')}
               </label>
               <input
                 type="password"
                 value={form.initialPassword}
                 onChange={(e) => updateField('initialPassword', e.target.value)}
-                placeholder="Min 8 chars, letters & numbers"
+                placeholder={t('admin:createShopModal.tempPasswordPlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
               <p className="mt-1 text-xs text-slate-500">
-                Owner will be required to change this on first sign-in.
+                {t('admin:createShopModal.tempPasswordHint')}
               </p>
             </div>
           </div>
@@ -344,7 +352,7 @@ export function CreateShopModal({
               onClick={onClose}
               className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
@@ -352,8 +360,12 @@ export function CreateShopModal({
               className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
             >
               {mutation.isPending
-                ? 'Creating Shop...'
-                : `Create Shop & Start ${selectedPlan?.name ?? 'Free'} Trial`}
+                ? t('admin:createShopModal.creatingShop')
+                : t('admin:createShopModal.createButton', {
+                    planName:
+                      selectedPlan?.name ??
+                      t('admin:createShopModal.freePlanWord'),
+                  })}
             </button>
           </div>
         </form>

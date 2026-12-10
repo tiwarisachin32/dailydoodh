@@ -16,106 +16,34 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { PWAInstallPrompt } from '../../components/PWAInstallPrompt';
 import { AppShell } from '../../layouts/AppShell';
 
 const ACTIVE_LINKS = [
-  {
-    to: '/shop/deliveries',
-    title: 'Daily Deliveries',
-    description: 'Generate daily sheets, mark delivered, handle skips & extras',
-    Icon: Truck,
-  },
-  {
-    to: '/shop/billing',
-    title: 'Monthly Bills & Invoices',
-    description: 'Generate calendar-month bills, previews, void/reissue & period close',
-    Icon: ReceiptText,
-  },
-  {
-    to: '/shop/payments',
-    title: 'Payments & Customer Ledger',
-    description: 'Record Cash/UPI receipts, allocate bills & manage advances',
-    Icon: Wallet,
-  },
-  {
-    to: '/shop/expenses',
-    title: 'Shop Expenses',
-    description: 'Track procurement, fuel, packaging & dairy operating expenses',
-    Icon: Receipt,
-  },
-  {
-    to: '/shop/reports',
-    title: 'Financial Reports & Reconciliation',
-    description: 'Outstanding dues aging, cash flow, unbilled deliveries & audit checks',
-    Icon: BarChart3,
-  },
-  {
-    to: '/shop/products',
-    title: 'Products & Milk Rate Cards',
-    description: 'Configure milk & dairy units and effective-dated rates',
-    Icon: ShoppingBag,
-  },
-  {
-    to: '/shop/subscriptions',
-    title: 'Customer Milk Subscriptions',
-    description: 'View and filter recurring morning & evening schedules',
-    Icon: Repeat,
-  },
-  {
-    to: '/shop/requirements',
-    title: 'Daily Requirement Forecast',
-    description: 'Expected quantity totals by product, employee & route',
-    Icon: ClipboardList,
-  },
-  {
-    to: '/shop/operations/calendar',
-    title: 'Operations Calendar',
-    description: 'Vacations, skips, overrides, staff leaves & shop holidays',
-    Icon: CalendarDays,
-  },
-  {
-    to: '/shop/holidays',
-    title: 'Shop Holidays & Closures',
-    description: 'Announce full-day or shift closures with impact preview',
-    Icon: CalendarOff,
-  },
-  {
-    to: '/shop/routes',
-    title: 'Delivery Routes & Sequencing',
-    description: 'Create colony routes and order customer stops',
-    Icon: MapPin,
-  },
-  {
-    to: '/shop/customers?import=1',
-    title: 'Import Customers (CSV)',
-    description: 'Upload existing customer register from spreadsheet',
-    Icon: Upload,
-  },
-  {
-    to: '/shop/subscription',
-    title: 'Subscription & Plan Limits',
-    description: 'View plan usage, trial or renewal status',
-    Icon: CreditCard,
-  },
-  {
-    to: '/shop/setup',
-    title: 'Guided Shop Setup Wizard',
-    description: 'Step-by-step setup checklist for profile, products, team & customers',
-    Icon: Sparkles,
-  },
-  {
-    to: '/shop/settings',
-    title: 'Shop Settings & Billing Rules',
-    description: 'WhatsApp number, UPI details, invoice prefixes & due days',
-    Icon: Settings,
-  },
-];
+  { to: '/shop/deliveries', key: 'deliveries', Icon: Truck },
+  { to: '/shop/billing', key: 'billing', Icon: ReceiptText },
+  { to: '/shop/payments', key: 'payments', Icon: Wallet },
+  { to: '/shop/expenses', key: 'expenses', Icon: Receipt },
+  { to: '/shop/reports', key: 'reports', Icon: BarChart3 },
+  { to: '/shop/products', key: 'products', Icon: ShoppingBag },
+  { to: '/shop/subscriptions', key: 'subscriptions', Icon: Repeat },
+  { to: '/shop/requirements', key: 'requirements', Icon: ClipboardList },
+  { to: '/shop/operations/calendar', key: 'calendar', Icon: CalendarDays },
+  { to: '/shop/holidays', key: 'holidays', Icon: CalendarOff },
+  { to: '/shop/routes', key: 'routes', Icon: MapPin },
+  { to: '/shop/customers?import=1', key: 'importCsv', Icon: Upload },
+  { to: '/shop/subscription', key: 'subscription', Icon: CreditCard },
+  { to: '/shop/setup', key: 'setup', Icon: Sparkles },
+  { to: '/shop/settings', key: 'settings', Icon: Settings },
+] as const;
 
 export function ShopMorePage() {
+  const { t } = useTranslation('shop');
+
   return (
-    <AppShell title="More Options">
+    <AppShell title={t('dashboard.more.pageTitle')}>
       <div className="max-w-2xl space-y-6">
         <section className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100">
           {ACTIVE_LINKS.map((item) => {
@@ -132,10 +60,10 @@ export function ShopMorePage() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900">
-                      {item.title}
+                      {t(`dashboard.more.links.${item.key}.title`)}
                     </p>
                     <p className="text-xs text-slate-500 truncate">
-                      {item.description}
+                      {t(`dashboard.more.links.${item.key}.description`)}
                     </p>
                   </div>
                 </div>

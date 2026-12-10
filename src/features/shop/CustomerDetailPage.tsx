@@ -12,6 +12,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -48,7 +49,19 @@ type DetailTab =
   | 'deliveries'
   | 'billing';
 
+const DETAIL_TABS: DetailTab[] = [
+  'overview',
+  'status-history',
+  'assignment-history',
+  'opening-balance-history',
+  'subscriptions',
+  'exceptions',
+  'deliveries',
+  'billing',
+];
+
 export function CustomerDetailPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { id } = useParams<{ id: string }>();
   const { subscriptionState } = useAuth();
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
@@ -131,7 +144,7 @@ export function CustomerDetailPage() {
       setBannerError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to update customer status.'
+          : t('shop:customers.detail.statusUpdateError')
       );
     },
   });
@@ -144,23 +157,27 @@ export function CustomerDetailPage() {
   const waHref = buildWhatsAppHref(customer?.whatsappNumber || customer?.mobile);
 
   return (
-    <AppShell title={customer?.fullName ?? 'Customer Profile'}>
+    <AppShell
+      title={customer?.fullName ?? t('shop:customers.detail.defaultTitle')}
+    >
       <div className="space-y-5">
         <Link
           to="/shop/customers"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to Customers</span>
+          <span>{t('shop:customers.detail.backToCustomers')}</span>
         </Link>
 
-        {detailQuery.isLoading && <LoadingState label="Loading customer profile" />}
+        {detailQuery.isLoading && (
+          <LoadingState label={t('shop:customers.detail.loading')} />
+        )}
 
         {detailQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {detailQuery.error instanceof Error
               ? detailQuery.error.message
-              : 'Unable to load customer.'}
+              : t('shop:customers.detail.loadError')}
           </div>
         )}
 
@@ -171,12 +188,16 @@ export function CustomerDetailPage() {
               <div className="rounded-2xl border border-slate-300 bg-slate-100 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-slate-900">
-                    Inactive Customer · Historical Records Preserved
+                    {t('shop:customers.detail.inactiveBannerTitle')}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Deactivated on {formatIstDate(customer.deactivatedAt, true)}
+                    {t('shop:customers.detail.deactivatedOn', {
+                      date: formatIstDate(customer.deactivatedAt, true),
+                    })}
                     {customer.deactivationReason
-                      ? ` · Reason: ${customer.deactivationReason}`
+                      ? t('shop:customers.detail.deactivationReason', {
+                          reason: customer.deactivationReason,
+                        })
                       : ''}
                   </p>
                 </div>
@@ -187,7 +208,7 @@ export function CustomerDetailPage() {
                     className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                   >
                     <RotateCcw className="h-4 w-4" />
-                    <span>Reactivate Customer</span>
+                    <span>{t('shop:customers.detail.reactivateCustomer')}</span>
                   </button>
                 )}
               </div>
@@ -207,8 +228,15 @@ export function CustomerDetailPage() {
                       <p className="text-sm font-semibold text-amber-950">
                         {vacationStatus.isOnVacationToday &&
                         vacationStatus.activeVacation
-                          ? `Customer On Vacation Today (${vacationStatus.activeVacation.startDate} to ${vacationStatus.activeVacation.endDateInclusive}) · Regular status stays ${customer.status}`
-                          : `Upcoming Scheduled Vacation (${vacationStatus.upcomingVacations[0].startDate} to ${vacationStatus.upcomingVacations[0].endDateInclusive})`}
+                          ? t('shop:customers.detail.vacationTodayTitle', {
+                              start: vacationStatus.activeVacation.startDate,
+                              end: vacationStatus.activeVacation.endDateInclusive,
+                              status: t(`common:status.${customer.status}`),
+                            })
+                          : t('shop:customers.detail.upcomingVacationTitle', {
+                              start: vacationStatus.upcomingVacations[0].startDate,
+                              end: vacationStatus.upcomingVacations[0].endDateInclusive,
+                            })}
                       </p>
                       <p className="mt-0.5 text-xs text-amber-900">
                         {vacationStatus.isOnVacationToday &&
@@ -216,7 +244,9 @@ export function CustomerDetailPage() {
                           ? vacationStatus.activeVacation.reason
                           : vacationStatus.upcomingVacations[0].reason}
                         {vacationStatus.nextEligibleDeliveryDate
-                          ? ` · Expected resumption: ${vacationStatus.nextEligibleDeliveryDate}`
+                          ? t('shop:customers.detail.expectedResumption', {
+                              date: vacationStatus.nextEligibleDeliveryDate,
+                            })
                           : ''}
                       </p>
                     </div>
@@ -226,7 +256,7 @@ export function CustomerDetailPage() {
                     onClick={() => setTab('exceptions')}
                     className="inline-flex min-h-[38px] items-center rounded-xl border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 cursor-pointer whitespace-nowrap"
                   >
-                    Manage Vacations &amp; Changes
+                    {t('shop:customers.detail.manageVacations')}
                   </button>
                 </div>
               )}
@@ -236,7 +266,10 @@ export function CustomerDetailPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="font-mono text-xs font-semibold text-slate-500">
-                    {customer.customerCode} · Since {customer.customerSince}
+                    {customer.customerCode} ·{' '}
+                    {t('shop:customers.detail.sinceLabel', {
+                      date: customer.customerSince,
+                    })}
                   </p>
                   <h2 className="mt-1 text-xl font-bold text-slate-900">
                     {customer.fullName}
@@ -254,7 +287,7 @@ export function CustomerDetailPage() {
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                     >
                       <Phone className="h-3.5 w-3.5" />
-                      <span>Call</span>
+                      <span>{t('common:actions.call')}</span>
                     </a>
                   )}
                   {waHref && (
@@ -265,7 +298,7 @@ export function CustomerDetailPage() {
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
-                      <span>WhatsApp</span>
+                      <span>{t('common:actions.whatsapp')}</span>
                     </a>
                   )}
                   <button
@@ -274,7 +307,7 @@ export function CustomerDetailPage() {
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                   >
                     <FileText className="h-3.5 w-3.5 text-teal-700" />
-                    <span>Statement</span>
+                    <span>{t('shop:customers.detail.statement')}</span>
                   </button>
                   {!isReadOnly && (
                     <>
@@ -284,7 +317,7 @@ export function CustomerDetailPage() {
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
-                        <span>Edit</span>
+                        <span>{t('common:actions.edit')}</span>
                       </button>
                       {customer.status === 'ACTIVE' && (
                         <button
@@ -293,7 +326,7 @@ export function CustomerDetailPage() {
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 cursor-pointer"
                         >
                           <PauseCircle className="h-3.5 w-3.5" />
-                          <span>Pause</span>
+                          <span>{t('shop:customers.detail.pause')}</span>
                         </button>
                       )}
                       {customer.status === 'PAUSED' && (
@@ -303,7 +336,7 @@ export function CustomerDetailPage() {
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
                         >
                           <PlayCircle className="h-3.5 w-3.5" />
-                          <span>Resume</span>
+                          <span>{t('shop:customers.detail.resume')}</span>
                         </button>
                       )}
                       {customer.status !== 'INACTIVE' && (
@@ -313,7 +346,7 @@ export function CustomerDetailPage() {
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                         >
                           <UserX className="h-3.5 w-3.5" />
-                          <span>Deactivate</span>
+                          <span>{t('shop:customers.detail.deactivate')}</span>
                         </button>
                       )}
                     </>
@@ -330,18 +363,7 @@ export function CustomerDetailPage() {
 
             {/* Tabs */}
             <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
-              {(
-                [
-                  ['overview', 'Overview'],
-                  ['status-history', 'Status History'],
-                  ['assignment-history', 'Assignment History'],
-                  ['opening-balance-history', 'Opening Balance History'],
-                  ['subscriptions', 'Milk Subscriptions'],
-                  ['exceptions', 'Vacations & Changes'],
-                  ['deliveries', 'Delivery History'],
-                  ['billing', 'Bills & Ledger'],
-                ] as Array<[DetailTab, string]>
-              ).map(([key, label]) => (
+              {DETAIL_TABS.map((key) => (
                 <button
                   key={key}
                   type="button"
@@ -352,7 +374,7 @@ export function CustomerDetailPage() {
                       : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  {label}
+                  {t(`shop:customers.detail.tabs.${key}`)}
                 </button>
               ))}
             </div>
@@ -362,35 +384,45 @@ export function CustomerDetailPage() {
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Contact & Delivery Address
+                    {t('shop:customers.detail.overview.contactTitle')}
                   </h3>
                   <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
                     <div>
-                      <dt className="text-xs text-slate-500">Primary Mobile</dt>
+                      <dt className="text-xs text-slate-500">
+                        {t('shop:customers.detail.overview.primaryMobile')}
+                      </dt>
                       <dd className="mt-0.5 font-mono font-semibold text-slate-900">
                         {formatMobileDisplay(customer.mobile)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-slate-500">WhatsApp</dt>
+                      <dt className="text-xs text-slate-500">
+                        {t('shop:customers.detail.overview.whatsapp')}
+                      </dt>
                       <dd className="mt-0.5 font-mono text-slate-800">
                         {formatMobileDisplay(customer.whatsappNumber)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-slate-500">Alternate Mobile</dt>
+                      <dt className="text-xs text-slate-500">
+                        {t('shop:customers.detail.overview.alternateMobile')}
+                      </dt>
                       <dd className="mt-0.5 font-mono text-slate-800">
                         {formatMobileDisplay(customer.alternateMobile)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-slate-500">Email</dt>
+                      <dt className="text-xs text-slate-500">
+                        {t('shop:customers.detail.overview.email')}
+                      </dt>
                       <dd className="mt-0.5 text-slate-800">
                         {customer.email || '—'}
                       </dd>
                     </div>
                     <div className="sm:col-span-2">
-                      <dt className="text-xs text-slate-500">Delivery Address</dt>
+                      <dt className="text-xs text-slate-500">
+                        {t('shop:customers.detail.overview.deliveryAddress')}
+                      </dt>
                       <dd className="mt-0.5 text-slate-900">
                         {[
                           customer.flatNumber,
@@ -398,7 +430,9 @@ export function CustomerDetailPage() {
                           customer.addressLine1,
                           customer.addressLine2,
                           customer.landmark
-                            ? `Near ${customer.landmark}`
+                            ? t('shop:customers.detail.overview.nearLandmark', {
+                                landmark: customer.landmark,
+                              })
                             : null,
                           customer.locality,
                           `${customer.city}, ${customer.state}`,
@@ -413,12 +447,12 @@ export function CustomerDetailPage() {
 
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Route, Staff & Opening Balance
+                    {t('shop:customers.detail.overview.routeTitle')}
                   </h3>
                   <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
                     <div>
                       <dt className="text-xs text-slate-500">
-                        Assigned Employee
+                        {t('shop:customers.detail.overview.assignedEmployee')}
                       </dt>
                       <dd className="mt-0.5 font-medium text-slate-900">
                         {assignedEmployee ? (
@@ -430,55 +464,71 @@ export function CustomerDetailPage() {
                             {assignedEmployee.fullName}
                           </Link>
                         ) : (
-                          'Unassigned'
+                          t('shop:customers.detail.overview.unassigned')
                         )}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-slate-500">Delivery Route</dt>
+                      <dt className="text-xs text-slate-500">
+                        {t('shop:customers.detail.overview.deliveryRoute')}
+                      </dt>
                       <dd className="mt-0.5 text-slate-900">
                         {route
                           ? `${route.routeCode} · ${route.routeName}`
-                          : 'No route'}
+                          : t('shop:customers.detail.overview.noRoute')}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-xs text-slate-500">
-                        Preferred Shift & Sequence
+                        {t(
+                          'shop:customers.detail.overview.preferredShiftSequence'
+                        )}
                       </dt>
                       <dd className="mt-0.5 text-slate-900">
-                        {customer.preferredShift}
+                        {t(`shop:customers.shifts.${customer.preferredShift}`)}
                         {customer.deliverySequence
-                          ? ` · Stop #${customer.deliverySequence}`
+                          ? t('shop:customers.detail.overview.stopNumber', {
+                              seq: customer.deliverySequence,
+                            })
                           : ''}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-slate-500">Opening Balance</dt>
+                      <dt className="text-xs text-slate-500">
+                        {t('shop:customers.detail.overview.openingBalance')}
+                      </dt>
                       <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
                         {customer.openingBalanceType === 'NONE'
-                          ? 'None (₹0)'
-                          : `${formatPaiseToInr(customer.openingBalancePaise)} (${
-                              customer.openingBalanceType
-                            })`}
+                          ? t('shop:customers.detail.overview.noneBalance')
+                          : `${formatPaiseToInr(customer.openingBalancePaise)} (${t(
+                              `shop:customers.balanceType.${customer.openingBalanceType}`
+                            )})`}
                       </dd>
                       {customer.openingBalanceAsOfDate && (
                         <dd className="text-[11px] text-slate-500">
-                          As of {customer.openingBalanceAsOfDate}
-                          {customer.openingBalanceConsumed ? ' · Locked' : ''}
+                          {t('shop:customers.detail.overview.asOfDate', {
+                            date: customer.openingBalanceAsOfDate,
+                          })}
+                          {customer.openingBalanceConsumed
+                            ? t('shop:customers.detail.overview.lockedSuffix')
+                            : ''}
                         </dd>
                       )}
                     </div>
                     <div className="sm:col-span-2">
                       <dt className="text-xs text-slate-500">
-                        Delivery Instructions
+                        {t(
+                          'shop:customers.detail.overview.deliveryInstructions'
+                        )}
                       </dt>
                       <dd className="mt-0.5 text-slate-800">
                         {customer.deliveryInstructions || '—'}
                       </dd>
                     </div>
                     <div className="sm:col-span-2">
-                      <dt className="text-xs text-slate-500">Shop Notes</dt>
+                      <dt className="text-xs text-slate-500">
+                        {t('shop:customers.detail.overview.shopNotes')}
+                      </dt>
                       <dd className="mt-0.5 text-slate-800">
                         {customer.notes || '—'}
                       </dd>
@@ -491,12 +541,16 @@ export function CustomerDetailPage() {
             {tab === 'status-history' && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5">
                 <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                  Append-Only Status History
+                  {t('shop:customers.detail.statusHistory.title')}
                 </h3>
                 {statusHistoryQuery.isLoading ? (
-                  <LoadingState label="Loading status history" />
+                  <LoadingState
+                    label={t('shop:customers.detail.statusHistory.loading')}
+                  />
                 ) : (statusHistoryQuery.data?.length ?? 0) === 0 ? (
-                  <p className="text-xs text-slate-500">No status events.</p>
+                  <p className="text-xs text-slate-500">
+                    {t('shop:customers.detail.statusHistory.empty')}
+                  </p>
                 ) : (
                   <div className="space-y-2.5">
                     {statusHistoryQuery.data!.map((ev) => (
@@ -507,15 +561,30 @@ export function CustomerDetailPage() {
                         <div>
                           <p className="font-semibold text-slate-900">
                             {ev.previousStatus
-                              ? `${ev.previousStatus} → ${ev.newStatus}`
-                              : `Created as ${ev.newStatus}`}
+                              ? `${t(`common:status.${ev.previousStatus}`)} → ${t(
+                                  `common:status.${ev.newStatus}`
+                                )}`
+                              : t(
+                                  'shop:customers.detail.statusHistory.createdAs',
+                                  {
+                                    status: t(`common:status.${ev.newStatus}`),
+                                  }
+                                )}
                           </p>
                           <p className="text-slate-600 mt-0.5">
-                            {ev.reason || 'Status updated'}
+                            {ev.reason ||
+                              t(
+                                'shop:customers.detail.statusHistory.defaultReason'
+                              )}
                           </p>
                         </div>
                         <div className="text-right font-mono text-[11px] text-slate-500">
-                          <p>Effective: {ev.effectiveDate}</p>
+                          <p>
+                            {t(
+                              'shop:customers.detail.statusHistory.effective',
+                              { date: ev.effectiveDate }
+                            )}
+                          </p>
                           <p>{formatIstDate(ev.changedAt, true)}</p>
                         </div>
                       </div>
@@ -528,13 +597,15 @@ export function CustomerDetailPage() {
             {tab === 'assignment-history' && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5">
                 <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                  Employee & Route Assignment History
+                  {t('shop:customers.detail.assignmentHistory.title')}
                 </h3>
                 {assignmentHistoryQuery.isLoading ? (
-                  <LoadingState label="Loading assignment history" />
+                  <LoadingState
+                    label={t('shop:customers.detail.assignmentHistory.loading')}
+                  />
                 ) : (assignmentHistoryQuery.data?.length ?? 0) === 0 ? (
                   <p className="text-xs text-slate-500">
-                    No assignment changes recorded yet.
+                    {t('shop:customers.detail.assignmentHistory.empty')}
                   </p>
                 ) : (
                   <div className="space-y-2.5">
@@ -545,18 +616,42 @@ export function CustomerDetailPage() {
                       >
                         <div>
                           <p className="font-semibold text-slate-900">
-                            Employee:{' '}
-                            {ev.previousEmployee?.fullName ?? 'Unassigned'} →{' '}
-                            {ev.newEmployee?.fullName ?? 'Unassigned'}
+                            {t(
+                              'shop:customers.detail.assignmentHistory.employeePrefix'
+                            )}{' '}
+                            {ev.previousEmployee?.fullName ??
+                              t(
+                                'shop:customers.detail.assignmentHistory.unassigned'
+                              )}{' '}
+                            →{' '}
+                            {ev.newEmployee?.fullName ??
+                              t(
+                                'shop:customers.detail.assignmentHistory.unassigned'
+                              )}
                           </p>
                           <p className="text-slate-600 mt-0.5">
-                            Route: {ev.previousRoute?.routeName ?? 'None'} →{' '}
-                            {ev.newRoute?.routeName ?? 'None'}
+                            {t(
+                              'shop:customers.detail.assignmentHistory.routePrefix'
+                            )}{' '}
+                            {ev.previousRoute?.routeName ??
+                              t(
+                                'shop:customers.detail.assignmentHistory.none'
+                              )}{' '}
+                            →{' '}
+                            {ev.newRoute?.routeName ??
+                              t(
+                                'shop:customers.detail.assignmentHistory.none'
+                              )}
                             {ev.reason ? ` · ${ev.reason}` : ''}
                           </p>
                         </div>
                         <div className="text-right font-mono text-[11px] text-slate-500">
-                          <p>Effective: {ev.effectiveDate}</p>
+                          <p>
+                            {t(
+                              'shop:customers.detail.assignmentHistory.effective',
+                              { date: ev.effectiveDate }
+                            )}
+                          </p>
                           <p>{formatIstDate(ev.createdAt, true)}</p>
                         </div>
                       </div>
@@ -569,13 +664,15 @@ export function CustomerDetailPage() {
             {tab === 'opening-balance-history' && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5">
                 <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                  Opening Balance Audit History
+                  {t('shop:customers.detail.balanceHistory.title')}
                 </h3>
                 {balanceHistoryQuery.isLoading ? (
-                  <LoadingState label="Loading balance history" />
+                  <LoadingState
+                    label={t('shop:customers.detail.balanceHistory.loading')}
+                  />
                 ) : (balanceHistoryQuery.data?.length ?? 0) === 0 ? (
                   <p className="text-xs text-slate-500">
-                    No opening balance migration records.
+                    {t('shop:customers.detail.balanceHistory.empty')}
                   </p>
                 ) : (
                   <div className="space-y-2.5">
@@ -587,18 +684,26 @@ export function CustomerDetailPage() {
                         <div>
                           <p className="font-semibold text-slate-900">
                             {ev.previousType
-                              ? `${formatPaiseToInr(ev.previousAmountPaise)} (${
-                                  ev.previousType
-                                }) → `
+                              ? `${formatPaiseToInr(ev.previousAmountPaise)} (${t(
+                                  `shop:customers.balanceType.${ev.previousType}`
+                                )}) → `
                               : ''}
-                            {formatPaiseToInr(ev.newAmountPaise)} ({ev.newType})
+                            {formatPaiseToInr(ev.newAmountPaise)} (
+                            {t(`shop:customers.balanceType.${ev.newType}`)})
                           </p>
                           <p className="text-slate-600 mt-0.5">
-                            {ev.notes || 'Opening balance updated'}
+                            {ev.notes ||
+                              t(
+                                'shop:customers.detail.balanceHistory.defaultNotes'
+                              )}
                           </p>
                         </div>
                         <div className="text-right font-mono text-[11px] text-slate-500">
-                          <p>As of: {ev.effectiveDate}</p>
+                          <p>
+                            {t('shop:customers.detail.balanceHistory.asOf', {
+                              date: ev.effectiveDate,
+                            })}
+                          </p>
                           <p>{formatIstDate(ev.changedAt, true)}</p>
                         </div>
                       </div>

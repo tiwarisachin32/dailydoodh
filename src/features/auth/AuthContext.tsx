@@ -8,6 +8,14 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  changeAppLanguage,
+  clearExplicitGuestLocaleChoice,
+  consumeExplicitGuestLocaleChoice,
+  getCurrentLocale,
+  normalizeLocale,
+  type SupportedLocale,
+} from '../../i18n';
+import {
   ApiClientError,
   resetApiClientSessionState,
   setUnauthorizedHandler,
@@ -35,6 +43,9 @@ interface AuthContextValue {
   login: (identifier: string, password: string) => Promise<AuthSessionPayload>;
   refreshSession: () => Promise<void>;
   setSession: (payload: AuthSessionPayload) => void;
+  updatePreferredLocale: (
+    locale: SupportedLocale
+  ) => Promise<{ synced: boolean }>;
   logout: () => Promise<void>;
 }
 
@@ -51,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSessionState = useCallback(() => {
     resetApiClientSessionState();
+    clearExplicitGuestLocaleChoice();
     setUser(null);
     setShop(null);
     setSubscriptionState(null);
@@ -67,6 +79,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [clearSessionState]);
 
+  const applySessionLocaleOnHydrate = useCallback(
+    async (sessionUser: AuthUser, preferExplicitGuestChoice: boolean) => {
+      const explicitGuest = preferExplicitGuestChoice
+        ? consumeExplicitGuestLocaleChoice()
+        : null;
+      if (explicitGuest) {
+        await changeAppLanguage(explicitGuest);
+        if (explicitGuest !== sessionUser.preferredLocale) {
+          try {
+            const updated = await authApi.updatePreferences(explicitGuest);
+            setUser(updated.user);
+          } catch {
+            // Local preference already updated; backend sync is best-effort on login
+          }
+        }
+        return;
+      }
+
+      if (sessionUser.preferredLocale) {
+        const normalized = normalizeLocale(sessionUser.preferredLocale);
+        if (normalized !== getCurrentLocale()) {
+          await changeAppLanguage(normalized);
+        }
+      }
+    },
+    []
+  );
+
   const refreshSession = useCallback(async () => {
     try {
       const session = await authApi.getMe();
@@ -74,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setShop(session.shop);
       setSubscriptionState(session.subscriptionState ?? null);
       setSessionStatus('authenticated');
+      void applySessionLocaleOnHydrate(session.user, false);
     } catch (error) {
       if (error instanceof ApiClientError) {
         if (error.code === 'SESSION_CHANGED') {
@@ -86,10 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSessionStatus((prev) =>
             prev === 'authenticated' ? 'authenticated' : 'unauthenticated'
           );
-        } else if (
-          error.statusCode === 0 ||
-          error.statusCode >= 500
-        ) {
+        } else if (error.statusCode === 0 || error.statusCode >= 500) {
           // Treat Render cold-start gateways (502/503/504), timeouts, and network errors as temporary unavailability.
           setSessionStatus((prev) =>
             prev === 'authenticated' ? 'authenticated' : 'service_unavailable'
@@ -104,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [clearSessionState]);
+  }, [applySessionLocaleOnHydrate, clearSessionState]);
 
   useEffect(() => {
     void refreshSession();
@@ -124,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSubscriptionState(verifiedSession.subscriptionState ?? null);
         setSessionStatus('authenticated');
         setIsLoading(false);
+        void applySessionLocaleOnHydrate(verifiedSession.user, true);
         return verifiedSession;
       } catch (verifyError) {
         if (verifyError instanceof ApiClientError && verifyError.statusCode === 401) {
@@ -137,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw verifyError;
       }
     },
-    [clearSessionState, queryClient]
+    [applySessionLocaleOnHydrate, clearSessionState, queryClient]
   );
 
   const setSession = useCallback(
@@ -149,8 +188,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSubscriptionState(payload.subscriptionState ?? null);
       setSessionStatus('authenticated');
       setIsLoading(false);
+      void applySessionLocaleOnHydrate(payload.user, false);
     },
-    [queryClient]
+    [applySessionLocaleOnHydrate, queryClient]
+  );
+
+  const updatePreferredLocale = useCallback(
+    async (locale: SupportedLocale): Promise<{ synced: boolean }> => {
+      const normalized = await changeAppLanguage(locale);
+      if (!user) {
+        return { synced: true };
+      }
+      try {
+        const updated = await authApi.updatePreferences(normalized);
+        setUser(updated.user);
+        return { synced: true };
+      } catch {
+        setUser((prev) =>
+          prev ? { ...prev, preferredLocale: normalized } : prev
+        );
+        return { synced: false };
+      }
+    },
+    [user]
   );
 
   const logout = useCallback(async () => {
@@ -173,6 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       refreshSession,
       setSession,
+      updatePreferredLocale,
       logout,
     }),
     [
@@ -184,6 +245,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       refreshSession,
       setSession,
+      updatePreferredLocale,
       logout,
     ]
   );

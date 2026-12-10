@@ -24,6 +24,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -84,25 +85,24 @@ function getStepIcon(key: OnboardingStepKey) {
   }
 }
 
-function stepStatusLabel(status: OnboardingStepStatus): string {
-  switch (status) {
-    case 'COMPLETED':
-      return 'Done';
-    case 'IN_PROGRESS':
-      return 'In Progress';
-    case 'SKIPPED':
-      return 'Skipped';
-    case 'PENDING':
-      return 'Pending';
-  }
-}
-
 export function ShopOnboardingWizardPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { subscriptionState, refreshSession } = useAuth();
   const isReadOnly = Boolean(subscriptionState?.isReadOnly);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  function stepStatusLabel(status: OnboardingStepStatus): string {
+    return t(`shop:onboarding.wizard.stepStatus.${status}`);
+  }
+
+  function shiftLabel(shift: string): string {
+    if (shift === 'MORNING') return t('shop:onboarding.wizard.step4.shiftMorning');
+    if (shift === 'EVENING') return t('shop:onboarding.wizard.step4.shiftEvening');
+    if (shift === 'BOTH') return t('shop:onboarding.wizard.step4.shiftBoth');
+    return shift;
+  }
 
   const onboardingQuery = useQuery({
     queryKey: ['shop-onboarding'],
@@ -268,7 +268,7 @@ export function ShopOnboardingWizardPage() {
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to save setup progress. Your entries are preserved — please retry.',
+            : t('shop:onboarding.wizard.saveProgressError'),
       });
     },
   });
@@ -312,7 +312,7 @@ export function ShopOnboardingWizardPage() {
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to save shop profile details. Your draft is preserved — please check and retry.',
+            : t('shop:onboarding.wizard.saveProfileError'),
       });
     },
   });
@@ -327,7 +327,9 @@ export function ShopOnboardingWizardPage() {
         throw new ApiClientError(
           409,
           'DUPLICATE_ROUTE_NAME',
-          `A delivery route named "${routeForm.routeName.trim()}" already exists.`
+          t('shop:onboarding.wizard.duplicateRouteError', {
+            name: routeForm.routeName.trim(),
+          })
         );
       }
       return routeApi.create({
@@ -339,7 +341,7 @@ export function ShopOnboardingWizardPage() {
       setRouteForm({ routeName: '', locality: '' });
       setBanner({
         type: 'success',
-        message: 'Delivery route created and added to your setup.',
+        message: t('shop:onboarding.wizard.routeCreatedSuccess'),
       });
       await invalidateAllOnboardingQueries();
     },
@@ -349,7 +351,7 @@ export function ShopOnboardingWizardPage() {
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to create delivery route.',
+            : t('shop:onboarding.wizard.routeCreateError'),
       });
     },
   });
@@ -379,7 +381,9 @@ export function ShopOnboardingWizardPage() {
       setCopiedCreds(false);
       setBanner({
         type: 'success',
-        message: `Delivery employee ${res.employee.fullName} added.`,
+        message: t('shop:onboarding.wizard.employeeAddedSuccess', {
+          name: res.employee.fullName,
+        }),
       });
       await invalidateAllOnboardingQueries();
     },
@@ -389,7 +393,7 @@ export function ShopOnboardingWizardPage() {
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to add delivery employee.',
+            : t('shop:onboarding.wizard.employeeAddError'),
       });
     },
   });
@@ -406,7 +410,7 @@ export function ShopOnboardingWizardPage() {
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to complete onboarding right now. Please ensure at least one active product with a selling rate is configured.',
+            : t('shop:onboarding.wizard.launchError'),
       });
     },
   });
@@ -452,7 +456,7 @@ export function ShopOnboardingWizardPage() {
     ) {
       setBanner({
         type: 'error',
-        message: 'Please fill in all required shop profile fields before continuing.',
+        message: t('shop:onboarding.wizard.missingProfileRequired'),
       });
       return;
     }
@@ -466,7 +470,7 @@ export function ShopOnboardingWizardPage() {
     if (!routeForm.routeName.trim() || !routeForm.locality.trim()) {
       setBanner({
         type: 'error',
-        message: 'Enter both a route name and locality/area.',
+        message: t('shop:onboarding.wizard.missingRouteFields'),
       });
       return;
     }
@@ -480,7 +484,7 @@ export function ShopOnboardingWizardPage() {
     if (!employeeForm.fullName.trim() || !employeeForm.mobile.trim()) {
       setBanner({
         type: 'error',
-        message: 'Enter the delivery rider name and 10-digit mobile number.',
+        message: t('shop:onboarding.wizard.missingEmployeeFields'),
       });
       return;
     }
@@ -495,10 +499,10 @@ export function ShopOnboardingWizardPage() {
     null;
 
   return (
-    <AppShell title="Guided Shop Setup">
+    <AppShell title={t('shop:onboarding.wizard.pageTitle')}>
       <div className="max-w-5xl mx-auto space-y-5">
         {(onboardingQuery.isLoading || profileQuery.isLoading) && (
-          <LoadingState label="Loading guided shop setup" />
+          <LoadingState label={t('shop:onboarding.wizard.loadingLabel')} />
         )}
 
         {onboardingQuery.isError && (
@@ -506,7 +510,7 @@ export function ShopOnboardingWizardPage() {
             <span>
               {onboardingQuery.error instanceof Error
                 ? onboardingQuery.error.message
-                : 'Unable to load shop setup progress.'}
+                : t('shop:onboarding.wizard.loadError')}
             </span>
             <button
               type="button"
@@ -514,7 +518,7 @@ export function ShopOnboardingWizardPage() {
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 text-xs font-semibold text-red-900 hover:bg-red-50 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Retry</span>
+              <span>{t('common:actions.retry')}</span>
             </button>
           </div>
         )}
@@ -526,15 +530,20 @@ export function ShopOnboardingWizardPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-mono text-xs text-slate-500 tabular-nums">
-                    {onboarding.shopCode} · Step {activeStep} of{' '}
-                    {onboarding.totalStepsCount} · {onboarding.progressPercent}% ready
+                    {t('shop:onboarding.wizard.progressLine', {
+                      code: onboarding.shopCode,
+                      step: activeStep,
+                      total: onboarding.totalStepsCount,
+                      percent: onboarding.progressPercent,
+                    })}
                   </p>
                   <h2 className="mt-1 text-lg sm:text-xl font-bold text-slate-900">
-                    {onboarding.shopName} Setup Guide
+                    {t('shop:onboarding.wizard.heading', {
+                      shopName: onboarding.shopName,
+                    })}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Progress is saved automatically from your real shop records.
-                    You can skip optional steps or pause and resume anytime.
+                    {t('shop:onboarding.wizard.subtitle')}
                   </p>
                 </div>
 
@@ -545,7 +554,7 @@ export function ShopOnboardingWizardPage() {
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  <span>Save &amp; Resume Later</span>
+                  <span>{t('shop:onboarding.wizard.saveAndResumeLater')}</span>
                 </button>
               </div>
 
@@ -596,19 +605,9 @@ export function ShopOnboardingWizardPage() {
                         )}
                       </div>
                       <p className="mt-1 truncate text-xs font-semibold text-slate-900">
-                        {step.stepNumber === 1
-                          ? 'Profile'
-                          : step.stepNumber === 2
-                          ? 'Plan & Trial'
-                          : step.stepNumber === 3
-                          ? 'Products'
-                          : step.stepNumber === 4
-                          ? 'Team & Routes'
-                          : step.stepNumber === 5
-                          ? 'Customers'
-                          : step.stepNumber === 6
-                          ? 'Subscriptions'
-                          : 'Branding & Go'}
+                        {t(
+                          `shop:onboarding.wizard.shortTabs.${step.stepNumber}` as never
+                        )}
                       </p>
                       <p
                         className={`text-[10px] font-medium ${
@@ -631,9 +630,9 @@ export function ShopOnboardingWizardPage() {
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 flex items-start gap-2.5">
                 <Lock className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
-                  Your subscription is currently in read-only mode (
-                  {subscriptionState?.effectiveStatus}). Renew your DailyDoodh
-                  plan in Step 2 to make business changes.
+                  {t('shop:onboarding.wizard.readOnlyBanner', {
+                    status: subscriptionState?.effectiveStatus ?? '',
+                  })}
                 </span>
               </div>
             )}
@@ -669,17 +668,24 @@ export function ShopOnboardingWizardPage() {
                   <div>
                     <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                       <span className="font-mono tabular-nums">
-                        Step {currentStepInfo.stepNumber}
+                        {t('shop:onboarding.wizard.stepMetaLine', {
+                          step: currentStepInfo.stepNumber,
+                        })}
                       </span>
                       <span>·</span>
                       <span>
-                        {currentStepInfo.required ? 'Core Step' : 'Optional Step'}
+                        {currentStepInfo.required
+                          ? t('shop:onboarding.wizard.coreStep')
+                          : t('shop:onboarding.wizard.optionalStep')}
                       </span>
                       <span>·</span>
                       <span>{stepStatusLabel(currentStepInfo.status)}</span>
                     </div>
                     <h3 className="mt-1 text-lg font-bold text-slate-900">
-                      {currentStepInfo.title}
+                      {t(
+                        `shop:onboarding.wizard.stepTitles.${currentStepInfo.key}`,
+                        { defaultValue: currentStepInfo.title }
+                      )}
                     </h3>
                     <p className="mt-0.5 text-sm text-slate-600">
                       {currentStepInfo.description}
@@ -694,7 +700,7 @@ export function ShopOnboardingWizardPage() {
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Shop Name *
+                        {t('shop:onboarding.wizard.step1.shopName')}
                       </label>
                       <input
                         type="text"
@@ -711,7 +717,7 @@ export function ShopOnboardingWizardPage() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Owner Name *
+                        {t('shop:onboarding.wizard.step1.ownerName')}
                       </label>
                       <input
                         type="text"
@@ -728,7 +734,7 @@ export function ShopOnboardingWizardPage() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Contact Mobile *
+                        {t('shop:onboarding.wizard.step1.contactMobile')}
                       </label>
                       <input
                         type="tel"
@@ -745,7 +751,7 @@ export function ShopOnboardingWizardPage() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        WhatsApp Business Number (Optional)
+                        {t('shop:onboarding.wizard.step1.whatsappNumber')}
                       </label>
                       <input
                         type="tel"
@@ -757,7 +763,7 @@ export function ShopOnboardingWizardPage() {
                             whatsappNumber: e.target.value,
                           }))
                         }
-                        placeholder="10-digit WhatsApp number"
+                        placeholder={t('shop:onboarding.wizard.step1.whatsappPlaceholder')}
                         className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm disabled:bg-slate-50"
                       />
                     </div>
@@ -766,7 +772,7 @@ export function ShopOnboardingWizardPage() {
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Shop Street Address *
+                        {t('shop:onboarding.wizard.step1.streetAddress')}
                       </label>
                       <input
                         type="text"
@@ -783,7 +789,7 @@ export function ShopOnboardingWizardPage() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Locality / Area (Optional)
+                        {t('shop:onboarding.wizard.step1.locality')}
                       </label>
                       <input
                         type="text"
@@ -795,7 +801,7 @@ export function ShopOnboardingWizardPage() {
                             locality: e.target.value,
                           }))
                         }
-                        placeholder="e.g., Kothrud, Sector 14"
+                        placeholder={t('shop:onboarding.wizard.step1.localityPlaceholder')}
                         className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm disabled:bg-slate-50"
                       />
                     </div>
@@ -804,7 +810,7 @@ export function ShopOnboardingWizardPage() {
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        City *
+                        {t('shop:onboarding.wizard.step1.city')}
                       </label>
                       <input
                         type="text"
@@ -818,7 +824,7 @@ export function ShopOnboardingWizardPage() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        State *
+                        {t('shop:onboarding.wizard.step1.state')}
                       </label>
                       <input
                         type="text"
@@ -832,7 +838,7 @@ export function ShopOnboardingWizardPage() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
-                        PIN Code *
+                        {t('shop:onboarding.wizard.step1.pinCode')}
                       </label>
                       <input
                         type="text"
@@ -853,7 +859,7 @@ export function ShopOnboardingWizardPage() {
                     <div className="rounded-xl border border-slate-200 p-4 space-y-3">
                       <label className="flex items-center justify-between gap-2 cursor-pointer">
                         <span className="text-sm font-semibold text-slate-800">
-                          Morning Delivery Shift
+                          {t('shop:onboarding.wizard.step1.morningShift')}
                         </span>
                         <input
                           type="checkbox"
@@ -870,7 +876,7 @@ export function ShopOnboardingWizardPage() {
                       </label>
                       <div>
                         <label className="block text-xs text-slate-500 mb-1">
-                          Morning Start Time
+                          {t('shop:onboarding.wizard.step1.morningStartTime')}
                         </label>
                         <input
                           type="time"
@@ -892,7 +898,7 @@ export function ShopOnboardingWizardPage() {
                     <div className="rounded-xl border border-slate-200 p-4 space-y-3">
                       <label className="flex items-center justify-between gap-2 cursor-pointer">
                         <span className="text-sm font-semibold text-slate-800">
-                          Evening Delivery Shift
+                          {t('shop:onboarding.wizard.step1.eveningShift')}
                         </span>
                         <input
                           type="checkbox"
@@ -909,7 +915,7 @@ export function ShopOnboardingWizardPage() {
                       </label>
                       <div>
                         <label className="block text-xs text-slate-500 mb-1">
-                          Evening Start Time
+                          {t('shop:onboarding.wizard.step1.eveningStartTime')}
                         </label>
                         <input
                           type="time"
@@ -934,7 +940,7 @@ export function ShopOnboardingWizardPage() {
                       to="/shop/settings"
                       className="text-xs font-semibold text-teal-700 hover:underline"
                     >
-                      Open full Shop Settings →
+                      {t('shop:onboarding.wizard.step1.openFullSettings')}
                     </Link>
                     <button
                       type="submit"
@@ -943,8 +949,8 @@ export function ShopOnboardingWizardPage() {
                     >
                       <span>
                         {confirmProfileMutation.isPending
-                          ? 'Saving...'
-                          : 'Confirm Profile & Continue'}
+                          ? t('common:actions.saving')
+                          : t('shop:onboarding.wizard.step1.confirmAndContinue')}
                       </span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -957,7 +963,9 @@ export function ShopOnboardingWizardPage() {
                 <div className="space-y-5">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div className="rounded-xl border border-slate-200 p-4">
-                      <p className="text-xs text-slate-500">Selected Plan</p>
+                      <p className="text-xs text-slate-500">
+                        {t('shop:onboarding.wizard.step2.selectedPlan')}
+                      </p>
                       <p className="mt-1 text-lg font-bold text-slate-900">
                         {onboarding.subscriptionSummary.planName}
                       </p>
@@ -965,13 +973,13 @@ export function ShopOnboardingWizardPage() {
                         {formatPaiseToInr(
                           onboarding.subscriptionSummary.monthlyPricePaise
                         )}
-                        /month after trial
+                        {t('shop:onboarding.wizard.step2.perMonthAfterTrial')}
                       </p>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 p-4">
                       <p className="text-xs text-slate-500">
-                        Subscription Status
+                        {t('shop:onboarding.wizard.step2.subscriptionStatus')}
                       </p>
                       <div className="mt-1">
                         <StatusText
@@ -979,37 +987,46 @@ export function ShopOnboardingWizardPage() {
                         />
                       </div>
                       <p className="mt-1 font-mono text-xs text-slate-600 tabular-nums">
-                        {onboarding.subscriptionSummary.daysRemaining}d remaining
+                        {t('shop:onboarding.wizard.step2.daysRemaining', {
+                          days: onboarding.subscriptionSummary.daysRemaining,
+                        })}
                         {onboarding.subscriptionSummary.activeEndDate
-                          ? ` · ends ${formatIstDate(
-                              onboarding.subscriptionSummary.activeEndDate
-                            )}`
+                          ? t('shop:onboarding.wizard.step2.endsSuffix', {
+                              date: formatIstDate(
+                                onboarding.subscriptionSummary.activeEndDate
+                              ),
+                            })
                           : ''}
                       </p>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 p-4">
-                      <p className="text-xs text-slate-500">Plan Capacity</p>
+                      <p className="text-xs text-slate-500">
+                        {t('shop:onboarding.wizard.step2.planCapacity')}
+                      </p>
                       <p className="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
-                        {onboarding.subscriptionSummary.customerLimit} customers
+                        {t('shop:onboarding.wizard.step2.customersCount', {
+                          count: onboarding.subscriptionSummary.customerLimit,
+                        })}
                       </p>
                       <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
-                        {onboarding.subscriptionSummary.employeeLimit} delivery
-                        employees
+                        {t('shop:onboarding.wizard.step2.employeesCount', {
+                          count: onboarding.subscriptionSummary.employeeLimit,
+                        })}
                       </p>
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 text-xs text-sky-950 space-y-1.5">
                     <p className="font-semibold">
-                      Platform Subscription vs. Your Shop UPI Collection
+                      {t('shop:onboarding.wizard.step2.upiNoteTitle')}
                     </p>
                     <p>
-                      Your DailyDoodh platform subscription uses the platform UPI
-                      configured by DailyDoodh admin (only when renewing or
-                      upgrading). Your customers pay <strong>your shop&apos;s own
-                      UPI ID</strong> directly on monthly milk bills, configured
-                      separately in Step 7.
+                      {t('shop:onboarding.wizard.step2.upiNoteBodyPrefix')}
+                      <strong>
+                        {t('shop:onboarding.wizard.step2.upiNoteBodyStrong')}
+                      </strong>
+                      {t('shop:onboarding.wizard.step2.upiNoteBodySuffix')}
                     </p>
                   </div>
 
@@ -1021,13 +1038,13 @@ export function ShopOnboardingWizardPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                       >
                         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                        <span>Back</span>
+                        <span>{t('common:actions.back')}</span>
                       </button>
                       <Link
                         to="/shop/subscription"
                         className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
-                        View SaaS Billing &amp; UPI Renewal
+                        {t('shop:onboarding.wizard.step2.viewBillingBtn')}
                       </Link>
                     </div>
 
@@ -1041,7 +1058,7 @@ export function ShopOnboardingWizardPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
                         <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Skip for now</span>
+                        <span>{t('shop:onboarding.wizard.step2.skipForNow')}</span>
                       </button>
                       <button
                         type="button"
@@ -1057,7 +1074,9 @@ export function ShopOnboardingWizardPage() {
                         }}
                         className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
                       >
-                        <span>Acknowledge &amp; Continue</span>
+                        <span>
+                          {t('shop:onboarding.wizard.step2.acknowledgeContinue')}
+                        </span>
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
@@ -1072,12 +1091,13 @@ export function ShopOnboardingWizardPage() {
                     <div>
                       <p className="text-sm font-semibold text-slate-900">
                         {onboarding.summary.productsWithRateCount > 0
-                          ? `${onboarding.summary.productsWithRateCount} active product(s) with selling rates configured`
-                          : 'Add at least 1 active milk or dairy product with a selling rate'}
+                          ? t('shop:onboarding.wizard.step3.configuredCount', {
+                              count: onboarding.summary.productsWithRateCount,
+                            })
+                          : t('shop:onboarding.wizard.step3.addAtLeastOne')}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-600">
-                        Examples: Buffalo Milk (Litre), Cow Milk (Litre), A2 Milk,
-                        Curd (Kg), Paneer.
+                        {t('shop:onboarding.wizard.step3.examplesHint')}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -1088,14 +1108,16 @@ export function ShopOnboardingWizardPage() {
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                         >
                           <Plus className="h-4 w-4" aria-hidden="true" />
-                          <span>Add Milk Product &amp; Rate</span>
+                          <span>
+                            {t('shop:onboarding.wizard.step3.addProductBtn')}
+                          </span>
                         </button>
                       )}
                       <Link
                         to="/shop/products"
                         className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
-                        Full Catalog
+                        {t('shop:onboarding.wizard.step3.fullCatalogBtn')}
                       </Link>
                     </div>
                   </div>
@@ -1105,10 +1127,14 @@ export function ShopOnboardingWizardPage() {
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                           <tr>
-                            <th className="px-4 py-2.5">Product</th>
-                            <th className="px-4 py-2.5">Unit</th>
+                            <th className="px-4 py-2.5">
+                              {t('shop:onboarding.wizard.step3.colProduct')}
+                            </th>
+                            <th className="px-4 py-2.5">
+                              {t('shop:onboarding.wizard.step3.colUnit')}
+                            </th>
                             <th className="px-4 py-2.5 text-right">
-                              Current Rate
+                              {t('shop:onboarding.wizard.step3.colCurrentRate')}
                             </th>
                           </tr>
                         </thead>
@@ -1131,7 +1157,7 @@ export function ShopOnboardingWizardPage() {
                                     )} / ${formatPricingUnitLabel(
                                       prod.baseUnit as 'ML' | 'GRAM' | 'PIECE' | 'PACKET'
                                     )}`
-                                  : 'Rate missing'}
+                                  : t('shop:onboarding.wizard.step3.rateMissing')}
                               </td>
                             </tr>
                           ))}
@@ -1143,14 +1169,16 @@ export function ShopOnboardingWizardPage() {
                   {onboarding.summary.productsWithoutRateCount > 0 && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-center justify-between gap-3">
                       <span>
-                        {onboarding.summary.productsWithoutRateCount} product(s)
-                        do not have an effective selling rate today.
+                        {t(
+                          'shop:onboarding.wizard.step3.productsWithoutRateWarning',
+                          { count: onboarding.summary.productsWithoutRateCount }
+                        )}
                       </span>
                       <Link
                         to="/shop/products"
                         className="font-semibold underline whitespace-nowrap"
                       >
-                        Set Rate Card
+                        {t('shop:onboarding.wizard.step3.setRateCardLink')}
                       </Link>
                     </div>
                   )}
@@ -1162,7 +1190,7 @@ export function ShopOnboardingWizardPage() {
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                      <span>Back</span>
+                      <span>{t('common:actions.back')}</span>
                     </button>
 
                     <button
@@ -1179,7 +1207,7 @@ export function ShopOnboardingWizardPage() {
                       }}
                       className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                     >
-                      <span>Continue to Team &amp; Routes</span>
+                      <span>{t('shop:onboarding.wizard.step3.continueBtn')}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
@@ -1197,15 +1225,20 @@ export function ShopOnboardingWizardPage() {
                     >
                       <div className="flex items-center justify-between">
                         <h4 className="text-sm font-semibold text-slate-900">
-                          Quick Add Delivery Employee (
-                          {onboarding.summary.activeEmployeesCount}/
-                          {onboarding.subscriptionSummary.employeeLimit})
+                          {t(
+                            'shop:onboarding.wizard.step4.quickAddEmployeeTitle',
+                            {
+                              active: onboarding.summary.activeEmployeesCount,
+                              limit:
+                                onboarding.subscriptionSummary.employeeLimit,
+                            }
+                          )}
                         </h4>
                         <Link
                           to="/shop/employees"
                           className="text-xs font-semibold text-teal-700 hover:underline"
                         >
-                          Manage Staff
+                          {t('shop:onboarding.wizard.step4.manageStaffLink')}
                         </Link>
                       </div>
                       <input
@@ -1218,7 +1251,9 @@ export function ShopOnboardingWizardPage() {
                             fullName: e.target.value,
                           }))
                         }
-                        placeholder="Rider full name *"
+                        placeholder={t(
+                          'shop:onboarding.wizard.step4.riderNamePlaceholder'
+                        )}
                         className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm"
                       />
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1232,7 +1267,9 @@ export function ShopOnboardingWizardPage() {
                               mobile: e.target.value,
                             }))
                           }
-                          placeholder="10-digit mobile *"
+                          placeholder={t(
+                            'shop:onboarding.wizard.step4.riderMobilePlaceholder'
+                          )}
                           className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm"
                         />
                         <select
@@ -1246,9 +1283,15 @@ export function ShopOnboardingWizardPage() {
                           }
                           className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm bg-white"
                         >
-                          <option value="MORNING">Morning Shift</option>
-                          <option value="EVENING">Evening Shift</option>
-                          <option value="BOTH">Both Shifts</option>
+                          <option value="MORNING">
+                            {t('shop:onboarding.wizard.step4.shiftMorning')}
+                          </option>
+                          <option value="EVENING">
+                            {t('shop:onboarding.wizard.step4.shiftEvening')}
+                          </option>
+                          <option value="BOTH">
+                            {t('shop:onboarding.wizard.step4.shiftBoth')}
+                          </option>
                         </select>
                       </div>
                       <button
@@ -1261,26 +1304,41 @@ export function ShopOnboardingWizardPage() {
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         <span>
                           {quickEmployeeMutation.isPending
-                            ? 'Adding...'
-                            : 'Add Delivery Rider'}
+                            ? t('shop:onboarding.wizard.step4.addingRider')
+                            : t('shop:onboarding.wizard.step4.addRiderBtn')}
                         </span>
                       </button>
 
                       {createdCredentials && (
                         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950 space-y-1.5">
                           <p className="font-semibold">
-                            One-Time Login Credentials ({createdCredentials.name})
+                            {t(
+                              'shop:onboarding.wizard.step4.credentialsTitle',
+                              { name: createdCredentials.name }
+                            )}
                           </p>
                           <p className="font-mono tabular-nums">
-                            Mobile: {formatMobileDisplay(createdCredentials.mobile)}{' '}
-                            · Temp Password:{' '}
+                            {t(
+                              'shop:onboarding.wizard.step4.credentialsMobileLabel'
+                            )}{' '}
+                            {formatMobileDisplay(createdCredentials.mobile)} ·{' '}
+                            {t(
+                              'shop:onboarding.wizard.step4.credentialsTempPasswordLabel'
+                            )}{' '}
                             <strong>{createdCredentials.temporaryPassword}</strong>
                           </p>
                           <button
                             type="button"
                             onClick={() => {
                               void navigator.clipboard.writeText(
-                                `DailyDoodh Rider Login\nMobile: ${createdCredentials.mobile}\nTemp Password: ${createdCredentials.temporaryPassword}`
+                                t(
+                                  'shop:onboarding.wizard.step4.copyCredentialsText',
+                                  {
+                                    mobile: createdCredentials.mobile,
+                                    password:
+                                      createdCredentials.temporaryPassword,
+                                  }
+                                )
                               );
                               setCopiedCreds(true);
                             }}
@@ -1292,7 +1350,11 @@ export function ShopOnboardingWizardPage() {
                               <Copy className="h-3.5 w-3.5" />
                             )}
                             <span>
-                              {copiedCreds ? 'Copied' : 'Copy Credentials'}
+                              {copiedCreds
+                                ? t('shop:onboarding.wizard.step4.copiedBtn')
+                                : t(
+                                    'shop:onboarding.wizard.step4.copyCredentialsBtn'
+                                  )}
                             </span>
                           </button>
                         </div>
@@ -1306,14 +1368,16 @@ export function ShopOnboardingWizardPage() {
                     >
                       <div className="flex items-center justify-between">
                         <h4 className="text-sm font-semibold text-slate-900">
-                          Quick Add Delivery Route (
-                          {onboarding.summary.activeRoutesCount})
+                          {t(
+                            'shop:onboarding.wizard.step4.quickAddRouteTitle',
+                            { count: onboarding.summary.activeRoutesCount }
+                          )}
                         </h4>
                         <Link
                           to="/shop/routes"
                           className="text-xs font-semibold text-teal-700 hover:underline"
                         >
-                          Manage Routes
+                          {t('shop:onboarding.wizard.step4.manageRoutesLink')}
                         </Link>
                       </div>
                       <input
@@ -1326,7 +1390,9 @@ export function ShopOnboardingWizardPage() {
                             routeName: e.target.value,
                           }))
                         }
-                        placeholder="Route name (e.g., Morning Route A) *"
+                        placeholder={t(
+                          'shop:onboarding.wizard.step4.routeNamePlaceholder'
+                        )}
                         className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm"
                       />
                       <input
@@ -1339,7 +1405,9 @@ export function ShopOnboardingWizardPage() {
                             locality: e.target.value,
                           }))
                         }
-                        placeholder="Colony / Locality covered *"
+                        placeholder={t(
+                          'shop:onboarding.wizard.step4.routeLocalityPlaceholder'
+                        )}
                         className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-sm"
                       />
                       <button
@@ -1350,22 +1418,26 @@ export function ShopOnboardingWizardPage() {
                         <MapPin className="h-4 w-4" aria-hidden="true" />
                         <span>
                           {quickRouteMutation.isPending
-                            ? 'Saving...'
-                            : 'Add Delivery Route'}
+                            ? t('common:actions.saving')
+                            : t('shop:onboarding.wizard.step4.addRouteBtn')}
                         </span>
                       </button>
 
                       <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
                         <span className="text-slate-600 flex items-center gap-1.5">
                           <CalendarOff className="h-3.5 w-3.5 text-slate-500" />
-                          Optional Shop Holidays:{' '}
-                          {onboarding.summary.scheduledHolidaysCount}
+                          {t(
+                            'shop:onboarding.wizard.step4.optionalHolidaysLabel',
+                            { count: onboarding.summary.scheduledHolidaysCount }
+                          )}
                         </span>
                         <Link
                           to="/shop/holidays"
                           className="font-semibold text-teal-700 hover:underline"
                         >
-                          Configure Holidays →
+                          {t(
+                            'shop:onboarding.wizard.step4.configureHolidaysLink'
+                          )}
                         </Link>
                       </div>
                     </form>
@@ -1377,19 +1449,21 @@ export function ShopOnboardingWizardPage() {
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                         <p className="font-semibold text-slate-800 mb-1.5">
-                          Configured Staff ({onboarding.summary.activeEmployeesCount})
+                          {t(
+                            'shop:onboarding.wizard.step4.configuredStaffTitle',
+                            { count: onboarding.summary.activeEmployeesCount }
+                          )}
                         </p>
                         {onboarding.recentEmployees.length === 0 ? (
                           <p className="text-slate-500">
-                            No delivery riders added yet (optional for solo
-                            owners).
+                            {t('shop:onboarding.wizard.step4.noStaffYet')}
                           </p>
                         ) : (
                           <ul className="space-y-1 text-slate-700">
                             {onboarding.recentEmployees.map((emp) => (
                               <li key={emp._id}>
                                 {emp.fullName} · {emp.employeeCode} (
-                                {emp.preferredShift})
+                                {shiftLabel(emp.preferredShift)})
                               </li>
                             ))}
                           </ul>
@@ -1397,10 +1471,15 @@ export function ShopOnboardingWizardPage() {
                       </div>
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                         <p className="font-semibold text-slate-800 mb-1.5">
-                          Configured Routes ({onboarding.summary.activeRoutesCount})
+                          {t(
+                            'shop:onboarding.wizard.step4.configuredRoutesTitle',
+                            { count: onboarding.summary.activeRoutesCount }
+                          )}
                         </p>
                         {onboarding.recentRoutes.length === 0 ? (
-                          <p className="text-slate-500">No routes added yet.</p>
+                          <p className="text-slate-500">
+                            {t('shop:onboarding.wizard.step4.noRoutesYet')}
+                          </p>
                         ) : (
                           <ul className="space-y-1 text-slate-700">
                             {onboarding.recentRoutes.map((route) => (
@@ -1421,7 +1500,7 @@ export function ShopOnboardingWizardPage() {
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                      <span>Back</span>
+                      <span>{t('common:actions.back')}</span>
                     </button>
 
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -1432,7 +1511,7 @@ export function ShopOnboardingWizardPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
                         <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Skip for now</span>
+                        <span>{t('shop:onboarding.wizard.step2.skipForNow')}</span>
                       </button>
                       <button
                         type="button"
@@ -1445,7 +1524,9 @@ export function ShopOnboardingWizardPage() {
                         }}
                         className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
                       >
-                        <span>Continue to Customers</span>
+                        <span>
+                          {t('shop:onboarding.wizard.step4.continueBtn')}
+                        </span>
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
@@ -1459,13 +1540,17 @@ export function ShopOnboardingWizardPage() {
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-semibold text-slate-900 tabular-nums">
-                        {onboarding.summary.activeOrPausedCustomersCount} /{' '}
-                        {onboarding.subscriptionSummary.customerLimit} customers
-                        registered
+                        {t(
+                          'shop:onboarding.wizard.step5.customersRegisteredCount',
+                          {
+                            count:
+                              onboarding.summary.activeOrPausedCustomersCount,
+                            limit: onboarding.subscriptionSummary.customerLimit,
+                          }
+                        )}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-600">
-                        You can add households one by one (including opening
-                        due or advance balances) or import your register via CSV.
+                        {t('shop:onboarding.wizard.step5.subtitle')}
                       </p>
                     </div>
                     {!isReadOnly && (
@@ -1476,7 +1561,9 @@ export function ShopOnboardingWizardPage() {
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                         >
                           <Plus className="h-4 w-4" aria-hidden="true" />
-                          <span>Add Customer</span>
+                          <span>
+                            {t('shop:onboarding.wizard.step5.addCustomerBtn')}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -1487,7 +1574,9 @@ export function ShopOnboardingWizardPage() {
                             className="h-4 w-4 text-teal-700"
                             aria-hidden="true"
                           />
-                          <span>Import CSV</span>
+                          <span>
+                            {t('shop:onboarding.wizard.step5.importCsvBtn')}
+                          </span>
                         </button>
                       </div>
                     )}
@@ -1498,11 +1587,19 @@ export function ShopOnboardingWizardPage() {
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                           <tr>
-                            <th className="px-4 py-2.5">Customer</th>
-                            <th className="px-4 py-2.5">Mobile</th>
-                            <th className="px-4 py-2.5">Shift</th>
+                            <th className="px-4 py-2.5">
+                              {t('shop:onboarding.wizard.step5.colCustomer')}
+                            </th>
+                            <th className="px-4 py-2.5">
+                              {t('shop:onboarding.wizard.step5.colMobile')}
+                            </th>
+                            <th className="px-4 py-2.5">
+                              {t('shop:onboarding.wizard.step5.colShift')}
+                            </th>
                             <th className="px-4 py-2.5 text-right">
-                              Opening Balance
+                              {t(
+                                'shop:onboarding.wizard.step5.colOpeningBalance'
+                              )}
                             </th>
                           </tr>
                         </thead>
@@ -1519,14 +1616,24 @@ export function ShopOnboardingWizardPage() {
                                 {formatMobileDisplay(cust.mobile)}
                               </td>
                               <td className="px-4 py-3 text-slate-600">
-                                {cust.preferredShift}
+                                {shiftLabel(cust.preferredShift)}
                               </td>
                               <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700">
                                 {cust.openingBalancePaise > 0
-                                  ? `${formatPaiseToInr(
-                                      cust.openingBalancePaise
-                                    )} (${cust.openingBalanceType})`
-                                  : 'None'}
+                                  ? cust.openingBalanceType === 'ADVANCE'
+                                    ? t('common:accountBalance.advanceAmount', {
+                                        amount: formatPaiseToInr(
+                                          cust.openingBalancePaise
+                                        ),
+                                      })
+                                    : t('common:accountBalance.dueAmount', {
+                                        amount: formatPaiseToInr(
+                                          cust.openingBalancePaise
+                                        ),
+                                      })
+                                  : t(
+                                      'shop:onboarding.wizard.step5.openingNone'
+                                    )}
                               </td>
                             </tr>
                           ))}
@@ -1543,13 +1650,13 @@ export function ShopOnboardingWizardPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                       >
                         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                        <span>Back</span>
+                        <span>{t('common:actions.back')}</span>
                       </button>
                       <Link
                         to="/shop/customers"
                         className="text-xs font-semibold text-teal-700 hover:underline"
                       >
-                        Open Customers Register →
+                        {t('shop:onboarding.wizard.step5.openRegisterLink')}
                       </Link>
                     </div>
 
@@ -1561,7 +1668,7 @@ export function ShopOnboardingWizardPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
                         <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Skip for now</span>
+                        <span>{t('shop:onboarding.wizard.step2.skipForNow')}</span>
                       </button>
                       <button
                         type="button"
@@ -1574,7 +1681,9 @@ export function ShopOnboardingWizardPage() {
                         }}
                         className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
                       >
-                        <span>Continue to Milk Subscriptions</span>
+                        <span>
+                          {t('shop:onboarding.wizard.step5.continueBtn')}
+                        </span>
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
@@ -1589,21 +1698,23 @@ export function ShopOnboardingWizardPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <p className="text-sm font-semibold text-slate-900 tabular-nums">
-                          {onboarding.summary.activeOrPausedSubscriptionsCount}{' '}
-                          subscription line(s) across{' '}
-                          {onboarding.summary.subscribedCustomersCount}{' '}
-                          customer(s)
+                          {t('shop:onboarding.wizard.step6.summaryCount', {
+                            lines:
+                              onboarding.summary
+                                .activeOrPausedSubscriptionsCount,
+                            customers:
+                              onboarding.summary.subscribedCustomersCount,
+                          })}
                         </p>
                         <p className="mt-0.5 text-xs text-slate-600">
-                          Assign daily, alternate-day, or weekday milk delivery
-                          quantities per household.
+                          {t('shop:onboarding.wizard.step6.subtitle')}
                         </p>
                       </div>
                       <Link
                         to="/shop/subscriptions"
                         className="text-xs font-semibold text-teal-700 hover:underline"
                       >
-                        View All Subscriptions →
+                        {t('shop:onboarding.wizard.step6.viewAllLink')}
                       </Link>
                     </div>
 
@@ -1611,32 +1722,36 @@ export function ShopOnboardingWizardPage() {
                       <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-2">
                           <AlertTriangle className="h-4 w-4 shrink-0" />
-                          Configure at least one priced milk product first.
+                          {t('shop:onboarding.wizard.step6.needProductWarning')}
                         </span>
                         <button
                           type="button"
                           onClick={() => goToStep(3)}
                           className="font-semibold underline cursor-pointer"
                         >
-                          Go to Step 3
+                          {t('shop:onboarding.wizard.step6.goToStep3')}
                         </button>
                       </div>
                     ) : onboarding.recentCustomers.length === 0 ? (
                       <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-center justify-between gap-2">
-                        <span>Add at least one customer before assigning a subscription.</span>
+                        <span>
+                          {t('shop:onboarding.wizard.step6.needCustomerWarning')}
+                        </span>
                         <button
                           type="button"
                           onClick={() => goToStep(5)}
                           className="font-semibold underline cursor-pointer"
                         >
-                          Go to Step 5
+                          {t('shop:onboarding.wizard.step6.goToStep5')}
                         </button>
                       </div>
                     ) : (
                       !isReadOnly && (
                         <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                           <select
-                            aria-label="Select customer for subscription"
+                            aria-label={t(
+                              'shop:onboarding.wizard.step6.selectCustomerAria'
+                            )}
                             value={subscriptionCustomerId}
                             onChange={(e) =>
                               setSubscriptionCustomerId(e.target.value)
@@ -1656,7 +1771,11 @@ export function ShopOnboardingWizardPage() {
                             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                           >
                             <Repeat className="h-4 w-4" aria-hidden="true" />
-                            <span>Assign Milk Subscription</span>
+                            <span>
+                              {t(
+                                'shop:onboarding.wizard.step6.assignSubscriptionBtn'
+                              )}
+                            </span>
                           </button>
                         </div>
                       )
@@ -1670,7 +1789,7 @@ export function ShopOnboardingWizardPage() {
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                      <span>Back</span>
+                      <span>{t('common:actions.back')}</span>
                     </button>
 
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -1683,7 +1802,7 @@ export function ShopOnboardingWizardPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
                         <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Skip for now</span>
+                        <span>{t('shop:onboarding.wizard.step2.skipForNow')}</span>
                       </button>
                       <button
                         type="button"
@@ -1696,7 +1815,9 @@ export function ShopOnboardingWizardPage() {
                         }}
                         className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
                       >
-                        <span>Review &amp; Finalize</span>
+                        <span>
+                          {t('shop:onboarding.wizard.step6.reviewFinalizeBtn')}
+                        </span>
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
@@ -1718,7 +1839,10 @@ export function ShopOnboardingWizardPage() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-900">
-                            {st.stepNumber}. {st.title}
+                            {st.stepNumber}.{' '}
+                            {t(`shop:onboarding.wizard.stepTitles.${st.key}`, {
+                              defaultValue: st.title,
+                            })}
                           </span>
                           <span
                             className={`font-semibold shrink-0 ${
@@ -1747,18 +1871,21 @@ export function ShopOnboardingWizardPage() {
                             aria-hidden="true"
                           />
                           <span>
-                            Optional Logo, Customer UPI QR &amp; WhatsApp Templates
+                            {t('shop:onboarding.wizard.step7.optionalTitle')}
                           </span>
                         </h4>
                         <p className="mt-0.5 text-xs text-slate-600">
-                          {onboarding.summary.hasLogo ? 'Logo uploaded' : 'No logo yet'} ·{' '}
+                          {onboarding.summary.hasLogo
+                            ? t('shop:onboarding.wizard.step7.logoUploaded')
+                            : t('shop:onboarding.wizard.step7.noLogoYet')}{' '}
+                          ·{' '}
                           {onboarding.summary.hasShopUpiQrConfigured
-                            ? 'Shop UPI QR ready'
-                            : 'Shop UPI ID optional'}{' '}
+                            ? t('shop:onboarding.wizard.step7.upiQrReady')
+                            : t('shop:onboarding.wizard.step7.upiOptional')}{' '}
                           ·{' '}
                           {onboarding.summary.hasCustomWhatsappTemplates
-                            ? 'Custom WhatsApp templates'
-                            : 'Default WhatsApp templates active'}
+                            ? t('shop:onboarding.wizard.step7.customWaActive')
+                            : t('shop:onboarding.wizard.step7.defaultWaActive')}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -1768,14 +1895,20 @@ export function ShopOnboardingWizardPage() {
                           className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                         >
                           {showBrandingEditor
-                            ? 'Hide Branding Editor'
-                            : 'Customize Logo, UPI QR & WhatsApp'}
+                            ? t(
+                                'shop:onboarding.wizard.step7.hideBrandingEditor'
+                              )
+                            : t(
+                                'shop:onboarding.wizard.step7.customizeBrandingBtn'
+                              )}
                         </button>
                         <Link
                           to="/shop/settings?tab=documents"
                           className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 px-3 text-xs font-semibold text-teal-700 hover:bg-slate-50"
                         >
-                          Open Document Settings →
+                          {t(
+                            'shop:onboarding.wizard.step7.openDocSettingsLink'
+                          )}
                         </Link>
                       </div>
                     </div>
@@ -1793,15 +1926,16 @@ export function ShopOnboardingWizardPage() {
                   {onboarding.summary.productsWithRateCount === 0 && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex items-center justify-between gap-3">
                       <span>
-                        Please configure at least one milk product with an active
-                        selling rate in Step 3 before launching daily operations.
+                        {t(
+                          'shop:onboarding.wizard.step7.launchBlockedWarning'
+                        )}
                       </span>
                       <button
                         type="button"
                         onClick={() => goToStep(3)}
                         className="font-semibold underline whitespace-nowrap cursor-pointer"
                       >
-                        Go to Step 3
+                        {t('shop:onboarding.wizard.step6.goToStep3')}
                       </button>
                     </div>
                   )}
@@ -1813,7 +1947,7 @@ export function ShopOnboardingWizardPage() {
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                      <span>Back</span>
+                      <span>{t('common:actions.back')}</span>
                     </button>
 
                     <button
@@ -1829,8 +1963,8 @@ export function ShopOnboardingWizardPage() {
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       <span>
                         {launchMutation.isPending
-                          ? 'Finishing Setup...'
-                          : 'Complete Setup & Start Daily Operations'}
+                          ? t('shop:onboarding.wizard.step7.finishingSetup')
+                          : t('shop:onboarding.wizard.step7.completeSetupBtn')}
                       </span>
                     </button>
                   </div>
@@ -1890,7 +2024,7 @@ export function ShopOnboardingWizardPage() {
             productsQuery.isError
               ? productsQuery.error instanceof Error
                 ? productsQuery.error.message
-                : 'Unable to load products.'
+                : t('shop:onboarding.wizard.loadProductsError')
               : null
           }
           onRetryProducts={() => void productsQuery.refetch()}

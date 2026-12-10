@@ -2178,6 +2178,7 @@ export async function generateInvoicePdfBuffer(
 // ---------------------------------------------------------------------------
 
 const activeBulkExportsByShop = new Map<string, number>();
+let activeGlobalBulkExports = 0;
 
 export function acquireShopBulkExportSlot(
   shopId: Types.ObjectId | string
@@ -2191,11 +2192,20 @@ export function acquireShopBulkExportSlot(
       'Another bulk invoice download is already running for your shop. Please wait for it to complete before starting a new batch.'
     );
   }
+  if (activeGlobalBulkExports >= env.bulkDownloadConcurrencyGlobal) {
+    throw new AppError(
+      429,
+      'BULK_EXPORT_GLOBAL_CONCURRENCY_LIMIT',
+      'Server is busy processing other bulk invoice downloads. Please retry in a few moments.'
+    );
+  }
   activeBulkExportsByShop.set(key, activeCount + 1);
+  activeGlobalBulkExports += 1;
   let released = false;
   return () => {
     if (released) return;
     released = true;
+    activeGlobalBulkExports = Math.max(0, activeGlobalBulkExports - 1);
     const current = activeBulkExportsByShop.get(key) ?? 0;
     if (current <= 1) {
       activeBulkExportsByShop.delete(key);
@@ -2207,6 +2217,7 @@ export function acquireShopBulkExportSlot(
 
 export function resetBulkExportConcurrencyForTesting(): void {
   activeBulkExportsByShop.clear();
+  activeGlobalBulkExports = 0;
 }
 
 export interface ValidatedBulkExportBatch {

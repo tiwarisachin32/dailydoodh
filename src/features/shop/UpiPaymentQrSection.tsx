@@ -10,6 +10,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
 import { shopApi } from '../../services/shopApi';
 import type { DocumentSettingsRecord } from '../../types/api';
@@ -68,6 +69,7 @@ export function UpiPaymentQrSection({
   settings,
   isReadOnly,
 }: UpiPaymentQrSectionProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
   const [form, setForm] = useState<UpiFormState>(() => toUpiFormState(settings));
   const [savedSnapshot, setSavedSnapshot] = useState<UpiFormState>(() =>
@@ -120,8 +122,8 @@ export function UpiPaymentQrSection({
       setFeedback({
         type: 'success',
         message: updated.enableUpiQr
-          ? 'Fixed Shop UPI QR settings saved.'
-          : 'UPI QR settings saved (UPI QR is currently disabled).',
+          ? t('shop:settings.upiQr.savedEnabled')
+          : t('shop:settings.upiQr.savedDisabled'),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['shop-profile'] }),
@@ -134,7 +136,7 @@ export function UpiPaymentQrSection({
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to save UPI Payment QR settings.',
+            : t('shop:settings.upiQr.saveError'),
       });
     },
   });
@@ -148,7 +150,7 @@ export function UpiPaymentQrSection({
     if (form.enableUpiQr && !trimmedUpiId) {
       setFeedback({
         type: 'error',
-        message: 'Enter a valid shop UPI ID before enabling UPI QR.',
+        message: t('shop:settings.upiQr.missingUpiIdError'),
       });
       return;
     }
@@ -156,8 +158,7 @@ export function UpiPaymentQrSection({
     if (trimmedUpiId && !isValidClientUpiFormat(trimmedUpiId)) {
       setFeedback({
         type: 'error',
-        message:
-          'Enter a valid UPI ID in handle@bank format (for example, kaveridairy@okicici) with no spaces.',
+        message: t('shop:settings.upiQr.invalidUpiFormatError'),
       });
       return;
     }
@@ -168,8 +169,7 @@ export function UpiPaymentQrSection({
     ) {
       setFeedback({
         type: 'error',
-        message:
-          'Payee name and payment instructions cannot contain HTML tags or angle brackets.',
+        message: t('shop:settings.upiQr.unsafeTextError'),
       });
       return;
     }
@@ -196,7 +196,7 @@ export function UpiPaymentQrSection({
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to download UPI QR PNG.',
+            : t('shop:settings.upiQr.downloadError'),
       });
     } finally {
       setIsDownloading(false);
@@ -213,7 +213,7 @@ export function UpiPaymentQrSection({
     } catch {
       setFeedback({
         type: 'error',
-        message: 'Clipboard copy is blocked in this browser context.',
+        message: t('shop:settings.upiQr.clipboardError'),
       });
     }
   };
@@ -246,29 +246,31 @@ export function UpiPaymentQrSection({
           <div className="h-9 w-9 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-800 shrink-0">
             <QrCode className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div>
-            <h2
-              id="upi-payment-qr-heading"
-              className="text-base font-semibold text-slate-900"
-            >
-              UPI Payment QR
-            </h2>
-            <p className="text-xs text-slate-500">
-              Generate a fixed shop-specific UPI QR code without pre-filled amounts. Customers enter their payable amount manually.
-            </p>
+            <div>
+              <h2
+                id="upi-payment-qr-heading"
+                className="text-base font-semibold text-slate-900"
+              >
+                {t('shop:settings.upiQr.heading')}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {t('shop:settings.upiQr.subtitle')}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <span
-          className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-            canUseVerifiedQr
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-slate-200 bg-slate-50 text-slate-600'
-          }`}
-        >
-          {canUseVerifiedQr ? 'Active Fixed UPI QR' : 'QR Inactive'}
-        </span>
-      </div>
+          <span
+            className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+              canUseVerifiedQr
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-slate-200 bg-slate-50 text-slate-600'
+            }`}
+          >
+            {canUseVerifiedQr
+              ? t('shop:settings.upiQr.activeBadge')
+              : t('shop:settings.upiQr.inactiveBadge')}
+          </span>
+        </div>
 
       {feedback && (
         <div
@@ -299,10 +301,10 @@ export function UpiPaymentQrSection({
             <label className="flex min-h-[36px] items-center justify-between gap-3 cursor-pointer">
               <div>
                 <div className="text-sm font-medium text-slate-900">
-                  Enable UPI QR
+                  {t('shop:settings.upiQr.enableTitle')}
                 </div>
                 <div className="text-xs text-slate-500">
-                  Allows downloading, printing, and displaying your fixed shop UPI QR.
+                  {t('shop:settings.upiQr.enableSubtitle')}
                 </div>
               </div>
               <input
@@ -319,10 +321,10 @@ export function UpiPaymentQrSection({
             <label className="flex min-h-[36px] items-center justify-between gap-3 cursor-pointer border-t border-slate-100 pt-3">
               <div>
                 <div className="text-sm font-medium text-slate-900">
-                  Show QR on Monthly Invoices
+                  {t('shop:settings.upiQr.showOnInvoicesTitle')}
                 </div>
                 <div className="text-xs text-slate-500">
-                  Shown only on unpaid or partially paid invoices (never on paid or void invoices).
+                  {t('shop:settings.upiQr.showOnInvoicesSubtitle')}
                 </div>
               </div>
               <input
@@ -346,7 +348,7 @@ export function UpiPaymentQrSection({
                 htmlFor="upi-qr-id-input"
                 className="block text-sm font-medium text-slate-700 mb-1"
               >
-                Shop UPI ID
+                {t('shop:settings.upiQr.shopUpiIdLabel')}
               </label>
               <input
                 id="upi-qr-id-input"
@@ -357,11 +359,11 @@ export function UpiPaymentQrSection({
                 onChange={(e) =>
                   setForm((f) => ({ ...f, upiId: e.target.value }))
                 }
-                placeholder="e.g., gokuldairy@okicici"
+                placeholder={t('shop:settings.upiQr.shopUpiIdPlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm font-mono lowercase disabled:bg-slate-50 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                Format: <span className="font-mono">handle@bank</span> (no spaces).
+                {t('shop:settings.upiQr.upiFormatHint')}
               </p>
             </div>
 
@@ -370,7 +372,7 @@ export function UpiPaymentQrSection({
                 htmlFor="upi-qr-payee-input"
                 className="block text-sm font-medium text-slate-700 mb-1"
               >
-                Payee Display Name
+                {t('shop:settings.upiQr.payeeDisplayNameLabel')}
               </label>
               <input
                 id="upi-qr-payee-input"
@@ -385,7 +387,9 @@ export function UpiPaymentQrSection({
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm disabled:bg-slate-50 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                Defaults to {settings.displayName} if left blank.
+                {t('shop:settings.upiQr.payeeDefaultsHint', {
+                  name: settings.displayName,
+                })}
               </p>
             </div>
           </div>
@@ -395,7 +399,7 @@ export function UpiPaymentQrSection({
               htmlFor="upi-qr-instructions-input"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              Optional Payment Instructions
+              {t('shop:settings.upiQr.paymentInstructionsLabel')}
             </label>
             <textarea
               id="upi-qr-instructions-input"
@@ -409,7 +413,9 @@ export function UpiPaymentQrSection({
                   bankPaymentInstructions: e.target.value,
                 }))
               }
-              placeholder="e.g., Mention customer code in UPI remarks and share payment confirmation."
+              placeholder={t(
+                'shop:settings.upiQr.paymentInstructionsPlaceholder'
+              )}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm disabled:bg-slate-50 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
           </div>
@@ -418,15 +424,17 @@ export function UpiPaymentQrSection({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <span className="text-xs text-slate-500">
                 {hasUnsavedChanges
-                  ? 'Save changes to update your QR code and monthly invoice PDFs.'
-                  : 'All UPI QR settings saved.'}
+                  ? t('shop:settings.upiQr.unsavedHint')
+                  : t('shop:settings.upiQr.allSavedHint')}
               </span>
               <button
                 type="submit"
                 disabled={saveMutation.isPending}
                 className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
               >
-                {saveMutation.isPending ? 'Saving...' : 'Save UPI QR Settings'}
+                {saveMutation.isPending
+                  ? t('common:actions.saving')
+                  : t('shop:settings.upiQr.saveButton')}
               </button>
             </div>
           )}
@@ -436,7 +444,7 @@ export function UpiPaymentQrSection({
         <div className="upi-qr-print-card rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 flex flex-col items-center text-center space-y-3">
           <div className="space-y-0.5">
             <div className="text-xs font-bold tracking-wider uppercase text-teal-800">
-              Scan &amp; Pay · Fixed Shop QR
+              {t('shop:settings.upiQr.cardBadge')}
             </div>
             <div className="text-sm font-bold text-slate-900">
               {settings.effectiveUpiPayeeName}
@@ -448,14 +456,16 @@ export function UpiPaymentQrSection({
               <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-xs">
                 <img
                   src={settings.upiQrDataUrl}
-                  alt={`UPI QR code for ${settings.effectiveUpiPayeeName}`}
+                  alt={t('shop:settings.upiQr.qrAlt', {
+                    name: settings.effectiveUpiPayeeName,
+                  })}
                   className="h-44 w-44 object-contain"
                 />
               </div>
 
               {hasUnsavedChanges && (
                 <div className="no-qr-print rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900">
-                  Preview reflects last saved UPI settings. Save to update QR.
+                  {t('shop:settings.upiQr.previewStaleNotice')}
                 </div>
               )}
 
@@ -464,7 +474,7 @@ export function UpiPaymentQrSection({
                   {settings.upiId}
                 </div>
                 <div className="text-slate-600">
-                  Enter payable amount manually in any UPI app
+                  {t('shop:settings.upiQr.enterManuallyHint')}
                 </div>
                 {settings.bankPaymentInstructions && (
                   <div className="text-[11px] text-slate-500 max-w-xs">
@@ -481,7 +491,11 @@ export function UpiPaymentQrSection({
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-700 bg-teal-700 px-3.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isDownloading ? 'Downloading...' : 'Download PNG'}</span>
+                  <span>
+                    {isDownloading
+                      ? t('common:actions.downloading')
+                      : t('shop:settings.upiQr.downloadPng')}
+                  </span>
                 </button>
 
                 <button
@@ -494,7 +508,11 @@ export function UpiPaymentQrSection({
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  <span>{copied ? 'Copied UPI ID' : 'Copy UPI ID'}</span>
+                  <span>
+                    {copied
+                      ? t('shop:settings.upiQr.copiedUpiId')
+                      : t('shop:settings.upiQr.copyUpiId')}
+                  </span>
                 </button>
 
                 <button
@@ -503,7 +521,7 @@ export function UpiPaymentQrSection({
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Print QR</span>
+                  <span>{t('shop:settings.upiQr.printQr')}</span>
                 </button>
               </div>
             </>
@@ -513,12 +531,12 @@ export function UpiPaymentQrSection({
                 <QrCode className="h-7 w-7" aria-hidden="true" />
               </div>
               <p className="text-xs font-medium text-slate-700">
-                No functional QR generated
+                {t('shop:settings.upiQr.noQrTitle')}
               </p>
               <p className="text-[11px] text-slate-500 max-w-[240px]">
                 {settings.upiValidationError
                   ? settings.upiValidationError
-                  : 'Turn on Enable UPI QR with a valid shop UPI ID and save to generate your fixed Scan & Pay QR.'}
+                  : t('shop:settings.upiQr.noQrFallbackHint')}
               </p>
             </div>
           )}

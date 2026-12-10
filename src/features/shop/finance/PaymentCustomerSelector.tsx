@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { customerApi } from '../../../services/customerApi';
 import type { CustomerRecord } from '../../../types/api';
 import {
@@ -37,6 +38,7 @@ export function PaymentCustomerSelector({
   onSelectCustomer,
   onClearInvoiceLock,
 }: PaymentCustomerSelectorProps) {
+  const { t } = useTranslation(['finance', 'common']);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -74,7 +76,9 @@ export function PaymentCustomerSelector({
 
   if (lockedByInvoice && selectedCustomerId) {
     const displayName =
-      selectedCustomer?.fullName || fallbackCustomerName || 'Selected Customer';
+      selectedCustomer?.fullName ||
+      fallbackCustomerName ||
+      t('finance:payments.selector.selectedCustomerFallback');
     const statusBadge = selectedCustomer
       ? getCustomerStatusBadgeStyle(selectedCustomer.status)
       : null;
@@ -83,7 +87,7 @@ export function PaymentCustomerSelector({
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="block text-xs font-medium text-slate-700">
-            Customer *
+            {t('finance:payments.selector.customerLabel')}
           </span>
           {onClearInvoiceLock && (
             <button
@@ -94,7 +98,7 @@ export function PaymentCustomerSelector({
               }}
               className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
             >
-              Clear invoice selection to change customer
+              {t('finance:payments.selector.clearInvoiceLock')}
             </button>
           )}
         </div>
@@ -126,7 +130,7 @@ export function PaymentCustomerSelector({
           </div>
           <span className="inline-flex items-center gap-1 rounded-lg bg-slate-200/80 px-2 py-1 text-[11px] font-medium text-slate-700">
             <Lock className="h-3 w-3" aria-hidden="true" />
-            <span>Tied to invoice</span>
+            <span>{t('finance:payments.selector.tiedToInvoice')}</span>
           </span>
         </div>
       </div>
@@ -140,7 +144,7 @@ export function PaymentCustomerSelector({
           htmlFor="payment-customer-search"
           className="block text-xs font-medium text-slate-700"
         >
-          Customer *
+          {t('finance:payments.selector.customerLabel')}
         </label>
         {selectedCustomerId && !pickerOpen && (
           <button
@@ -148,7 +152,7 @@ export function PaymentCustomerSelector({
             onClick={() => setPickerOpen(true)}
             className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
           >
-            Change customer
+            {t('finance:payments.selector.changeCustomer')}
           </button>
         )}
         {selectedCustomerId && pickerOpen && (
@@ -157,7 +161,7 @@ export function PaymentCustomerSelector({
             onClick={() => setPickerOpen(false)}
             className="text-xs font-semibold text-slate-600 hover:underline cursor-pointer"
           >
-            Keep selected
+            {t('finance:payments.selector.keepSelected')}
           </button>
         )}
       </div>
@@ -171,7 +175,9 @@ export function PaymentCustomerSelector({
                 aria-hidden="true"
               />
               <span className="text-sm font-semibold text-slate-900 truncate">
-                {selectedCustomer?.fullName || fallbackCustomerName || 'Selected Customer'}
+                {selectedCustomer?.fullName ||
+                  fallbackCustomerName ||
+                  t('finance:payments.selector.selectedCustomerFallback')}
               </span>
               {selectedCustomer?.customerCode && (
                 <span className="font-mono text-xs text-slate-600">
@@ -204,7 +210,7 @@ export function PaymentCustomerSelector({
             onClick={() => setPickerOpen(true)}
             className="min-h-[36px] shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
-            Switch
+            {t('finance:payments.selector.switchCustomer')}
           </button>
         </div>
       )}
@@ -221,8 +227,8 @@ export function PaymentCustomerSelector({
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search name, code, mobile, locality, or address..."
-              aria-label="Search customers for payment"
+              placeholder={t('finance:payments.selector.searchPlaceholder')}
+              aria-label={t('finance:payments.selector.searchAria')}
               className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white pl-9 pr-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
             />
             {searchInput && (
@@ -233,7 +239,7 @@ export function PaymentCustomerSelector({
                   setDebouncedSearch('');
                   setPage(1);
                 }}
-                aria-label="Clear customer search"
+                aria-label={t('finance:payments.selector.clearSearchAria')}
                 className="absolute right-4 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
@@ -244,7 +250,7 @@ export function PaymentCustomerSelector({
           {customersQuery.isLoading && (
             <div className="flex items-center justify-center gap-2 px-4 py-6 text-xs text-slate-600">
               <RefreshCw className="h-4 w-4 animate-spin text-teal-700" />
-              <span>Loading customers...</span>
+              <span>{t('finance:payments.selector.loading')}</span>
             </div>
           )}
 
@@ -253,7 +259,7 @@ export function PaymentCustomerSelector({
               <span>
                 {customersQuery.error instanceof Error
                   ? customersQuery.error.message
-                  : 'Unable to load customers.'}
+                  : t('finance:payments.selector.loadError')}
               </span>
               <button
                 type="button"
@@ -261,7 +267,7 @@ export function PaymentCustomerSelector({
                 className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>Retry</span>
+                <span>{t('common:actions.retry')}</span>
               </button>
             </div>
           )}
@@ -274,7 +280,9 @@ export function PaymentCustomerSelector({
                 {debouncedSearch ? (
                   <>
                     <p>
-                      No matching customers found for &ldquo;{debouncedSearch}&rdquo;.
+                      {t('finance:payments.selector.noMatches', {
+                        query: debouncedSearch,
+                      })}
                     </p>
                     <button
                       type="button"
@@ -285,13 +293,11 @@ export function PaymentCustomerSelector({
                       }}
                       className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-300 bg-white px-3 font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
-                      Clear search
+                      {t('finance:payments.selector.clearSearch')}
                     </button>
                   </>
                 ) : (
-                  <p>
-                    No customers exist in this shop yet. Add a customer before recording payments.
-                  </p>
+                  <p>{t('finance:payments.selector.noCustomersYet')}</p>
                 )}
               </div>
             )}
@@ -300,7 +306,7 @@ export function PaymentCustomerSelector({
             <>
               <div
                 role="listbox"
-                aria-label="Eligible customers"
+                aria-label={t('finance:payments.selector.listboxAria')}
                 className="max-h-56 overflow-y-auto divide-y divide-slate-100"
               >
                 {items.map((c) => {
@@ -348,7 +354,7 @@ export function PaymentCustomerSelector({
                         {openingPending && (
                           <p className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800">
                             <AlertTriangle className="h-3 w-3 shrink-0" />
-                            <span>Opening balance initialization pending</span>
+                            <span>{t('finance:payments.selector.openingPending')}</span>
                           </p>
                         )}
                       </div>
@@ -366,8 +372,11 @@ export function PaymentCustomerSelector({
               {pagination && pagination.totalPages > 1 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
                   <span className="tabular-nums">
-                    Page {pagination.page} of {pagination.totalPages} (
-                    {pagination.total} customers)
+                    {t('finance:payments.selector.pagination', {
+                      page: pagination.page,
+                      totalPages: pagination.totalPages,
+                      count: pagination.total,
+                    })}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -377,7 +386,7 @@ export function PaymentCustomerSelector({
                       className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
-                      <span>Prev</span>
+                      <span>{t('finance:payments.selector.prev')}</span>
                     </button>
                     <button
                       type="button"
@@ -387,7 +396,7 @@ export function PaymentCustomerSelector({
                       onClick={() => setPage((p) => p + 1)}
                       className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
                     >
-                      <span>Next</span>
+                      <span>{t('finance:payments.selector.next')}</span>
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   </div>

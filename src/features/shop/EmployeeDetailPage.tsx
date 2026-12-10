@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -31,6 +32,7 @@ import { EmployeeLeaveTab } from './EmployeeLeaveTab';
 type EmpTab = 'profile' | 'customers' | 'leaves' | 'history';
 
 export function EmployeeDetailPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { id } = useParams<{ id: string }>();
   const { subscriptionState } = useAuth();
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
@@ -141,7 +143,10 @@ export function EmployeeDetailPage() {
         assignedRouteIds: profileForm.assignedRouteIds,
       }),
     onSuccess: async () => {
-      setBanner({ type: 'success', text: 'Employee profile updated.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:staff.detail.profile.updateSuccess'),
+      });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['shop-employee-detail', id] }),
         queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
@@ -153,7 +158,7 @@ export function EmployeeDetailPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to update employee profile.',
+            : t('shop:staff.detail.profile.updateError'),
       });
     },
   });
@@ -161,7 +166,10 @@ export function EmployeeDetailPage() {
   const updatePermsMutation = useMutation({
     mutationFn: () => shopEmployeeApi.updatePermissions(id!, perms),
     onSuccess: async () => {
-      setBanner({ type: 'success', text: 'Employee permissions updated.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:staff.detail.permissions.updateSuccess'),
+      });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['shop-employee-detail', id] }),
         queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
@@ -176,7 +184,7 @@ export function EmployeeDetailPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to update permissions.',
+            : t('shop:staff.detail.permissions.updateError'),
       });
     },
   });
@@ -205,7 +213,7 @@ export function EmployeeDetailPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to reset employee password.',
+            : t('shop:staff.detail.resetModal.resetError'),
       });
     },
   });
@@ -223,12 +231,15 @@ export function EmployeeDetailPage() {
         type: 'success',
         text:
           res.employee.status === 'INACTIVE'
-            ? `Employee deactivated.${
+            ? `${t('shop:staff.detail.deactivateModal.deactivatedSuccess')}${
                 res.reassignedCustomersCount > 0
-                  ? ` Updated ${res.reassignedCustomersCount} customer assignment(s).`
+                  ? t(
+                      'shop:staff.detail.deactivateModal.reassignedCountSuffix',
+                      { count: res.reassignedCustomersCount }
+                    )
                   : ''
               }`
-            : 'Employee reactivated. Note: previous customer assignments are not automatically restored.',
+            : t('shop:staff.detail.deactivateModal.reactivatedSuccess'),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['shop-employee-detail', id] }),
@@ -247,7 +258,7 @@ export function EmployeeDetailPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to update employee status.',
+            : t('shop:staff.detail.deactivateModal.statusError'),
       });
     },
   });
@@ -269,7 +280,7 @@ export function EmployeeDetailPage() {
     ) {
       setBanner({
         type: 'error',
-        text: 'Select an active employee to receive reassigned customers.',
+        text: t('shop:staff.detail.deactivateModal.selectReplacementError'),
       });
       return;
     }
@@ -286,23 +297,25 @@ export function EmployeeDetailPage() {
   };
 
   return (
-    <AppShell title={emp?.fullName ?? 'Employee Details'}>
+    <AppShell title={emp?.fullName ?? t('shop:staff.detail.defaultTitle')}>
       <div className="space-y-5">
         <Link
           to="/shop/employees"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to Employees</span>
+          <span>{t('shop:staff.detail.backToEmployees')}</span>
         </Link>
 
-        {detailQuery.isLoading && <LoadingState label="Loading employee details" />}
+        {detailQuery.isLoading && (
+          <LoadingState label={t('shop:staff.detail.loading')} />
+        )}
 
         {detailQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {detailQuery.error instanceof Error
               ? detailQuery.error.message
-              : 'Unable to load employee.'}
+              : t('shop:staff.detail.loadError')}
           </div>
         )}
 
@@ -333,7 +346,10 @@ export function EmployeeDetailPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="font-mono text-xs font-semibold text-slate-500">
-                    {emp.employeeCode} · Joined {emp.joiningDate}
+                    {emp.employeeCode} ·{' '}
+                    {t('shop:staff.detail.joinedLabel', {
+                      date: emp.joiningDate,
+                    })}
                   </p>
                   <h2 className="mt-1 text-xl font-bold text-slate-900">
                     {emp.fullName}
@@ -342,13 +358,15 @@ export function EmployeeDetailPage() {
                     <span className="font-mono">
                       {formatMobileDisplay(emp.mobile)}
                     </span>{' '}
-                    · Assigned Customers:{' '}
+                    · {t('shop:staff.detail.assignedCustomersLabel')}{' '}
                     <strong className="font-mono text-slate-900">
                       {assignedCustomersCount}
                     </strong>
                     {account?.lastLoginAt
-                      ? ` · Last login: ${formatIstDate(account.lastLoginAt, true)}`
-                      : ' · Never logged in yet'}
+                      ? t('shop:staff.detail.lastLoginLabel', {
+                          date: formatIstDate(account.lastLoginAt, true),
+                        })
+                      : t('shop:staff.detail.neverLoggedIn')}
                   </p>
                 </div>
 
@@ -360,7 +378,7 @@ export function EmployeeDetailPage() {
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800"
                     >
                       <Phone className="h-3.5 w-3.5" />
-                      <span>Call</span>
+                      <span>{t('common:actions.call')}</span>
                     </a>
                   )}
                   {!isReadOnly && (
@@ -371,7 +389,7 @@ export function EmployeeDetailPage() {
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <KeyRound className="h-3.5 w-3.5" />
-                        <span>Reset Password</span>
+                        <span>{t('shop:staff.detail.resetPassword')}</span>
                       </button>
 
                       {emp.status === 'ACTIVE' ? (
@@ -381,7 +399,7 @@ export function EmployeeDetailPage() {
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                         >
                           <UserX className="h-3.5 w-3.5" />
-                          <span>Deactivate</span>
+                          <span>{t('shop:staff.detail.deactivate')}</span>
                         </button>
                       ) : (
                         <button
@@ -393,7 +411,9 @@ export function EmployeeDetailPage() {
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          <span>Reactivate Employee</span>
+                          <span>
+                            {t('shop:staff.detail.reactivateEmployee')}
+                          </span>
                         </button>
                       )}
                     </>
@@ -406,10 +426,15 @@ export function EmployeeDetailPage() {
             <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
               {(
                 [
-                  ['profile', 'Profile & Permissions'],
-                  ['customers', `Assigned Customers (${assignedCustomersCount})`],
-                  ['leaves', 'Leaves & Coverage'],
-                  ['history', 'Audit & Assignment History'],
+                  ['profile', t('shop:staff.detail.tabs.profile')],
+                  [
+                    'customers',
+                    t('shop:staff.detail.tabs.customers', {
+                      count: assignedCustomersCount,
+                    }),
+                  ],
+                  ['leaves', t('shop:staff.detail.tabs.leaves')],
+                  ['history', t('shop:staff.detail.tabs.history')],
                 ] as Array<[EmpTab, string]>
               ).map(([key, label]) => (
                 <button
@@ -437,12 +462,12 @@ export function EmployeeDetailPage() {
                   className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 space-y-4"
                 >
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Employee Information
+                    {t('shop:staff.detail.profile.heading')}
                   </h3>
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Full Name
+                        {t('shop:staff.detail.profile.fullName')}
                       </label>
                       <input
                         type="text"
@@ -460,7 +485,7 @@ export function EmployeeDetailPage() {
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Login Mobile
+                        {t('shop:staff.detail.profile.loginMobile')}
                       </label>
                       <input
                         type="tel"
@@ -478,7 +503,7 @@ export function EmployeeDetailPage() {
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Preferred Shift
+                        {t('shop:staff.detail.profile.preferredShift')}
                       </label>
                       <select
                         disabled={isReadOnly}
@@ -491,14 +516,20 @@ export function EmployeeDetailPage() {
                         }
                         className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-50"
                       >
-                        <option value="MORNING">Morning</option>
-                        <option value="EVENING">Evening</option>
-                        <option value="BOTH">Both</option>
+                        <option value="MORNING">
+                          {t('shop:staff.shifts.MORNING')}
+                        </option>
+                        <option value="EVENING">
+                          {t('shop:staff.shifts.EVENING')}
+                        </option>
+                        <option value="BOTH">
+                          {t('shop:staff.shifts.BOTH_SHORT')}
+                        </option>
                       </select>
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Joining Date
+                        {t('shop:staff.detail.profile.joiningDate')}
                       </label>
                       <input
                         type="date"
@@ -515,7 +546,7 @@ export function EmployeeDetailPage() {
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        WhatsApp Number
+                        {t('shop:staff.detail.profile.whatsapp')}
                       </label>
                       <input
                         type="tel"
@@ -532,7 +563,7 @@ export function EmployeeDetailPage() {
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Email
+                        {t('shop:staff.detail.profile.email')}
                       </label>
                       <input
                         type="email"
@@ -549,7 +580,7 @@ export function EmployeeDetailPage() {
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Locality / Address
+                        {t('shop:staff.detail.profile.address')}
                       </label>
                       <input
                         type="text"
@@ -566,7 +597,7 @@ export function EmployeeDetailPage() {
                     </div>
                     <div className="sm:col-span-2">
                       <p className="text-xs font-medium text-slate-700 mb-1.5">
-                        Assigned Delivery Routes
+                        {t('shop:staff.detail.profile.assignedRoutes')}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {(routesQuery.data ?? []).map((r) => {
@@ -611,8 +642,8 @@ export function EmployeeDetailPage() {
                         className="min-h-[42px] rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                       >
                         {updateProfileMutation.isPending
-                          ? 'Saving...'
-                          : 'Save Profile'}
+                          ? t('common:actions.saving')
+                          : t('shop:staff.detail.profile.saveProfile')}
                       </button>
                     </div>
                   )}
@@ -628,48 +659,26 @@ export function EmployeeDetailPage() {
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-teal-700" />
                     <h3 className="text-sm font-semibold text-slate-900">
-                      Backend-Enforced Permissions
+                      {t('shop:staff.detail.permissions.heading')}
                     </h3>
                   </div>
                   <p className="text-xs text-slate-500">
-                    Delivery action flags enforce least-privilege access on today&apos;s
-                    delivery sheet. Payment flags prepare Phase 5 access.
+                    {t('shop:staff.detail.permissions.description')}
                   </p>
                   <div className="space-y-2.5 text-xs">
                     {(
                       [
-                        [
-                          'canViewAssignedCustomers',
-                          'Can view assigned customers & addresses',
-                        ],
-                        ['canMarkDelivery', 'Can mark daily delivery'],
-                        [
-                          'canUpdateDeliveredQuantity',
-                          'Can adjust delivered quantity',
-                        ],
-                        [
-                          'canRecordCustomerCancellation',
-                          'Can record customer holiday/cancellation',
-                        ],
-                        [
-                          'canAddExtraDeliveryItems',
-                          'Can add extra delivery items on route',
-                        ],
-                        [
-                          'canUndoOwnDelivery',
-                          'Can undo own delivery within 15 minutes',
-                        ],
-                        [
-                          'canBulkMarkDelivery',
-                          'Can bulk mark assigned deliveries',
-                        ],
-                        ['canCollectPayment', 'Can collect customer payments (Phase 5)'],
-                        [
-                          'canViewAssignedCustomerBalance',
-                          'Can view assigned customer opening balance',
-                        ],
-                      ] as Array<[keyof EmployeePermissions, string]>
-                    ).map(([key, label]) => (
+                        'canViewAssignedCustomers',
+                        'canMarkDelivery',
+                        'canUpdateDeliveredQuantity',
+                        'canRecordCustomerCancellation',
+                        'canAddExtraDeliveryItems',
+                        'canUndoOwnDelivery',
+                        'canBulkMarkDelivery',
+                        'canCollectPayment',
+                        'canViewAssignedCustomerBalance',
+                      ] as Array<keyof EmployeePermissions>
+                    ).map((key) => (
                       <label
                         key={key}
                         className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer"
@@ -687,7 +696,7 @@ export function EmployeeDetailPage() {
                           className="mt-0.5 h-4 w-4 rounded text-teal-700"
                         />
                         <span className="font-medium text-slate-800">
-                          {label}
+                          {t(`shop:staff.detail.permissions.items.${key}`)}
                         </span>
                       </label>
                     ))}
@@ -699,8 +708,8 @@ export function EmployeeDetailPage() {
                       className="min-h-[42px] w-full rounded-xl border border-teal-700 px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"
                     >
                       {updatePermsMutation.isPending
-                        ? 'Updating...'
-                        : 'Save Permissions'}
+                        ? t('shop:staff.detail.permissions.updating')
+                        : t('shop:staff.detail.permissions.savePermissions')}
                     </button>
                   )}
                 </form>
@@ -710,13 +719,17 @@ export function EmployeeDetailPage() {
             {tab === 'customers' && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5">
                 <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                  Customers Assigned to {emp.fullName}
+                  {t('shop:staff.detail.customersTab.heading', {
+                    name: emp.fullName,
+                  })}
                 </h3>
                 {customersQuery.isLoading ? (
-                  <LoadingState label="Loading assigned customers" />
+                  <LoadingState
+                    label={t('shop:staff.detail.customersTab.loading')}
+                  />
                 ) : (customersQuery.data?.customers.length ?? 0) === 0 ? (
                   <p className="text-xs text-slate-500">
-                    No customers are currently assigned to this employee.
+                    {t('shop:staff.detail.customersTab.empty')}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -749,10 +762,12 @@ export function EmployeeDetailPage() {
             {tab === 'history' && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Assignment & Security Audit History
+                  {t('shop:staff.detail.historyTab.heading')}
                 </h3>
                 {historyQuery.isLoading ? (
-                  <LoadingState label="Loading employee history" />
+                  <LoadingState
+                    label={t('shop:staff.detail.historyTab.loading')}
+                  />
                 ) : (
                   <div className="space-y-2.5 text-xs">
                     {(historyQuery.data?.auditLogs ?? []).map((log) => (
@@ -774,7 +789,11 @@ export function EmployeeDetailPage() {
                         className="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2"
                       >
                         <span>
-                          Customer reassignment ({ev.reason || 'Transfer'})
+                          {t('shop:staff.detail.historyTab.reassignmentLabel', {
+                            reason:
+                              ev.reason ||
+                              t('shop:staff.detail.historyTab.transferFallback'),
+                          })}
                         </span>
                         <span className="font-mono text-slate-500">
                           {ev.effectiveDate}
@@ -808,12 +827,14 @@ export function EmployeeDetailPage() {
           <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h2 className="text-base font-semibold text-slate-900">
-                Deactivate {emp.fullName}
+                {t('shop:staff.detail.deactivateModal.title', {
+                  name: emp.fullName,
+                })}
               </h2>
               <button
                 type="button"
                 onClick={() => setDeactivateOpen(false)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -825,24 +846,18 @@ export function EmployeeDetailPage() {
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
                   <p className="font-semibold">
-                    Immediate Session Revocation & Slot Release
+                    {t('shop:staff.detail.deactivateModal.warningTitle')}
                   </p>
                 </div>
-                <p>
-                  Deactivating revokes all active login sessions immediately,
-                  preserves historical records, and releases 1 employee plan
-                  slot. Customers are never deactivated when staff leave.
-                </p>
+                <p>{t('shop:staff.detail.deactivateModal.warningBody')}</p>
               </div>
 
               {assignedCustomersCount > 0 && (
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3 text-xs">
                   <p className="font-semibold text-slate-900">
-                    This employee has{' '}
-                    <span className="font-mono text-red-700">
-                      {assignedCustomersCount}
-                    </span>{' '}
-                    assigned customer(s). Choose how to handle them:
+                    {t('shop:staff.detail.deactivateModal.hasCustomersPrompt', {
+                      count: assignedCustomersCount,
+                    })}
                   </p>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -852,7 +867,9 @@ export function EmployeeDetailPage() {
                       onChange={() => setReassignmentAction('REASSIGN')}
                       className="text-teal-700"
                     />
-                    <span>Reassign all to another active employee</span>
+                    <span>
+                      {t('shop:staff.detail.deactivateModal.reassignOption')}
+                    </span>
                   </label>
                   {reassignmentAction === 'REASSIGN' && (
                     <select
@@ -861,7 +878,11 @@ export function EmployeeDetailPage() {
                       onChange={(e) => setTargetEmployeeId(e.target.value)}
                       className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
                     >
-                      <option value="">Select replacement employee...</option>
+                      <option value="">
+                        {t(
+                          'shop:staff.detail.deactivateModal.selectReplacementPlaceholder'
+                        )}
+                      </option>
                       {otherActiveEmployees.map((other) => (
                         <option key={other._id} value={other._id}>
                           {other.employeeCode} · {other.fullName}
@@ -877,20 +898,24 @@ export function EmployeeDetailPage() {
                       onChange={() => setReassignmentAction('UNASSIGN')}
                       className="text-teal-700"
                     />
-                    <span>Move customers to Unassigned state</span>
+                    <span>
+                      {t('shop:staff.detail.deactivateModal.unassignOption')}
+                    </span>
                   </label>
                 </div>
               )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Reason (Optional)
+                  {t('shop:staff.detail.deactivateModal.reasonLabel')}
                 </label>
                 <input
                   type="text"
                   value={deactivateReason}
                   onChange={(e) => setDeactivateReason(e.target.value)}
-                  placeholder="e.g. Left job"
+                  placeholder={t(
+                    'shop:staff.detail.deactivateModal.reasonPlaceholder'
+                  )}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -901,7 +926,7 @@ export function EmployeeDetailPage() {
                   onClick={() => setDeactivateOpen(false)}
                   className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
-                  Cancel
+                  {t('common:actions.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -909,8 +934,8 @@ export function EmployeeDetailPage() {
                   className="min-h-[42px] rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 cursor-pointer"
                 >
                   {statusMutation.isPending
-                    ? 'Deactivating...'
-                    : 'Confirm Deactivate'}
+                    ? t('shop:staff.detail.deactivateModal.deactivating')
+                    : t('shop:staff.detail.deactivateModal.confirmDeactivate')}
                 </button>
               </div>
             </form>
@@ -927,11 +952,10 @@ export function EmployeeDetailPage() {
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              Reset Employee Password
+              {t('shop:staff.detail.resetModal.title')}
             </h2>
             <p className="text-xs text-slate-600">
-              Previous sessions will be invalidated immediately and the employee
-              must change this temporary password on next sign-in.
+              {t('shop:staff.detail.resetModal.subtitle')}
             </p>
             <label className="flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
               <input
@@ -940,7 +964,9 @@ export function EmployeeDetailPage() {
                 onChange={(e) => setResetGenerate(e.target.checked)}
                 className="h-4 w-4 rounded text-teal-700"
               />
-              <span>Generate strong temporary password automatically</span>
+              <span>
+                {t('shop:staff.detail.resetModal.autoGenerateLabel')}
+              </span>
             </label>
             {!resetGenerate && (
               <input
@@ -948,7 +974,9 @@ export function EmployeeDetailPage() {
                 minLength={8}
                 value={resetCustomPassword}
                 onChange={(e) => setResetCustomPassword(e.target.value)}
-                placeholder="Enter temporary password (min 8 chars)"
+                placeholder={t(
+                  'shop:staff.detail.resetModal.customPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             )}
@@ -958,7 +986,7 @@ export function EmployeeDetailPage() {
                 onClick={() => setResetModalOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="button"
@@ -966,7 +994,7 @@ export function EmployeeDetailPage() {
                 onClick={() => resetPwMutation.mutate()}
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
               >
-                Reset Password
+                {t('shop:staff.detail.resetModal.resetButton')}
               </button>
             </div>
           </div>
@@ -982,10 +1010,10 @@ export function EmployeeDetailPage() {
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              Temporary Password Generated
+              {t('shop:staff.detail.resetModal.generatedTitle')}
             </h2>
             <p className="text-xs text-slate-600">
-              Share this temporary password privately. It is shown only once.
+              {t('shop:staff.detail.resetModal.generatedSubtitle')}
             </p>
             <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
               <span className="font-mono text-sm font-bold text-slate-900">
@@ -1003,12 +1031,14 @@ export function EmployeeDetailPage() {
                 {copiedPw ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-emerald-700" />
-                    <span>Copied</span>
+                    <span>
+                      {t('shop:staff.list.credentialsModal.copied')}
+                    </span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5" />
-                    <span>Copy</span>
+                    <span>{t('shop:staff.list.credentialsModal.copy')}</span>
                   </>
                 )}
               </button>
@@ -1019,7 +1049,7 @@ export function EmployeeDetailPage() {
                 onClick={() => setGeneratedResetPw(null)}
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Done
+                {t('common:actions.done')}
               </button>
             </div>
           </div>

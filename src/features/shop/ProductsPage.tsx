@@ -8,6 +8,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -29,6 +30,7 @@ import { ProductPriceModal } from './ProductPriceModal';
 import { ProductStatusModal } from './ProductStatusModal';
 
 export function ProductsPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
 
@@ -65,17 +67,16 @@ export function ProductsPage() {
   const items = productsQuery.data?.items ?? [];
 
   return (
-    <AppShell title="Products & Rate Cards">
+    <AppShell title={t('shop:catalog.products.title')}>
       <div className="space-y-5">
         {/* Top Action Header */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Shop Milk & Dairy Catalog
+              {t('shop:catalog.products.headerTitle')}
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              Configure products in exact base units and manage effective-dated
-              standard rates without overwriting history.
+              {t('shop:catalog.products.headerSubtitle')}
             </p>
           </div>
           {!isReadOnly && (
@@ -85,7 +86,7 @@ export function ProductsPage() {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Product</span>
+              <span>{t('shop:catalog.products.addProduct')}</span>
             </button>
           )}
         </section>
@@ -99,57 +100,75 @@ export function ProductsPage() {
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search name or code (PRD-0001)..."
+                placeholder={t('shop:catalog.products.searchPlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
               />
             </div>
 
             <select
-              aria-label="Filter by category"
+              aria-label={t('shop:catalog.products.filterCategoryAria')}
               value={categoryFilter}
               onChange={(e) =>
                 setCategoryFilter(e.target.value as 'ALL' | ProductCategory)
               }
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Categories</option>
-              <option value="MILK">Milk</option>
-              <option value="CURD">Curd</option>
-              <option value="PANEER">Paneer</option>
-              <option value="GHEE">Ghee</option>
-              <option value="BUTTERMILK">Buttermilk</option>
-              <option value="OTHER">Other</option>
+              <option value="ALL">
+                {t('shop:catalog.products.allCategories')}
+              </option>
+              <option value="MILK">
+                {t('shop:catalog.products.categories.MILK')}
+              </option>
+              <option value="CURD">
+                {t('shop:catalog.products.categories.CURD')}
+              </option>
+              <option value="PANEER">
+                {t('shop:catalog.products.categories.PANEER')}
+              </option>
+              <option value="GHEE">
+                {t('shop:catalog.products.categories.GHEE')}
+              </option>
+              <option value="BUTTERMILK">
+                {t('shop:catalog.products.categories.BUTTERMILK')}
+              </option>
+              <option value="OTHER">
+                {t('shop:catalog.products.categories.OTHER')}
+              </option>
             </select>
 
             <select
-              aria-label="Filter by status"
+              aria-label={t('shop:catalog.products.filterStatusAria')}
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'ALL' | ProductStatus)
               }
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
+              <option value="ALL">
+                {t('shop:catalog.products.allStatuses')}
+              </option>
+              <option value="ACTIVE">{t('common:status.ACTIVE')}</option>
+              <option value="INACTIVE">{t('common:status.INACTIVE')}</option>
             </select>
           </div>
         </section>
 
-        {productsQuery.isLoading && <LoadingState label="Loading shop products" />}
+        {productsQuery.isLoading && (
+          <LoadingState label={t('shop:catalog.products.loading')} />
+        )}
 
         {productsQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {productsQuery.error instanceof Error
               ? productsQuery.error.message
-              : 'Unable to load products.'}
+              : t('shop:catalog.products.loadError')}
           </div>
         )}
 
         {productsQuery.data && items.length === 0 && (
           <EmptyState
-            title="No dairy products configured"
-            description="Add your milk and dairy products (e.g., Cow Milk, Buffalo Milk, Paneer) and configure their standard rates to begin setting up customer subscriptions."
+            title={t('shop:catalog.products.emptyTitle')}
+            description={t('shop:catalog.products.emptyDescription')}
             action={
               !isReadOnly ? (
                 <button
@@ -158,7 +177,7 @@ export function ProductsPage() {
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>Add First Product</span>
+                  <span>{t('shop:catalog.products.addFirstProduct')}</span>
                 </button>
               ) : undefined
             }
@@ -172,14 +191,30 @@ export function ProductsPage() {
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Product</th>
-                    <th className="px-4 py-3 font-semibold">Category</th>
-                    <th className="px-4 py-3 font-semibold">Current Rate</th>
-                    <th className="px-4 py-3 font-semibold">Pricing Unit</th>
-                    <th className="px-4 py-3 font-semibold">Min / Step</th>
-                    <th className="px-4 py-3 font-semibold">Subscriptions</th>
-                    <th className="px-4 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                    <th className="px-4 py-3 font-semibold">
+                      {t('shop:catalog.products.table.product')}
+                    </th>
+                    <th className="px-4 py-3 font-semibold">
+                      {t('shop:catalog.products.table.category')}
+                    </th>
+                    <th className="px-4 py-3 font-semibold">
+                      {t('shop:catalog.products.table.currentRate')}
+                    </th>
+                    <th className="px-4 py-3 font-semibold">
+                      {t('shop:catalog.products.table.pricingUnit')}
+                    </th>
+                    <th className="px-4 py-3 font-semibold">
+                      {t('shop:catalog.products.table.minStep')}
+                    </th>
+                    <th className="px-4 py-3 font-semibold">
+                      {t('shop:catalog.products.table.subscriptions')}
+                    </th>
+                    <th className="px-4 py-3 font-semibold">
+                      {t('shop:catalog.products.table.status')}
+                    </th>
+                    <th className="px-4 py-3 font-semibold text-right">
+                      {t('shop:catalog.products.table.actions')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -191,26 +226,31 @@ export function ProductsPage() {
                           {p.productCode}
                         </p>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{p.category}</td>
+                      <td className="px-4 py-3 text-slate-700">
+                        {t(`shop:catalog.products.categories.${p.category}`)}
+                      </td>
                       <td className="px-4 py-3">
                         <p className="font-mono font-bold text-slate-900 tabular-nums">
                           {p.currentRate
                             ? formatRatePerUnit(p.currentRate.pricePaise, p.baseUnit)
-                            : 'No rate'}
+                            : t('shop:catalog.products.table.noRate')}
                         </p>
                         {p.nextScheduledRate && (
                           <p className="font-mono text-[11px] text-sky-700">
-                            Next:{' '}
-                            {formatRatePerUnit(
-                              p.nextScheduledRate.pricePaise,
-                              p.baseUnit
-                            )}{' '}
-                            ({p.nextScheduledRate.effectiveFromDate})
+                            {t('shop:catalog.products.table.nextRate', {
+                              rate: formatRatePerUnit(
+                                p.nextScheduledRate.pricePaise,
+                                p.baseUnit
+                              ),
+                              date: p.nextScheduledRate.effectiveFromDate,
+                            })}
                           </p>
                         )}
                       </td>
                       <td className="px-4 py-3 text-slate-700">
-                        Per {formatPricingUnitLabel(p.baseUnit)}
+                        {t('shop:catalog.products.table.perUnit', {
+                          unit: formatPricingUnitLabel(p.baseUnit),
+                        })}
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-700 tabular-nums">
                         {formatQuantityWithUnit(
@@ -226,9 +266,13 @@ export function ProductsPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-700 tabular-nums">
-                        {p.subscriptionCounts?.active ?? 0} active
+                        {t('shop:catalog.products.table.activeSubs', {
+                          count: p.subscriptionCounts?.active ?? 0,
+                        })}
                         {(p.subscriptionCounts?.paused ?? 0) > 0
-                          ? ` · ${p.subscriptionCounts?.paused} paused`
+                          ? t('shop:catalog.products.table.pausedSubsSuffix', {
+                              count: p.subscriptionCounts?.paused ?? 0,
+                            })
                           : ''}
                       </td>
                       <td className="px-4 py-3">
@@ -242,7 +286,9 @@ export function ProductsPage() {
                             className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                           >
                             <IndianRupee className="h-3.5 w-3.5" />
-                            <span>Rates</span>
+                            <span>
+                              {t('shop:catalog.products.table.ratesButton')}
+                            </span>
                           </button>
                           {!isReadOnly && (
                             <>
@@ -252,7 +298,7 @@ export function ProductsPage() {
                                 className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                               >
                                 <Edit3 className="h-3.5 w-3.5" />
-                                <span>Edit</span>
+                                <span>{t('common:actions.edit')}</span>
                               </button>
                               <button
                                 type="button"
@@ -266,8 +312,8 @@ export function ProductsPage() {
                                 <Power className="h-3.5 w-3.5" />
                                 <span>
                                   {p.status === 'ACTIVE'
-                                    ? 'Deactivate'
-                                    : 'Reactivate'}
+                                    ? t('shop:catalog.products.table.deactivate')
+                                    : t('shop:catalog.products.table.reactivate')}
                                 </span>
                               </button>
                             </>
@@ -297,7 +343,8 @@ export function ProductsPage() {
                           {p.name}
                         </h3>
                         <p className="font-mono text-xs text-slate-500">
-                          {p.productCode} · {p.category}
+                          {p.productCode} ·{' '}
+                          {t(`shop:catalog.products.categories.${p.category}`)}
                         </p>
                       </div>
                     </div>
@@ -306,31 +353,40 @@ export function ProductsPage() {
 
                   <dl className="grid grid-cols-2 gap-2.5 rounded-xl bg-slate-50 p-3 text-xs">
                     <div>
-                      <dt className="text-slate-500">Current Rate</dt>
+                      <dt className="text-slate-500">
+                        {t('shop:catalog.products.table.currentRate')}
+                      </dt>
                       <dd className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
                         {p.currentRate
                           ? formatRatePerUnit(p.currentRate.pricePaise, p.baseUnit)
-                          : 'Not Set'}
+                          : t('shop:catalog.products.table.notSet')}
                       </dd>
                       {p.nextScheduledRate && (
                         <dd className="mt-0.5 font-mono text-[11px] text-sky-700">
-                          Next:{' '}
-                          {formatRatePerUnit(
-                            p.nextScheduledRate.pricePaise,
-                            p.baseUnit
-                          )}{' '}
-                          ({p.nextScheduledRate.effectiveFromDate})
+                          {t('shop:catalog.products.table.nextRate', {
+                            rate: formatRatePerUnit(
+                              p.nextScheduledRate.pricePaise,
+                              p.baseUnit
+                            ),
+                            date: p.nextScheduledRate.effectiveFromDate,
+                          })}
                         </dd>
                       )}
                     </div>
                     <div>
-                      <dt className="text-slate-500">Pricing Unit</dt>
+                      <dt className="text-slate-500">
+                        {t('shop:catalog.products.table.pricingUnit')}
+                      </dt>
                       <dd className="mt-0.5 font-medium text-slate-800">
-                        Per {formatPricingUnitLabel(p.baseUnit)}
+                        {t('shop:catalog.products.table.perUnit', {
+                          unit: formatPricingUnitLabel(p.baseUnit),
+                        })}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-slate-500">Min / Step</dt>
+                      <dt className="text-slate-500">
+                        {t('shop:catalog.products.table.minStep')}
+                      </dt>
                       <dd className="mt-0.5 font-mono text-slate-800 tabular-nums">
                         {formatQuantityWithUnit(
                           p.minimumQuantityBase,
@@ -346,11 +402,17 @@ export function ProductsPage() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-slate-500">Subscriptions</dt>
+                      <dt className="text-slate-500">
+                        {t('shop:catalog.products.table.subscriptions')}
+                      </dt>
                       <dd className="mt-0.5 font-mono text-slate-800 tabular-nums">
-                        {p.subscriptionCounts?.active ?? 0} active
+                        {t('shop:catalog.products.table.activeSubs', {
+                          count: p.subscriptionCounts?.active ?? 0,
+                        })}
                         {(p.subscriptionCounts?.paused ?? 0) > 0
-                          ? ` · ${p.subscriptionCounts?.paused} paused`
+                          ? t('shop:catalog.products.table.pausedSubsSuffix', {
+                              count: p.subscriptionCounts?.paused ?? 0,
+                            })
                           : ''}
                       </dd>
                     </div>
@@ -363,7 +425,9 @@ export function ProductsPage() {
                       className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                     >
                       <IndianRupee className="h-3.5 w-3.5" />
-                      <span>Rates & History</span>
+                      <span>
+                        {t('shop:catalog.products.table.ratesHistoryButton')}
+                      </span>
                     </button>
                     {!isReadOnly && (
                       <>
@@ -373,7 +437,7 @@ export function ProductsPage() {
                           className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
-                          <span>Edit</span>
+                          <span>{t('common:actions.edit')}</span>
                         </button>
                         <button
                           type="button"
@@ -386,7 +450,9 @@ export function ProductsPage() {
                         >
                           <Power className="h-3.5 w-3.5" />
                           <span>
-                            {p.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
+                            {p.status === 'ACTIVE'
+                              ? t('shop:catalog.products.table.deactivate')
+                              : t('shop:catalog.products.table.reactivate')}
                           </span>
                         </button>
                       </>

@@ -3,6 +3,7 @@ import type {
   DerivedSubscriptionState,
   HealthResponse,
   ShopSummary,
+  SupportedLocale,
 } from '../types/api';
 import { apiRequest } from './apiClient';
 
@@ -37,6 +38,16 @@ export const authApi = {
     return res.data;
   },
 
+  async updatePreferences(
+    preferredLocale: SupportedLocale
+  ): Promise<{ user: AuthUser }> {
+    const res = await apiRequest<{ user: AuthUser }>('/api/auth/preferences', {
+      method: 'PATCH',
+      body: JSON.stringify({ preferredLocale }),
+    });
+    return res.data;
+  },
+
   async changePassword(
     currentPassword: string,
     newPassword: string
@@ -51,3 +62,4 @@ export const authApi = {
     return res.data;
   },
 };
+

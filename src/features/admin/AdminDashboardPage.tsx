@@ -8,10 +8,12 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
+import { getCurrentLocale } from '../../i18n';
 import { AppShell } from '../../layouts/AppShell';
 import { adminApi } from '../../services/adminApi';
 import type { AnalyticsPeriodType } from '../../types/api';
@@ -29,6 +31,8 @@ import {
 type DashboardViewTab = 'ALL' | 'BUSINESS' | 'STORAGE' | 'HEALTH';
 
 export function AdminDashboardPage() {
+  const { t } = useTranslation(['admin', 'common']);
+  const intlLocale = `${getCurrentLocale()}-u-nu-latn`;
   const queryClient = useQueryClient();
   const currentMonth = getCurrentIstMonth();
   const currentYear = Number(currentMonth.slice(0, 4));
@@ -95,18 +99,21 @@ export function AdminDashboardPage() {
   const yearOptions = Array.from({ length: 5 }, (_, idx) => currentYear - 2 + idx);
 
   return (
-    <AppShell title="Platform Analytics & Monitoring">
+    <AppShell title={t('admin:dashboard.title')}>
       {/* Period & Filter Controls */}
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Super Admin Command Center
+              {t('admin:dashboard.commandCenter')}
             </h2>
             <p className="text-xs text-slate-600">
               {data
-                ? `${data.range.label} · Generated ${formatIstDate(data.generatedAt, true)}`
-                : 'Deterministic Asia/Kolkata platform metrics, SaaS revenue, storage & health telemetry.'}
+                ? t('admin:dashboard.generatedAt', {
+                    range: data.range.label,
+                    time: formatIstDate(data.generatedAt, true),
+                  })
+                : t('admin:dashboard.defaultSubtitle')}
             </p>
           </div>
 
@@ -121,14 +128,18 @@ export function AdminDashboardPage() {
                 className={`h-3.5 w-3.5 ${isRefreshingAll ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              <span>{isRefreshingAll ? 'Refreshing...' : 'Refresh All'}</span>
+              <span>
+                {isRefreshingAll
+                  ? t('admin:dashboard.refreshing')
+                  : t('admin:dashboard.refreshAll')}
+              </span>
             </button>
             <Link
               to="/admin/shops?create=1"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 transition-colors whitespace-nowrap"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Onboard Milk Shop</span>
+              <span>{t('admin:dashboard.onboardMilkShop')}</span>
             </Link>
           </div>
         </div>
@@ -138,7 +149,7 @@ export function AdminDashboardPage() {
           <div className="flex flex-wrap items-center gap-2">
             <div
               role="group"
-              aria-label="Analytics period filter"
+              aria-label={t('admin:dashboard.periodFilterAria')}
               className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1"
             >
               {(['MONTHLY', 'QUARTERLY', 'ANNUAL'] as AnalyticsPeriodType[]).map(
@@ -154,10 +165,10 @@ export function AdminDashboardPage() {
                     }`}
                   >
                     {p === 'MONTHLY'
-                      ? 'Monthly'
+                      ? t('admin:dashboard.periodMonthly')
                       : p === 'QUARTERLY'
-                      ? 'Quarterly'
-                      : 'Annual'}
+                      ? t('admin:dashboard.periodQuarterly')
+                      : t('admin:dashboard.periodAnnual')}
                   </button>
                 )
               )}
@@ -166,7 +177,7 @@ export function AdminDashboardPage() {
             {period === 'MONTHLY' && (
               <input
                 type="month"
-                aria-label="Select analytics month"
+                aria-label={t('admin:dashboard.selectMonthAria')}
                 value={selectedMonth}
                 onChange={(e) => {
                   if (e.target.value) setSelectedMonth(e.target.value);
@@ -178,18 +189,18 @@ export function AdminDashboardPage() {
             {period === 'QUARTERLY' && (
               <div className="flex items-center gap-2">
                 <select
-                  aria-label="Select quarter"
+                  aria-label={t('admin:dashboard.selectQuarterAria')}
                   value={selectedQuarter}
                   onChange={(e) => setSelectedQuarter(Number(e.target.value))}
                   className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-mono font-medium text-slate-900 focus:border-teal-700 focus:outline-none"
                 >
-                  <option value={1}>Q1 (Jan–Mar)</option>
-                  <option value={2}>Q2 (Apr–Jun)</option>
-                  <option value={3}>Q3 (Jul–Sep)</option>
-                  <option value={4}>Q4 (Oct–Dec)</option>
+                  <option value={1}>{t('admin:dashboard.quarters.q1')}</option>
+                  <option value={2}>{t('admin:dashboard.quarters.q2')}</option>
+                  <option value={3}>{t('admin:dashboard.quarters.q3')}</option>
+                  <option value={4}>{t('admin:dashboard.quarters.q4')}</option>
                 </select>
                 <select
-                  aria-label="Select year"
+                  aria-label={t('admin:dashboard.selectYearAria')}
                   value={selectedYear}
                   onChange={(e) => setSelectedYear(Number(e.target.value))}
                   className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-mono font-medium text-slate-900 focus:border-teal-700 focus:outline-none"
@@ -205,7 +216,7 @@ export function AdminDashboardPage() {
 
             {period === 'ANNUAL' && (
               <select
-                aria-label="Select year"
+                aria-label={t('admin:dashboard.selectYearAria')}
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(Number(e.target.value))}
                 className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-mono font-medium text-slate-900 focus:border-teal-700 focus:outline-none"
@@ -222,15 +233,15 @@ export function AdminDashboardPage() {
           {/* Section Switcher Tabs */}
           <div
             role="tablist"
-            aria-label="Dashboard sections"
+            aria-label={t('admin:dashboard.tabsAria')}
             className="flex flex-wrap gap-1.5"
           >
             {(
               [
-                { id: 'ALL', label: 'Full Overview' },
-                { id: 'BUSINESS', label: 'Business & Revenue' },
-                { id: 'STORAGE', label: 'Storage & Capacity' },
-                { id: 'HEALTH', label: 'Health & Telemetry' },
+                { id: 'ALL', label: t('admin:dashboard.tabs.ALL') },
+                { id: 'BUSINESS', label: t('admin:dashboard.tabs.BUSINESS') },
+                { id: 'STORAGE', label: t('admin:dashboard.tabs.STORAGE') },
+                { id: 'HEALTH', label: t('admin:dashboard.tabs.HEALTH') },
               ] as Array<{ id: DashboardViewTab; label: string }>
             ).map((tab) => (
               <button
@@ -252,7 +263,7 @@ export function AdminDashboardPage() {
         </div>
       </div>
 
-      {isLoading && <LoadingState label="Loading platform analytics and telemetry" />}
+      {isLoading && <LoadingState label={t('admin:dashboard.loadingLabel')} />}
 
       {isError && (
         <div
@@ -264,7 +275,7 @@ export function AdminDashboardPage() {
             <span>
               {error instanceof Error
                 ? error.message
-                : 'Unable to load platform analytics.'}
+                : t('admin:dashboard.loadError')}
             </span>
           </div>
           <button
@@ -272,7 +283,7 @@ export function AdminDashboardPage() {
             onClick={() => void refetch()}
             className="min-h-[44px] rounded-xl border border-red-300 bg-white px-3.5 text-xs font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
           >
-            Retry
+            {t('common:actions.retry')}
           </button>
         </div>
       )}
@@ -282,15 +293,19 @@ export function AdminDashboardPage() {
           {/* Operational Alerts Strip */}
           {data.alerts.length > 0 && (
             <section
-              aria-label="Operational Alerts"
+              aria-label={t('admin:dashboard.operationalAlertsTitle', {
+                count: data.alerts.length,
+              })}
               className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5"
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Operational Alerts ({data.alerts.length})
+                  {t('admin:dashboard.operationalAlertsTitle', {
+                    count: data.alerts.length,
+                  })}
                 </h3>
                 <span className="text-xs text-slate-500">
-                  Live threshold checks
+                  {t('admin:dashboard.liveThresholdChecks')}
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -343,83 +358,95 @@ export function AdminDashboardPage() {
           {/* Business & SaaS Revenue Analytics */}
           {(activeTab === 'ALL' || activeTab === 'BUSINESS') && (
             <>
-              <section aria-label="Platform Business Metrics" className="space-y-4">
+              <section
+                aria-label={t('admin:dashboard.tabs.BUSINESS')}
+                className="space-y-4"
+              >
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                   <div className="rounded-2xl border border-slate-200 bg-white p-4">
                     <p className="text-xs font-medium text-slate-500">
-                      Total Shops
+                      {t('admin:dashboard.metrics.totalShops')}
                     </p>
                     <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
                       {data.business.totalShops}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                      +{data.business.newlyRegisteredInPeriod} in period
+                      {t('admin:dashboard.metrics.newInPeriod', {
+                        count: data.business.newlyRegisteredInPeriod,
+                      })}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-white p-4">
                     <p className="text-xs font-medium text-slate-500">
-                      Active Shops
+                      {t('admin:dashboard.metrics.activeShops')}
                     </p>
                     <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
                       {data.business.activeShops}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                      {data.business.suspendedShops} suspended ·{' '}
-                      {data.business.inactiveShops} inactive
+                      {t('admin:dashboard.metrics.suspendedAndInactive', {
+                        suspended: data.business.suspendedShops,
+                        inactive: data.business.inactiveShops,
+                      })}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-white p-4">
                     <p className="text-xs font-medium text-slate-500">
-                      Trial Shops
+                      {t('admin:dashboard.metrics.trialShops')}
                     </p>
                     <p className="mt-1.5 font-mono text-2xl font-bold text-sky-700 tabular-nums">
                       {data.business.trialSubscriptions}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                      Conversion:{' '}
-                      {data.business.trialToPaidConversion
-                        .conversionRatePercent !== null
-                        ? `${data.business.trialToPaidConversion.conversionRatePercent}%`
-                        : '—'}
+                      {t('admin:dashboard.metrics.conversionRate', {
+                        rate:
+                          data.business.trialToPaidConversion
+                            .conversionRatePercent !== null
+                            ? `${data.business.trialToPaidConversion.conversionRatePercent}%`
+                            : '—',
+                      })}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-white p-4">
                     <p className="text-xs font-medium text-slate-500">
-                      Paid Subscriptions
+                      {t('admin:dashboard.metrics.paidSubscriptions')}
                     </p>
                     <p className="mt-1.5 font-mono text-2xl font-bold text-teal-700 tabular-nums">
                       {data.business.paidSubscriptions}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                      {data.business.gracePeriodSubscriptions} grace ·{' '}
-                      {data.business.expiredSubscriptions} expired
+                      {t('admin:dashboard.metrics.graceAndExpired', {
+                        grace: data.business.gracePeriodSubscriptions,
+                        expired: data.business.expiredSubscriptions,
+                      })}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-white p-4">
                     <p className="text-xs font-medium text-slate-500">
-                      Active Customers
+                      {t('admin:dashboard.metrics.activeCustomers')}
                     </p>
                     <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                      {data.business.totalActiveCustomers.toLocaleString(
-                        'en-IN'
-                      )}
+                      {data.business.totalActiveCustomers.toLocaleString(intlLocale)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                      +{data.business.totalPausedCustomers.toLocaleString('en-IN')}{' '}
-                      paused
+                      {t('admin:dashboard.metrics.pausedCustomers', {
+                        count: data.business.totalPausedCustomers.toLocaleString(
+                          intlLocale
+                        ) as unknown as number,
+                      })}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-white p-4">
                     <p className="text-xs font-medium text-slate-500">
-                      Delivery Staff
+                      {t('admin:dashboard.metrics.deliveryStaff')}
                     </p>
                     <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                      {data.business.totalActiveEmployees.toLocaleString(
-                        'en-IN'
-                      )}
+                      {data.business.totalActiveEmployees.toLocaleString(intlLocale)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                      {data.business.expiringIn14DaysCount} renewals ≤14d
+                      {t('admin:dashboard.metrics.renewals14d', {
+                        count: data.business.expiringIn14DaysCount,
+                      })}
                     </p>
                   </div>
                 </div>
@@ -428,7 +455,7 @@ export function AdminDashboardPage() {
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold text-slate-900">
-                      Platform SaaS Subscription Revenue (Verified Only)
+                      {t('admin:dashboard.revenue.sectionTitle')}
                     </h3>
                     <p className="text-xs text-slate-500">
                       {data.revenue.separationNote}
@@ -438,7 +465,7 @@ export function AdminDashboardPage() {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
                       <p className="text-xs font-medium text-emerald-900">
-                        Verified Revenue (Selected Period)
+                        {t('admin:dashboard.revenue.verifiedPeriod')}
                       </p>
                       <p className="mt-1.5 font-mono text-xl font-bold text-emerald-950 tabular-nums">
                         {formatPaiseToInr(
@@ -446,8 +473,9 @@ export function AdminDashboardPage() {
                         )}
                       </p>
                       <p className="mt-0.5 text-xs text-emerald-800 tabular-nums">
-                        {data.revenue.verifiedPaymentCountInPeriod} verified
-                        in period · All-time:{' '}
+                        {t('admin:dashboard.revenue.verifiedPeriodNote', {
+                          count: data.revenue.verifiedPaymentCountInPeriod,
+                        })}{' '}
                         <span className="font-mono font-semibold">
                           {formatPaiseToInr(
                             data.revenue.verifiedRevenueTotalPaise
@@ -458,7 +486,7 @@ export function AdminDashboardPage() {
 
                     <div className="rounded-xl border border-slate-200 bg-white p-4">
                       <p className="text-xs font-medium text-slate-600">
-                        Verified This Month (IST)
+                        {t('admin:dashboard.revenue.verifiedThisMonth')}
                       </p>
                       <p className="mt-1.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
                         {formatPaiseToInr(
@@ -466,8 +494,9 @@ export function AdminDashboardPage() {
                         )}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                        {data.revenue.verifiedPaymentCountTotal} total verified
-                        payments
+                        {t('admin:dashboard.revenue.totalVerifiedPayments', {
+                          count: data.revenue.verifiedPaymentCountTotal,
+                        })}
                       </p>
                     </div>
 
@@ -476,7 +505,7 @@ export function AdminDashboardPage() {
                       className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 hover:bg-amber-50 transition-colors"
                     >
                       <p className="text-xs font-medium text-amber-900">
-                        Pending UTR Verification (Uncollected)
+                        {t('admin:dashboard.revenue.pendingUtrTitle')}
                       </p>
                       <p className="mt-1.5 font-mono text-xl font-bold text-amber-950 tabular-nums">
                         {formatPaiseToInr(
@@ -484,24 +513,25 @@ export function AdminDashboardPage() {
                         )}
                       </p>
                       <p className="mt-0.5 text-xs text-amber-800">
-                        {data.revenue.pendingVerificationCount} awaiting
-                        approval &rarr;
+                        {t('admin:dashboard.revenue.awaitingApproval', {
+                          count: data.revenue.pendingVerificationCount,
+                        })}
                       </p>
                     </Link>
 
                     <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4">
                       <p className="text-xs font-medium text-sky-900">
-                        Projected MRR / ARR (Estimated)
+                        {t('admin:dashboard.revenue.projectedMrrArrTitle')}
                       </p>
                       <p className="mt-1.5 font-mono text-xl font-bold text-sky-950 tabular-nums">
                         {formatPaiseToInr(data.revenue.projectedActiveMrrPaise)}
                         <span className="text-xs font-normal text-sky-800">
                           {' '}
-                          / mo
+                          {t('admin:dashboard.revenue.perMonth')}
                         </span>
                       </p>
                       <p className="mt-0.5 text-xs text-sky-800 tabular-nums">
-                        Est. ARR:{' '}
+                        {t('admin:dashboard.revenue.estArr')}{' '}
                         <span className="font-mono font-semibold">
                           {formatPaiseToInr(data.revenue.projectedArrPaise)}
                         </span>
@@ -518,21 +548,21 @@ export function AdminDashboardPage() {
                 <section className="lg:col-span-7">
                   <div className="mb-3 flex items-center justify-between">
                     <h3 className="text-base font-semibold text-slate-900">
-                      Upcoming Renewals (Next 14 Days)
+                      {t('admin:dashboard.renewals.title')}
                     </h3>
                     <Link
                       to="/admin/subscriptions"
                       className="inline-flex items-center gap-1 text-sm font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
                     >
-                      <span>View all</span>
+                      <span>{t('admin:dashboard.renewals.viewAll')}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   </div>
 
                   {data.upcomingRenewals.length === 0 ? (
                     <EmptyState
-                      title="No renewals due in the next 14 days"
-                      description="Shops approaching the end of their free trial or billing period will appear here."
+                      title={t('admin:dashboard.renewals.emptyTitle')}
+                      description={t('admin:dashboard.renewals.emptyDescription')}
                     />
                   ) : (
                     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -540,10 +570,18 @@ export function AdminDashboardPage() {
                         <table className="w-full text-left text-sm">
                           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                             <tr>
-                              <th className="px-4 py-3">Shop</th>
-                              <th className="px-4 py-3">Plan</th>
-                              <th className="px-4 py-3">Status</th>
-                              <th className="px-4 py-3 text-right">Due Date</th>
+                              <th className="px-4 py-3">
+                                {t('admin:dashboard.renewals.colShop')}
+                              </th>
+                              <th className="px-4 py-3">
+                                {t('admin:dashboard.renewals.colPlan')}
+                              </th>
+                              <th className="px-4 py-3">
+                                {t('admin:dashboard.renewals.colStatus')}
+                              </th>
+                              <th className="px-4 py-3 text-right">
+                                {t('admin:dashboard.renewals.colDueDate')}
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -572,7 +610,9 @@ export function AdminDashboardPage() {
                                 <td className="px-4 py-3 text-right font-mono text-xs text-slate-700 tabular-nums">
                                   <div>{formatIstDate(item.activeEndDate)}</div>
                                   <div className="text-slate-500">
-                                    {item.daysRemaining}d left
+                                    {t('admin:dashboard.renewals.daysLeft', {
+                                      days: item.daysRemaining,
+                                    })}
                                   </div>
                                 </td>
                               </tr>
@@ -587,13 +627,13 @@ export function AdminDashboardPage() {
                 <section className="lg:col-span-5">
                   <div className="mb-3 flex items-center justify-between">
                     <h3 className="text-base font-semibold text-slate-900">
-                      Configured Plans
+                      {t('admin:dashboard.plansPanel.title')}
                     </h3>
                     <Link
                       to="/admin/plans"
                       className="inline-flex items-center gap-1 text-sm font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
                     >
-                      <span>Configure</span>
+                      <span>{t('admin:dashboard.plansPanel.configure')}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   </div>
@@ -610,12 +650,16 @@ export function AdminDashboardPage() {
                               {plan.name}
                             </h4>
                             <span className="text-xs text-slate-500">
-                              {plan.isActive ? 'Active' : 'Disabled'}
+                              {plan.isActive
+                                ? t('admin:dashboard.plansPanel.activeLabel')
+                                : t('admin:dashboard.plansPanel.disabledLabel')}
                             </span>
                           </div>
                           <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                            Up to {plan.maxCustomers.toLocaleString('en-IN')}{' '}
-                            customers · {plan.maxEmployees} employees
+                            {t('admin:dashboard.plansPanel.limitsLine', {
+                              customers: plan.maxCustomers.toLocaleString(intlLocale),
+                              employees: plan.maxEmployees,
+                            })}
                           </p>
                         </div>
                         <div className="text-right shrink-0">
@@ -623,7 +667,9 @@ export function AdminDashboardPage() {
                             {formatPaiseToInr(plan.monthlyPricePaise)}
                           </p>
                           <p className="text-xs text-slate-500 tabular-nums">
-                            {plan.subscriberCount ?? 0} shops
+                            {t('admin:dashboard.plansPanel.shopsCount', {
+                              count: plan.subscriberCount ?? 0,
+                            })}
                           </p>
                         </div>
                       </div>

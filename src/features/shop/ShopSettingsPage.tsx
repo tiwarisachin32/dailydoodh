@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Lock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import { LanguageSelector } from '../../components/LanguageSelector';
 import { LoadingState } from '../../components/LoadingState';
 import { useAuth } from '../../hooks/useAuth';
 import { AppShell } from '../../layouts/AppShell';
@@ -11,6 +13,7 @@ import type { PaymentAllocationStrategy } from '../../types/api';
 import { DocumentBrandingSection } from './DocumentBrandingSection';
 
 export function ShopSettingsPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { subscriptionState, refreshSession } = useAuth();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -149,7 +152,7 @@ export function ShopSettingsPage() {
       void refreshSession();
       setFeedback({
         type: 'success',
-        message: 'Shop settings updated successfully.',
+        message: t('shop:settings.updateSuccess'),
       });
     },
     onError: (err) => {
@@ -158,7 +161,7 @@ export function ShopSettingsPage() {
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to update shop settings.',
+            : t('shop:settings.updateError'),
       });
     },
   });
@@ -170,15 +173,21 @@ export function ShopSettingsPage() {
     mutation.mutate();
   }
 
+  const readOnlyStatusLabel = subscriptionState?.effectiveStatus
+    ? t(`common:status.${subscriptionState.effectiveStatus}`, {
+        defaultValue: subscriptionState.effectiveStatus,
+      })
+    : t('common:status.READ_ONLY');
+
   return (
-    <AppShell title="Shop Settings">
-      {isLoading && <LoadingState label="Loading shop settings" />}
+    <AppShell title={t('shop:settings.pageTitle')}>
+      {isLoading && <LoadingState label={t('shop:settings.loadingLabel')} />}
 
       {isError && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {error instanceof Error
             ? error.message
-            : 'Unable to load shop settings.'}
+            : t('shop:settings.loadError')}
         </div>
       )}
 
@@ -190,7 +199,7 @@ export function ShopSettingsPage() {
         >
           <div
             role="tablist"
-            aria-label="Shop Settings Sections"
+            aria-label={t('shop:settings.tabsAriaLabel')}
             className="inline-flex w-full sm:w-auto rounded-xl border border-slate-200 bg-white p-1 gap-1"
           >
             <button
@@ -204,7 +213,7 @@ export function ShopSettingsPage() {
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              General &amp; Operations
+              {t('shop:settings.tabs.general')}
             </button>
             <button
               type="button"
@@ -217,7 +226,7 @@ export function ShopSettingsPage() {
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              Documents &amp; Branding
+              {t('shop:settings.tabs.documents')}
             </button>
           </div>
 
@@ -225,9 +234,9 @@ export function ShopSettingsPage() {
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 flex items-start gap-2.5">
               <Lock className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                Your shop is currently in read-only mode (
-                {subscriptionState?.effectiveStatus}). Settings cannot be
-                modified until the subscription is renewed or reactivated.
+                {t('shop:settings.readOnlyBanner', {
+                  status: readOnlyStatusLabel,
+                })}
               </span>
             </div>
           )}
@@ -235,10 +244,15 @@ export function ShopSettingsPage() {
           {activeTab === 'documents' ? (
             <DocumentBrandingSection shop={data.shop} isReadOnly={isReadOnly} />
           ) : (
-            <form
-              onSubmit={handleSubmit}
-              className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-6"
-            >
+            <div className="space-y-6">
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                <LanguageSelector idPrefix="shop-settings-lang" />
+              </section>
+
+              <form
+                onSubmit={handleSubmit}
+                className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-6"
+              >
             {feedback && (
               <div
                 className={`rounded-xl border p-3.5 text-sm flex items-start gap-2 ${
@@ -264,12 +278,12 @@ export function ShopSettingsPage() {
 
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-slate-900 border-b border-slate-100 pb-2">
-                Business & Contact Details
+                {t('shop:settings.sections.businessContact')}
               </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Shop Name
+                    {t('shop:settings.fields.shopName')}
                   </label>
                   <input
                     type="text"
@@ -284,7 +298,7 @@ export function ShopSettingsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Owner Name
+                    {t('shop:settings.fields.ownerName')}
                   </label>
                   <input
                     type="text"
@@ -299,7 +313,7 @@ export function ShopSettingsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Contact Mobile
+                    {t('shop:settings.fields.contactMobile')}
                   </label>
                   <input
                     type="tel"
@@ -314,7 +328,7 @@ export function ShopSettingsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    WhatsApp Business Number
+                    {t('shop:settings.fields.whatsappNumber')}
                   </label>
                   <input
                     type="tel"
@@ -323,14 +337,14 @@ export function ShopSettingsPage() {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, whatsappNumber: e.target.value }))
                     }
-                    placeholder="10-digit WhatsApp number"
+                    placeholder={t('shop:settings.fields.whatsappPlaceholder')}
                     className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm disabled:bg-slate-50 disabled:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Contact Email
+                    {t('shop:settings.fields.contactEmail')}
                   </label>
                   <input
                     type="email"
@@ -345,17 +359,17 @@ export function ShopSettingsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Shop Logo
+                    {t('shop:settings.fields.shopLogo')}
                   </label>
                   {form.logoUrl.startsWith('/api/shop/document-settings/logo/') ? (
                     <div className="min-h-[44px] flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-600">
-                      <span>Managed via Documents &amp; Branding tab</span>
+                      <span>{t('shop:settings.fields.managedViaDocuments')}</span>
                       <button
                         type="button"
                         onClick={() => setSearchParams({ tab: 'documents' })}
                         className="font-semibold text-teal-700 hover:underline cursor-pointer"
                       >
-                        Manage Logo
+                        {t('shop:settings.fields.manageLogo')}
                       </button>
                     </div>
                   ) : (
@@ -366,7 +380,7 @@ export function ShopSettingsPage() {
                       onChange={(e) =>
                         setForm((f) => ({ ...f, logoUrl: e.target.value }))
                       }
-                      placeholder="Upload securely in Documents & Branding tab"
+                      placeholder={t('shop:settings.fields.logoPlaceholder')}
                       className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm disabled:bg-slate-50 disabled:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                     />
                   )}
@@ -376,7 +390,7 @@ export function ShopSettingsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Shop Address
+                    {t('shop:settings.fields.shopAddress')}
                   </label>
                   <input
                     type="text"
@@ -391,7 +405,7 @@ export function ShopSettingsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Locality / Area
+                    {t('shop:settings.fields.locality')}
                   </label>
                   <input
                     type="text"
@@ -400,7 +414,7 @@ export function ShopSettingsPage() {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, locality: e.target.value }))
                     }
-                    placeholder="e.g., Kothrud, Sector 14"
+                    placeholder={t('shop:settings.fields.localityPlaceholder')}
                     className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm disabled:bg-slate-50 disabled:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                   />
                 </div>
@@ -409,7 +423,7 @@ export function ShopSettingsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    City
+                    {t('shop:settings.fields.city')}
                   </label>
                   <input
                     type="text"
@@ -424,7 +438,7 @@ export function ShopSettingsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    State
+                    {t('shop:settings.fields.state')}
                   </label>
                   <input
                     type="text"
@@ -439,7 +453,7 @@ export function ShopSettingsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    PIN Code
+                    {t('shop:settings.fields.pinCode')}
                   </label>
                   <input
                     type="text"
@@ -456,12 +470,12 @@ export function ShopSettingsPage() {
 
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-slate-900 border-b border-slate-100 pb-2">
-                UPI Details (For Future Monthly Receipts)
+                {t('shop:settings.sections.upiDetails')}
               </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    UPI ID
+                    {t('shop:settings.fields.upiId')}
                   </label>
                   <input
                     type="text"
@@ -470,13 +484,13 @@ export function ShopSettingsPage() {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, upiId: e.target.value }))
                     }
-                    placeholder="yourshop@upi"
+                    placeholder={t('shop:settings.fields.upiIdPlaceholder')}
                     className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm disabled:bg-slate-50 disabled:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    UPI Account Display Name
+                    {t('shop:settings.fields.upiDisplayName')}
                   </label>
                   <input
                     type="text"
@@ -485,7 +499,7 @@ export function ShopSettingsPage() {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, upiDisplayName: e.target.value }))
                     }
-                    placeholder="e.g., Kaveri Dairy Farm"
+                    placeholder={t('shop:settings.fields.upiDisplayNamePlaceholder')}
                     className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm disabled:bg-slate-50 disabled:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                   />
                 </div>
@@ -494,12 +508,12 @@ export function ShopSettingsPage() {
 
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-slate-900 border-b border-slate-100 pb-2">
-                Timings & Delivery Shifts
+                {t('shop:settings.sections.timingsShifts')}
               </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Business Opening Time
+                    {t('shop:settings.fields.businessOpeningTime')}
                   </label>
                   <input
                     type="time"
@@ -516,7 +530,7 @@ export function ShopSettingsPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Business Closing Time
+                    {t('shop:settings.fields.businessClosingTime')}
                   </label>
                   <input
                     type="time"
@@ -537,7 +551,7 @@ export function ShopSettingsPage() {
                 <div className="rounded-xl border border-slate-200 p-4 space-y-3">
                   <label className="flex items-center justify-between cursor-pointer">
                     <span className="text-sm font-medium text-slate-800">
-                      Morning Delivery Enabled
+                      {t('shop:settings.fields.morningDeliveryEnabled')}
                     </span>
                     <input
                       type="checkbox"
@@ -554,7 +568,7 @@ export function ShopSettingsPage() {
                   </label>
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">
-                      Morning Start Time
+                      {t('shop:settings.fields.morningStartTime')}
                     </label>
                     <input
                       type="time"
@@ -574,7 +588,7 @@ export function ShopSettingsPage() {
                 <div className="rounded-xl border border-slate-200 p-4 space-y-3">
                   <label className="flex items-center justify-between cursor-pointer">
                     <span className="text-sm font-medium text-slate-800">
-                      Evening Delivery Enabled
+                      {t('shop:settings.fields.eveningDeliveryEnabled')}
                     </span>
                     <input
                       type="checkbox"
@@ -591,7 +605,7 @@ export function ShopSettingsPage() {
                   </label>
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">
-                      Evening Start Time
+                      {t('shop:settings.fields.eveningStartTime')}
                     </label>
                     <input
                       type="time"
@@ -611,7 +625,7 @@ export function ShopSettingsPage() {
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Default Delivery Instructions
+                  {t('shop:settings.fields.defaultDeliveryInstructions')}
                 </label>
                 <textarea
                   rows={2}
@@ -623,7 +637,9 @@ export function ShopSettingsPage() {
                       defaultDeliveryInstructions: e.target.value,
                     }))
                   }
-                  placeholder="Default note shown to delivery staff when customer has no custom instructions"
+                  placeholder={t(
+                    'shop:settings.fields.defaultDeliveryInstructionsPlaceholder'
+                  )}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm disabled:bg-slate-50 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                 />
               </div>
@@ -631,13 +647,13 @@ export function ShopSettingsPage() {
 
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-slate-900 border-b border-slate-100 pb-2">
-                Billing, Invoicing &amp; Finance Settings
+                {t('shop:settings.sections.billingFinance')}
               </h2>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Bill / Invoice Prefix
+                    {t('shop:settings.fields.invoicePrefix')}
                   </label>
                   <input
                     type="text"
@@ -654,7 +670,7 @@ export function ShopSettingsPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Payment Receipt Prefix
+                    {t('shop:settings.fields.paymentReceiptPrefix')}
                   </label>
                   <input
                     type="text"
@@ -674,7 +690,7 @@ export function ShopSettingsPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Expense Prefix
+                    {t('shop:settings.fields.expensePrefix')}
                   </label>
                   <input
                     type="text"
@@ -694,7 +710,7 @@ export function ShopSettingsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Default Invoice Due Days (0–90)
+                    {t('shop:settings.fields.defaultInvoiceDueDays')}
                   </label>
                   <input
                     type="number"
@@ -713,7 +729,7 @@ export function ShopSettingsPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Default Payment Allocation Strategy
+                    {t('shop:settings.fields.defaultAllocationStrategy')}
                   </label>
                   <select
                     disabled={isReadOnly}
@@ -728,9 +744,11 @@ export function ShopSettingsPage() {
                     className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm bg-white disabled:bg-slate-50"
                   >
                     <option value="OLDEST_DUE_FIRST">
-                      Oldest Due First (FIFO)
+                      {t('shop:settings.fields.allocationOldestDueFirst')}
                     </option>
-                    <option value="MANUAL">Manual Allocation Default</option>
+                    <option value="MANUAL">
+                      {t('shop:settings.fields.allocationManual')}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -738,7 +756,7 @@ export function ShopSettingsPage() {
               <div className="space-y-2.5 rounded-xl border border-slate-200 p-4 text-sm">
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
                   <span className="text-slate-800 font-medium">
-                    Allow Delivery Employees to Collect Customer Payments (for permitted staff)
+                    {t('shop:settings.fields.allowEmployeePaymentCollection')}
                   </span>
                   <input
                     type="checkbox"
@@ -756,7 +774,7 @@ export function ShopSettingsPage() {
 
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
                   <span className="text-slate-800 font-medium">
-                    Show Previous Balance &amp; Advance Summary on Monthly Milk Bills
+                    {t('shop:settings.fields.showPreviousBalanceOnInvoice')}
                   </span>
                   <input
                     type="checkbox"
@@ -774,7 +792,7 @@ export function ShopSettingsPage() {
 
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
                   <span className="text-slate-800 font-medium">
-                    Show UPI &amp; Bank Payment Instructions on Monthly Milk Bills
+                    {t('shop:settings.fields.showPaymentInstructionsOnInvoice')}
                   </span>
                   <input
                     type="checkbox"
@@ -794,7 +812,7 @@ export function ShopSettingsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Bank / UPI Payment Instructions (for Bills)
+                    {t('shop:settings.fields.bankPaymentInstructions')}
                   </label>
                   <textarea
                     rows={2}
@@ -807,13 +825,15 @@ export function ShopSettingsPage() {
                         bankPaymentInstructions: e.target.value,
                       }))
                     }
-                    placeholder="Optional bank account / payment note printed on customer bills"
+                    placeholder={t(
+                      'shop:settings.fields.bankPaymentInstructionsPlaceholder'
+                    )}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm disabled:bg-slate-50"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Monthly Bill Footer Note
+                    {t('shop:settings.fields.invoiceFooterNote')}
                   </label>
                   <textarea
                     rows={2}
@@ -826,7 +846,9 @@ export function ShopSettingsPage() {
                         invoiceFooterNote: e.target.value,
                       }))
                     }
-                    placeholder="e.g., Thank you for your patronage. Please pay by the 7th."
+                    placeholder={t(
+                      'shop:settings.fields.invoiceFooterNotePlaceholder'
+                    )}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm disabled:bg-slate-50"
                   />
                 </div>
@@ -835,21 +857,27 @@ export function ShopSettingsPage() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 rounded-xl bg-slate-50 p-4 text-xs">
               <div>
-                <span className="block text-slate-500">Timezone</span>
+                <span className="block text-slate-500">
+                  {t('shop:settings.meta.timezone')}
+                </span>
                 <span className="font-mono font-semibold text-slate-900">
                   {data.shop.timezone}
                 </span>
               </div>
               <div>
-                <span className="block text-slate-500">Currency</span>
+                <span className="block text-slate-500">
+                  {t('shop:settings.meta.currency')}
+                </span>
                 <span className="font-mono font-semibold text-slate-900">
                   {data.shop.currency}
                 </span>
               </div>
               <div>
-                <span className="block text-slate-500">Customer Billing</span>
+                <span className="block text-slate-500">
+                  {t('shop:settings.meta.customerBilling')}
+                </span>
                 <span className="font-semibold text-slate-900">
-                  Calendar Month (28/29/30/31d)
+                  {t('shop:settings.meta.calendarMonthValue')}
                 </span>
               </div>
             </div>
@@ -861,11 +889,14 @@ export function ShopSettingsPage() {
                   disabled={mutation.isPending}
                   className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
                 >
-                  {mutation.isPending ? 'Saving...' : 'Save Shop Settings'}
+                  {mutation.isPending
+                    ? t('common:actions.saving')
+                    : t('shop:settings.saveButton')}
                 </button>
               </div>
             )}
           </form>
+            </div>
           )}
         </div>
       )}

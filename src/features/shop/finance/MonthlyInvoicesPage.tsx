@@ -16,7 +16,9 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
@@ -43,34 +45,45 @@ import {
 } from './WhatsAppShareModal';
 
 function formatEligibilityLabel(
-  status: BillingCustomerSummaryRow['eligibilityStatus']
+  status: BillingCustomerSummaryRow['eligibilityStatus'],
+  t: TFunction<readonly ['finance', 'common']>
 ): { label: string; className: string } {
   switch (status) {
     case 'READY':
-      return { label: 'Ready to Bill', className: 'text-emerald-700 font-semibold' };
+      return {
+        label: t('finance:invoices.eligibility.READY'),
+        className: 'text-emerald-700 font-semibold',
+      };
     case 'ALREADY_INVOICED':
-      return { label: 'Invoiced', className: 'text-sky-700 font-semibold' };
+      return {
+        label: t('finance:invoices.eligibility.ALREADY_INVOICED'),
+        className: 'text-sky-700 font-semibold',
+      };
     case 'SUPPLEMENTAL_CANDIDATE':
       return {
-        label: 'Supplemental Ready',
+        label: t('finance:invoices.eligibility.SUPPLEMENTAL_CANDIDATE'),
         className: 'text-amber-700 font-semibold',
       };
     case 'BLOCKED_PENDING':
       return {
-        label: 'Blocked (Pending Items)',
+        label: t('finance:invoices.eligibility.BLOCKED_PENDING'),
         className: 'text-red-700 font-semibold',
       };
     case 'BLOCKED_UNRESOLVED_RATE':
       return {
-        label: 'Blocked (Missing Rate)',
+        label: t('finance:invoices.eligibility.BLOCKED_UNRESOLVED_RATE'),
         className: 'text-red-700 font-semibold',
       };
     default:
-      return { label: 'No Billable Deliveries', className: 'text-slate-500' };
+      return {
+        label: t('finance:invoices.eligibility.DEFAULT'),
+        className: 'text-slate-500',
+      };
   }
 }
 
 export function MonthlyInvoicesPage() {
+  const { t } = useTranslation(['finance', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = Boolean(subscriptionState?.isReadOnly);
   const queryClient = useQueryClient();
@@ -152,7 +165,7 @@ export function MonthlyInvoicesPage() {
         message:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to download monthly invoice PDF.',
+            : t('finance:invoices.monthly.feedback.pdfDownloadError'),
       });
     } finally {
       setDownloadingPdfId(null);
@@ -236,7 +249,9 @@ export function MonthlyInvoicesPage() {
       setCloseNotes('');
       setPeriodFeedback({
         type: 'success',
-        text: `Billing period ${billingMonth} closed cleanly.`,
+        text: t('finance:invoices.monthly.feedback.periodClosed', {
+          month: billingMonth,
+        }),
       });
       await refreshBillingData();
     },
@@ -246,7 +261,7 @@ export function MonthlyInvoicesPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to close billing period.',
+            : t('finance:invoices.monthly.feedback.periodCloseError'),
       });
       setCloseModalOpen(false);
     },
@@ -263,7 +278,9 @@ export function MonthlyInvoicesPage() {
       setReopenReason('');
       setPeriodFeedback({
         type: 'success',
-        text: `Billing period ${billingMonth} reopened.`,
+        text: t('finance:invoices.monthly.feedback.periodReopened', {
+          month: billingMonth,
+        }),
       });
       await refreshBillingData();
     },
@@ -273,7 +290,7 @@ export function MonthlyInvoicesPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to reopen billing period.',
+            : t('finance:invoices.monthly.feedback.periodReopenError'),
       });
       setReopenModalOpen(false);
     },
@@ -284,7 +301,11 @@ export function MonthlyInvoicesPage() {
     onSuccess: async (job) => {
       setPeriodFeedback({
         type: 'success',
-        text: `Retried batch ${job.jobNumber}: ${job.generatedCount} generated, ${job.failedCount} failed.`,
+        text: t('finance:invoices.monthly.feedback.batchRetried', {
+          jobNumber: job.jobNumber,
+          generated: job.generatedCount,
+          failed: job.failedCount,
+        }),
       });
       await refreshBillingData();
     },
@@ -294,7 +315,7 @@ export function MonthlyInvoicesPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to retry bulk billing job.',
+            : t('finance:invoices.monthly.feedback.batchRetryError'),
       });
     },
   });
@@ -378,14 +399,22 @@ export function MonthlyInvoicesPage() {
       const ids = res.items.map((inv) => inv._id);
       setSelectedInvoiceIds(ids);
       if (ids.length === 0) {
-        setBulkSelectionNotice('No matching invoices found for current filters.');
+        setBulkSelectionNotice(
+          t('finance:invoices.monthly.ledger.bulkDownload.noMatchingNotice')
+        );
       } else if (res.pagination.total > bulkDownloadLimit) {
         setBulkSelectionNotice(
-          `Selected the first ${ids.length} of ${res.pagination.total} matching invoices (max ${bulkDownloadLimit} per download). Narrow filters or move to the next page for the rest.`
+          t('finance:invoices.monthly.ledger.bulkDownload.partialSelectedNotice', {
+            selected: ids.length,
+            total: res.pagination.total,
+            limit: bulkDownloadLimit,
+          })
         );
       } else {
         setBulkSelectionNotice(
-          `Selected all ${ids.length} matching invoice${ids.length === 1 ? '' : 's'}.`
+          t('finance:invoices.monthly.ledger.bulkDownload.allSelectedNotice', {
+            count: ids.length,
+          })
         );
       }
     } catch (err) {
@@ -394,7 +423,7 @@ export function MonthlyInvoicesPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to select filtered invoices.',
+            : t('finance:invoices.monthly.ledger.bulkDownload.selectFilteredError'),
       });
     } finally {
       setIsSelectingFiltered(false);
@@ -410,7 +439,9 @@ export function MonthlyInvoicesPage() {
   const handleTrimSelectionToLimit = () => {
     setSelectedInvoiceIds((prev) => prev.slice(0, bulkDownloadLimit));
     setBulkSelectionNotice(
-      `Selection trimmed to the maximum batch of ${bulkDownloadLimit} invoices.`
+      t('finance:invoices.monthly.ledger.bulkDownload.trimmedNotice', {
+        limit: bulkDownloadLimit,
+      })
     );
   };
 
@@ -439,7 +470,10 @@ export function MonthlyInvoicesPage() {
       );
       setBulkDownloadFeedback({
         type: 'success',
-        text: `Downloaded ${filename} (${selectedInvoiceIds.length} invoice${selectedInvoiceIds.length === 1 ? '' : 's'}).`,
+        text: t('finance:invoices.monthly.ledger.bulkDownload.downloadedSuccess', {
+          filename,
+          count: selectedInvoiceIds.length,
+        }),
       });
     } catch (err) {
       const isAbort =
@@ -449,7 +483,7 @@ export function MonthlyInvoicesPage() {
       if (isAbort) {
         setBulkDownloadFeedback({
           type: 'info',
-          text: 'Bulk invoice download cancelled.',
+          text: t('finance:invoices.monthly.ledger.bulkDownload.cancelledNotice'),
         });
       } else {
         setBulkDownloadFeedback({
@@ -457,7 +491,7 @@ export function MonthlyInvoicesPage() {
           text:
             err instanceof ApiClientError
               ? err.message
-              : 'Unable to download selected invoices.',
+              : t('finance:invoices.monthly.ledger.bulkDownload.downloadError'),
         });
       }
     } finally {
@@ -473,7 +507,7 @@ export function MonthlyInvoicesPage() {
   };
 
   return (
-    <AppShell title="Monthly Bills & Invoices">
+    <AppShell title={t('finance:invoices.monthly.pageTitle')}>
       <div className="space-y-6">
         {/* Top Controls & Period Status */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
@@ -484,7 +518,7 @@ export function MonthlyInvoicesPage() {
                   htmlFor="billing-month-input"
                   className="block text-xs font-medium text-slate-600 mb-1"
                 >
-                  Billing Month (IST Calendar Month)
+                  {t('finance:invoices.monthly.controls.billingMonthLabel')}
                 </label>
                 <input
                   id="billing-month-input"
@@ -503,7 +537,11 @@ export function MonthlyInvoicesPage() {
               {summary && (
                 <div className="pt-4 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                   <span className="font-mono tabular-nums">
-                    {summary.periodStartDate} to {summary.periodEndDate} ({summary.daysInMonth}d)
+                    {t('finance:invoices.monthly.controls.dateRangeSummary', {
+                      start: summary.periodStartDate,
+                      end: summary.periodEndDate,
+                      days: summary.daysInMonth,
+                    })}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span
@@ -513,7 +551,11 @@ export function MonthlyInvoicesPage() {
                         : 'font-semibold text-emerald-700'
                     }
                   >
-                    Period {periodStatus}
+                    {t('finance:invoices.monthly.controls.periodStatusPrefix', {
+                      status: t(`finance:invoices.periodStatus.${periodStatus}`, {
+                        defaultValue: periodStatus,
+                      }),
+                    })}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span
@@ -524,8 +566,8 @@ export function MonthlyInvoicesPage() {
                     }
                   >
                     {summary.isMonthCompleted
-                      ? 'Completed Month (Posting Allowed)'
-                      : 'In-Progress Month (Preview Only)'}
+                      ? t('finance:invoices.monthly.controls.monthCompleted')
+                      : t('finance:invoices.monthly.controls.monthInProgress')}
                   </span>
                 </div>
               )}
@@ -552,7 +594,7 @@ export function MonthlyInvoicesPage() {
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Export CSV</span>
+                <span>{t('finance:invoices.monthly.controls.exportCsv')}</span>
               </button>
 
               {!isReadOnly && summary && !isPeriodClosed && (
@@ -562,14 +604,20 @@ export function MonthlyInvoicesPage() {
                     disabled={!summary.isMonthCompleted}
                     title={
                       !summary.isMonthCompleted
-                        ? 'Bulk bill generation is enabled after the calendar month completes.'
-                        : 'Generate monthly bills in batch'
+                        ? t(
+                            'finance:invoices.monthly.controls.bulkGenerateDisabledTitle'
+                          )
+                        : t(
+                            'finance:invoices.monthly.controls.bulkGenerateEnabledTitle'
+                          )
                     }
                     onClick={() => setBulkOpen(true)}
                     className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Layers className="h-4 w-4" aria-hidden="true" />
-                    <span>Bulk Generate Bills</span>
+                    <span>
+                      {t('finance:invoices.monthly.controls.bulkGenerate')}
+                    </span>
                   </button>
 
                   {summary.isMonthCompleted && (
@@ -583,7 +631,9 @@ export function MonthlyInvoicesPage() {
                       className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Lock className="h-4 w-4" aria-hidden="true" />
-                      <span>Close Period</span>
+                      <span>
+                        {t('finance:invoices.monthly.controls.closePeriod')}
+                      </span>
                     </button>
                   )}
                 </>
@@ -599,7 +649,9 @@ export function MonthlyInvoicesPage() {
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LockOpen className="h-4 w-4" aria-hidden="true" />
-                  <span>Reopen Period</span>
+                  <span>
+                    {t('finance:invoices.monthly.controls.reopenPeriod')}
+                  </span>
                 </button>
               )}
             </div>
@@ -624,7 +676,9 @@ export function MonthlyInvoicesPage() {
 
           {summaryQuery.isLoading && (
             <div className="text-xs text-slate-500">
-              Loading {billingMonth} billing summary...
+              {t('finance:invoices.monthly.summary.loading', {
+                month: billingMonth,
+              })}
             </div>
           )}
 
@@ -638,7 +692,7 @@ export function MonthlyInvoicesPage() {
                 <span>
                   {summaryQuery.error instanceof Error
                     ? summaryQuery.error.message
-                    : 'Unable to load monthly billing summary.'}
+                    : t('finance:invoices.monthly.summary.loadError')}
                 </span>
               </div>
               <button
@@ -650,7 +704,7 @@ export function MonthlyInvoicesPage() {
                 className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Retry</span>
+                <span>{t('common:actions.retry')}</span>
               </button>
             </div>
           )}
@@ -659,29 +713,33 @@ export function MonthlyInvoicesPage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               <div className="rounded-xl bg-slate-50 p-3.5">
                 <p className="text-[11px] font-medium text-slate-500">
-                  Ready to Bill
+                  {t('finance:invoices.monthly.summary.kpi.readyToBill')}
                 </p>
                 <p className="mt-1 font-mono text-xl font-bold text-emerald-700 tabular-nums">
                   {summary.totals.eligibleUninvoicedCustomersCount}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                  {summary.totals.supplementalCandidatesCount} supplemental
+                  {t('finance:invoices.monthly.summary.kpi.supplementalCount', {
+                    count: summary.totals.supplementalCandidatesCount,
+                  })}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3.5">
                 <p className="text-[11px] font-medium text-slate-500">
-                  Posted Bills
+                  {t('finance:invoices.monthly.summary.kpi.postedBills')}
                 </p>
                 <p className="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums">
                   {summary.totals.postedInvoicesCount}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                  {summary.totals.alreadyInvoicedCustomersCount} customers billed
+                  {t('finance:invoices.monthly.summary.kpi.customersBilled', {
+                    count: summary.totals.alreadyInvoicedCustomersCount,
+                  })}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3.5">
                 <p className="text-[11px] font-medium text-slate-500">
-                  Blocked Items
+                  {t('finance:invoices.monthly.summary.kpi.blockedItems')}
                 </p>
                 <p
                   className={`mt-1 font-mono text-xl font-bold tabular-nums ${
@@ -696,30 +754,36 @@ export function MonthlyInvoicesPage() {
                     summary.totals.totalRateUnavailableItems}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                  {summary.totals.totalPendingItems} pending ·{' '}
-                  {summary.totals.totalRateUnavailableItems} missing rates
+                  {t('finance:invoices.monthly.summary.kpi.blockedBreakdown', {
+                    pending: summary.totals.totalPendingItems,
+                    missing: summary.totals.totalRateUnavailableItems,
+                  })}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3.5">
                 <p className="text-[11px] font-medium text-slate-500">
-                  Unbilled Delivered
+                  {t('finance:invoices.monthly.summary.kpi.unbilledDelivered')}
                 </p>
                 <p className="mt-1 font-mono text-lg font-bold text-teal-700 tabular-nums">
                   {formatPaiseToInr(summary.totals.totalUnbilledDeliveredAmountPaise)}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                  {summary.totals.totalPreCutoverExcludedCount} pre-cutover excl.
+                  {t('finance:invoices.monthly.summary.kpi.preCutoverExcl', {
+                    count: summary.totals.totalPreCutoverExcludedCount,
+                  })}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3.5 col-span-2 sm:col-span-1">
                 <p className="text-[11px] font-medium text-slate-500">
-                  Total Billed
+                  {t('finance:invoices.monthly.summary.kpi.totalBilled')}
                 </p>
                 <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                   {formatPaiseToInr(summary.totals.totalPostedInvoiceAmountPaise)}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  {billingMonth} posted bills
+                  {t('finance:invoices.monthly.summary.kpi.postedBillsSub', {
+                    month: billingMonth,
+                  })}
                 </p>
               </div>
             </div>
@@ -735,7 +799,7 @@ export function MonthlyInvoicesPage() {
                 <span>
                   {completenessQuery.error instanceof Error
                     ? completenessQuery.error.message
-                    : 'Unable to verify monthly delivery completeness.'}
+                    : t('finance:invoices.monthly.summary.completenessError')}
                 </span>
               </div>
               <button
@@ -744,7 +808,7 @@ export function MonthlyInvoicesPage() {
                 className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Retry</span>
+                <span>{t('common:actions.retry')}</span>
               </button>
             </div>
           )}
@@ -756,28 +820,35 @@ export function MonthlyInvoicesPage() {
                   <p className="font-semibold flex items-center gap-1.5">
                     <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
                     <span>
-                      {completenessQuery.data.missingOccurrencesCount} expected
-                      delivery occurrence(s) missing in {billingMonth} (checked
-                      through {completenessQuery.data.checkedThroughDate})
+                      {t('finance:invoices.monthly.summary.missingTitle', {
+                        count: completenessQuery.data.missingOccurrencesCount,
+                        month: billingMonth,
+                        date: completenessQuery.data.checkedThroughDate,
+                      })}
                     </span>
                   </p>
                   <Link
                     to="/shop/deliveries"
                     className="font-semibold text-amber-950 underline"
                   >
-                    Reconcile Daily Deliveries
+                    {t(
+                      'finance:invoices.monthly.summary.reconcileDeliveriesLink'
+                    )}
                   </Link>
                 </div>
                 <p className="text-amber-900">
-                  Monthly bills and period closing are blocked for affected
-                  customers until missing dates are generated or suppressed:{' '}
+                  {t('finance:invoices.monthly.summary.missingBodyPrefix')}{' '}
                   {completenessQuery.data.customersWithMissingDeliveries
                     .slice(0, 5)
                     .map((c) => `${c.fullName} (${c.missingCount})`)
                     .join(', ')}
                   {completenessQuery.data.customersWithMissingDeliveries.length >
                   5
-                    ? ` +${completenessQuery.data.customersWithMissingDeliveries.length - 5} more`
+                    ? t('finance:invoices.monthly.summary.missingMoreSuffix', {
+                        count:
+                          completenessQuery.data.customersWithMissingDeliveries
+                            .length - 5,
+                      })
                     : ''}
                   .
                 </p>
@@ -790,10 +861,12 @@ export function MonthlyInvoicesPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Customer Billing Readiness ({billingMonth})
+                {t('finance:invoices.monthly.readiness.title', {
+                  month: billingMonth,
+                })}
               </h2>
               <p className="text-xs text-slate-600">
-                Preview itemized calendar-month totals before posting bills or creating supplemental bills.
+                {t('finance:invoices.monthly.readiness.subtitle')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -803,7 +876,9 @@ export function MonthlyInvoicesPage() {
                   type="search"
                   value={readinessSearch}
                   onChange={(e) => setReadinessSearch(e.target.value)}
-                  placeholder="Search customer..."
+                  placeholder={t(
+                    'finance:invoices.monthly.readiness.searchPlaceholder'
+                  )}
                   className="min-h-[38px] rounded-xl border border-slate-300 pl-9 pr-3 text-xs w-48"
                 />
               </div>
@@ -812,18 +887,40 @@ export function MonthlyInvoicesPage() {
                 onChange={(e) => setReadinessFilter(e.target.value)}
                 className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs bg-white"
               >
-                <option value="ALL">All Statuses</option>
-                <option value="READY">Ready to Bill</option>
-                <option value="SUPPLEMENTAL_CANDIDATE">Supplemental Ready</option>
-                <option value="ALREADY_INVOICED">Already Invoiced</option>
-                <option value="BLOCKED_PENDING">Blocked Pending</option>
-                <option value="BLOCKED_UNRESOLVED_RATE">Blocked Missing Rate</option>
+                <option value="ALL">
+                  {t('finance:invoices.monthly.readiness.filters.ALL')}
+                </option>
+                <option value="READY">
+                  {t('finance:invoices.monthly.readiness.filters.READY')}
+                </option>
+                <option value="SUPPLEMENTAL_CANDIDATE">
+                  {t(
+                    'finance:invoices.monthly.readiness.filters.SUPPLEMENTAL_CANDIDATE'
+                  )}
+                </option>
+                <option value="ALREADY_INVOICED">
+                  {t(
+                    'finance:invoices.monthly.readiness.filters.ALREADY_INVOICED'
+                  )}
+                </option>
+                <option value="BLOCKED_PENDING">
+                  {t(
+                    'finance:invoices.monthly.readiness.filters.BLOCKED_PENDING'
+                  )}
+                </option>
+                <option value="BLOCKED_UNRESOLVED_RATE">
+                  {t(
+                    'finance:invoices.monthly.readiness.filters.BLOCKED_UNRESOLVED_RATE'
+                  )}
+                </option>
               </select>
             </div>
           </div>
 
           {summaryQuery.isLoading && (
-            <LoadingState label="Checking month billing readiness" />
+            <LoadingState
+              label={t('finance:invoices.monthly.readiness.loading')}
+            />
           )}
 
           {summaryQuery.isError && (
@@ -834,7 +931,7 @@ export function MonthlyInvoicesPage() {
               <span>
                 {summaryQuery.error instanceof Error
                   ? summaryQuery.error.message
-                  : 'Unable to load billing readiness.'}
+                  : t('finance:invoices.monthly.readiness.loadError')}
               </span>
               <button
                 type="button"
@@ -842,15 +939,17 @@ export function MonthlyInvoicesPage() {
                 className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Retry</span>
+                <span>{t('common:actions.retry')}</span>
               </button>
             </div>
           )}
 
           {summary && filteredCustomers.length === 0 && (
             <EmptyState
-              title="No matching customer activity for this month"
-              description="Try clearing your search or selecting another billing month."
+              title={t('finance:invoices.monthly.readiness.emptyTitle')}
+              description={t(
+                'finance:invoices.monthly.readiness.emptyDescription'
+              )}
             />
           )}
 
@@ -859,23 +958,36 @@ export function MonthlyInvoicesPage() {
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-3.5 py-2.5 font-semibold">Customer</th>
-                    <th className="px-3.5 py-2.5 font-semibold">Status</th>
-                    <th className="px-3.5 py-2.5 font-semibold text-right">
-                      Delivered / Blocked
+                    <th className="px-3.5 py-2.5 font-semibold">
+                      {t('finance:invoices.monthly.readiness.table.customer')}
+                    </th>
+                    <th className="px-3.5 py-2.5 font-semibold">
+                      {t('finance:invoices.monthly.readiness.table.status')}
                     </th>
                     <th className="px-3.5 py-2.5 font-semibold text-right">
-                      Unbilled Value
+                      {t(
+                        'finance:invoices.monthly.readiness.table.deliveredBlocked'
+                      )}
                     </th>
-                    <th className="px-3.5 py-2.5 font-semibold">Regular Bill</th>
                     <th className="px-3.5 py-2.5 font-semibold text-right">
-                      Actions
+                      {t(
+                        'finance:invoices.monthly.readiness.table.unbilledValue'
+                      )}
+                    </th>
+                    <th className="px-3.5 py-2.5 font-semibold">
+                      {t('finance:invoices.monthly.readiness.table.regularBill')}
+                    </th>
+                    <th className="px-3.5 py-2.5 font-semibold text-right">
+                      {t('finance:invoices.monthly.readiness.table.actions')}
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredCustomers.map((row) => {
-                    const meta = formatEligibilityLabel(row.eligibilityStatus);
+                    const meta = formatEligibilityLabel(
+                      row.eligibilityStatus,
+                      t
+                    );
                     return (
                       <tr key={row.customerId} className="hover:bg-slate-50/70">
                         <td className="px-3.5 py-2.5">
@@ -893,15 +1005,24 @@ export function MonthlyInvoicesPage() {
                           <span className={meta.className}>{meta.label}</span>
                           {row.preCutoverExcludedCount > 0 && (
                             <p className="text-[11px] text-slate-500 tabular-nums">
-                              {row.preCutoverExcludedCount} pre-cutover excl.
+                              {t('finance:invoices.monthly.readiness.preCutoverRow', {
+                                count: row.preCutoverExcludedCount,
+                              })}
                             </p>
                           )}
                         </td>
                         <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-slate-700">
-                          <div>{row.unlockedDeliveredCount} unbilled</div>
+                          <div>
+                            {t('finance:invoices.monthly.readiness.unbilledRow', {
+                              count: row.unlockedDeliveredCount,
+                            })}
+                          </div>
                           {(row.pendingCount > 0 || row.rateUnavailableCount > 0) && (
                             <div className="text-[11px] text-red-700">
-                              {row.pendingCount} pend · {row.rateUnavailableCount} no-rate
+                              {t('finance:invoices.monthly.readiness.blockedRow', {
+                                pending: row.pendingCount,
+                                noRate: row.rateUnavailableCount,
+                              })}
                             </div>
                           )}
                         </td>
@@ -914,14 +1035,17 @@ export function MonthlyInvoicesPage() {
                               to={`/shop/invoices/${row.regularInvoiceId}`}
                               className="text-teal-700 font-semibold hover:underline"
                             >
-                              {row.regularInvoiceNumber ?? 'View Bill'}
+                              {row.regularInvoiceNumber ??
+                                t('finance:invoices.monthly.readiness.viewBill')}
                             </Link>
                           ) : (
                             <span className="text-slate-400">—</span>
                           )}
                           {row.supplementalInvoicesCount > 0 && (
                             <p className="text-[11px] text-slate-500">
-                              +{row.supplementalInvoicesCount} supp.
+                              {t('finance:invoices.monthly.readiness.suppSuffix', {
+                                count: row.supplementalInvoicesCount,
+                              })}
                             </p>
                           )}
                         </td>
@@ -944,8 +1068,12 @@ export function MonthlyInvoicesPage() {
                                   {summary.isMonthCompleted &&
                                   !isReadOnly &&
                                   !isPeriodClosed
-                                    ? 'Preview / Bill'
-                                    : 'Preview'}
+                                    ? t(
+                                        'finance:invoices.monthly.readiness.previewBill'
+                                      )
+                                    : t(
+                                        'finance:invoices.monthly.readiness.preview'
+                                      )}
                                 </span>
                               </button>
                             )}
@@ -964,7 +1092,9 @@ export function MonthlyInvoicesPage() {
                                   className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                                 >
                                   <Eye className="h-3.5 w-3.5" />
-                                  <span>PDF</span>
+                                  <span>
+                                    {t('finance:invoices.monthly.readiness.pdfBtn')}
+                                  </span>
                                 </button>
                                 <button
                                   type="button"
@@ -975,14 +1105,24 @@ export function MonthlyInvoicesPage() {
                                       row.regularInvoiceNumber
                                     )
                                   }
-                                  aria-label={`Download PDF for ${row.regularInvoiceNumber ?? row.fullName}`}
+                                  aria-label={t(
+                                    'finance:invoices.monthly.readiness.downloadPdfAria',
+                                    {
+                                      target:
+                                        row.regularInvoiceNumber ?? row.fullName,
+                                    }
+                                  )}
                                   className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap cursor-pointer"
                                 >
                                   <Download className="h-3.5 w-3.5" />
                                   <span>
                                     {downloadingPdfId === row.regularInvoiceId
-                                      ? '...'
-                                      : 'Save'}
+                                      ? t(
+                                          'finance:invoices.monthly.readiness.savingBtn'
+                                        )
+                                      : t(
+                                          'finance:invoices.monthly.readiness.saveBtn'
+                                        )}
                                   </span>
                                 </button>
                                 <button
@@ -991,14 +1131,31 @@ export function MonthlyInvoicesPage() {
                                     setWhatsappTarget({
                                       type: 'MONTHLY_INVOICE',
                                       invoiceId: row.regularInvoiceId!,
-                                      titleHint: `Share ${row.regularInvoiceNumber ?? row.fullName}`,
+                                      titleHint: t(
+                                        'finance:invoices.monthly.readiness.shareTitleHint',
+                                        {
+                                          target:
+                                            row.regularInvoiceNumber ??
+                                            row.fullName,
+                                        }
+                                      ),
                                     })
                                   }
-                                  aria-label={`Share ${row.regularInvoiceNumber ?? row.fullName} on WhatsApp`}
+                                  aria-label={t(
+                                    'finance:invoices.monthly.readiness.shareWhatsappAria',
+                                    {
+                                      target:
+                                        row.regularInvoiceNumber ?? row.fullName,
+                                    }
+                                  )}
                                   className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                                 >
                                   <MessageCircle className="h-3.5 w-3.5" />
-                                  <span>WhatsApp</span>
+                                  <span>
+                                    {t(
+                                      'finance:invoices.monthly.readiness.whatsappBtn'
+                                    )}
+                                  </span>
                                 </button>
                               </>
                             )}
@@ -1019,7 +1176,11 @@ export function MonthlyInvoicesPage() {
                                   className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-amber-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-800 whitespace-nowrap cursor-pointer"
                                 >
                                   <FilePlus2 className="h-3.5 w-3.5" />
-                                  <span>Supplemental</span>
+                                  <span>
+                                    {t(
+                                      'finance:invoices.monthly.readiness.supplementalBtn'
+                                    )}
+                                  </span>
                                 </button>
                               )}
                           </div>
@@ -1042,7 +1203,7 @@ export function MonthlyInvoicesPage() {
             <span>
               {bulkJobsQuery.error instanceof Error
                 ? bulkJobsQuery.error.message
-                : 'Unable to load bulk billing runs.'}
+                : t('finance:invoices.monthly.bulkJobs.loadError')}
             </span>
             <button
               type="button"
@@ -1050,7 +1211,7 @@ export function MonthlyInvoicesPage() {
               className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Retry</span>
+              <span>{t('common:actions.retry')}</span>
             </button>
           </section>
         )}
@@ -1058,7 +1219,9 @@ export function MonthlyInvoicesPage() {
         {bulkJobsQuery.data && bulkJobsQuery.data.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
             <h2 className="text-sm font-semibold text-slate-900">
-              Bulk Billing Runs ({billingMonth})
+              {t('finance:invoices.monthly.bulkJobs.title', {
+                month: billingMonth,
+              })}
             </h2>
             <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
               {bulkJobsQuery.data.map((job) => (
@@ -1068,14 +1231,24 @@ export function MonthlyInvoicesPage() {
                 >
                   <div>
                     <p className="font-mono font-semibold text-slate-900">
-                      {job.jobNumber} · {job.status}
+                      {job.jobNumber} ·{' '}
+                      {t(`finance:invoices.jobStatus.${job.status}`, {
+                        defaultValue: job.status,
+                      })}
                     </p>
                     <p className="text-slate-600 tabular-nums mt-0.5">
-                      Selected {job.totalSelected} · Generated {job.generatedCount} ·
-                      Already Billed {job.alreadyGeneratedCount} · Skipped{' '}
-                      {job.skippedCount} · Failed {job.failedCount}
+                      {t('finance:invoices.monthly.bulkJobs.stats', {
+                        selected: job.totalSelected,
+                        generated: job.generatedCount,
+                        already: job.alreadyGeneratedCount,
+                        skipped: job.skippedCount,
+                        failed: job.failedCount,
+                      })}
                       {job.remainingCount > 0
-                        ? ` · Remaining ${job.remainingCount}`
+                        ? t(
+                            'finance:invoices.monthly.bulkJobs.remainingSuffix',
+                            { count: job.remainingCount }
+                          )
                         : ''}
                     </p>
                   </div>
@@ -1094,7 +1267,9 @@ export function MonthlyInvoicesPage() {
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           <span>
-                            {job.remainingCount > 0 ? 'Resume Batch' : 'Retry'}
+                            {job.remainingCount > 0
+                              ? t('finance:invoices.monthly.bulkJobs.resumeBatch')
+                              : t('common:actions.retry')}
                           </span>
                         </button>
                       )}
@@ -1109,7 +1284,7 @@ export function MonthlyInvoicesPage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-slate-900">
-              Invoices Ledger
+              {t('finance:invoices.monthly.ledger.title')}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
@@ -1122,7 +1297,11 @@ export function MonthlyInvoicesPage() {
                   }}
                   className="h-4 w-4 accent-teal-700"
                 />
-                <span>{billingMonth} only</span>
+                <span>
+                  {t('finance:invoices.monthly.ledger.monthOnly', {
+                    month: billingMonth,
+                  })}
+                </span>
               </label>
 
               <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
@@ -1135,7 +1314,7 @@ export function MonthlyInvoicesPage() {
                   }}
                   className="h-4 w-4 accent-teal-700"
                 />
-                <span>Overdue only</span>
+                <span>{t('finance:invoices.monthly.ledger.overdueOnly')}</span>
               </label>
 
               <select
@@ -1146,9 +1325,15 @@ export function MonthlyInvoicesPage() {
                 }}
                 className="min-h-[38px] rounded-xl border border-slate-300 px-2.5 text-xs bg-white"
               >
-                <option value="ALL">All Doc Status</option>
-                <option value="POSTED">Posted</option>
-                <option value="VOIDED">Voided</option>
+                <option value="ALL">
+                  {t('finance:invoices.monthly.ledger.docStatus.ALL')}
+                </option>
+                <option value="POSTED">
+                  {t('finance:invoices.monthly.ledger.docStatus.POSTED')}
+                </option>
+                <option value="VOIDED">
+                  {t('finance:invoices.monthly.ledger.docStatus.VOIDED')}
+                </option>
               </select>
 
               <select
@@ -1159,17 +1344,29 @@ export function MonthlyInvoicesPage() {
                 }}
                 className="min-h-[38px] rounded-xl border border-slate-300 px-2.5 text-xs bg-white"
               >
-                <option value="ALL">All Payment Status</option>
-                <option value="UNPAID">Unpaid</option>
-                <option value="PARTIALLY_PAID">Partially Paid</option>
-                <option value="PAID">Paid</option>
+                <option value="ALL">
+                  {t('finance:invoices.monthly.ledger.paymentStatus.ALL')}
+                </option>
+                <option value="UNPAID">
+                  {t('finance:invoices.monthly.ledger.paymentStatus.UNPAID')}
+                </option>
+                <option value="PARTIALLY_PAID">
+                  {t(
+                    'finance:invoices.monthly.ledger.paymentStatus.PARTIALLY_PAID'
+                  )}
+                </option>
+                <option value="PAID">
+                  {t('finance:invoices.monthly.ledger.paymentStatus.PAID')}
+                </option>
               </select>
 
               <input
                 type="search"
                 value={invoiceSearch}
                 onChange={(e) => setInvoiceSearch(e.target.value)}
-                placeholder="Search invoice # or customer..."
+                placeholder={t(
+                  'finance:invoices.monthly.ledger.searchPlaceholder'
+                )}
                 className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs w-48"
               />
             </div>
@@ -1196,12 +1393,14 @@ export function MonthlyInvoicesPage() {
                 className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>Retry</span>
+                <span>{t('common:actions.retry')}</span>
               </button>
             </div>
           )}
 
-          {invoicesQuery.isLoading && <LoadingState label="Loading invoices" />}
+          {invoicesQuery.isLoading && (
+            <LoadingState label={t('finance:invoices.monthly.ledger.loading')} />
+          )}
 
           {invoicesQuery.isError && (
             <div
@@ -1213,7 +1412,7 @@ export function MonthlyInvoicesPage() {
                 <span>
                   {invoicesQuery.error instanceof Error
                     ? invoicesQuery.error.message
-                    : 'Unable to load invoices ledger.'}
+                    : t('finance:invoices.monthly.ledger.loadError')}
                 </span>
               </div>
               <button
@@ -1222,15 +1421,17 @@ export function MonthlyInvoicesPage() {
                 className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Retry</span>
+                <span>{t('common:actions.retry')}</span>
               </button>
             </div>
           )}
 
           {invoicesQuery.data && invoicesQuery.data.items.length === 0 && (
             <EmptyState
-              title="No invoices found"
-              description="Adjust filters or generate monthly bills from Customer Billing Readiness above."
+              title={t('finance:invoices.monthly.ledger.emptyTitle')}
+              description={t(
+                'finance:invoices.monthly.ledger.emptyDescription'
+              )}
             />
           )}
 
@@ -1241,11 +1442,19 @@ export function MonthlyInvoicesPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-semibold text-slate-900 tabular-nums">
-                      {selectedInvoiceIds.length} selected
+                      {t(
+                        'finance:invoices.monthly.ledger.bulkDownload.selectedCount',
+                        { count: selectedInvoiceIds.length }
+                      )}
                     </span>
                     <span className="text-slate-500 tabular-nums">
-                      (max {bulkDownloadLimit} per download ·{' '}
-                      {invoicesQuery.data.pagination.total} matching)
+                      {t(
+                        'finance:invoices.monthly.ledger.bulkDownload.limitMeta',
+                        {
+                          limit: bulkDownloadLimit,
+                          total: invoicesQuery.data.pagination.total,
+                        }
+                      )}
                     </span>
                     <button
                       type="button"
@@ -1256,7 +1465,13 @@ export function MonthlyInvoicesPage() {
                       onClick={handleToggleSelectPage}
                       className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
                     >
-                      {allPageSelected ? 'Deselect Page' : 'Select Page'}
+                      {allPageSelected
+                        ? t(
+                            'finance:invoices.monthly.ledger.bulkDownload.deselectPage'
+                          )
+                        : t(
+                            'finance:invoices.monthly.ledger.bulkDownload.selectPage'
+                          )}
                     </button>
                     <button
                       type="button"
@@ -1268,11 +1483,19 @@ export function MonthlyInvoicesPage() {
                       className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
                     >
                       {isSelectingFiltered
-                        ? 'Selecting...'
+                        ? t(
+                            'finance:invoices.monthly.ledger.bulkDownload.selecting'
+                          )
                         : invoicesQuery.data.pagination.total >
                             bulkDownloadLimit
-                          ? `Select First ${bulkDownloadLimit} Filtered`
-                          : `Select All Filtered (${invoicesQuery.data.pagination.total})`}
+                          ? t(
+                              'finance:invoices.monthly.ledger.bulkDownload.selectFirstFiltered',
+                              { limit: bulkDownloadLimit }
+                            )
+                          : t(
+                              'finance:invoices.monthly.ledger.bulkDownload.selectAllFiltered',
+                              { total: invoicesQuery.data.pagination.total }
+                            )}
                     </button>
                     {selectedInvoiceIds.length > 0 && (
                       <button
@@ -1282,7 +1505,7 @@ export function MonthlyInvoicesPage() {
                         className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Clear</span>
+                        <span>{t('common:actions.clear')}</span>
                       </button>
                     )}
                   </div>
@@ -1303,8 +1526,12 @@ export function MonthlyInvoicesPage() {
                       <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {bulkDownloadFormatInFlight === 'COMBINED_PDF'
-                          ? 'Generating Combined PDF...'
-                          : 'Download Combined PDF'}
+                          ? t(
+                              'finance:invoices.monthly.ledger.bulkDownload.generatingCombinedPdf'
+                            )
+                          : t(
+                              'finance:invoices.monthly.ledger.bulkDownload.downloadCombinedPdf'
+                            )}
                       </span>
                     </button>
                     <button
@@ -1320,8 +1547,12 @@ export function MonthlyInvoicesPage() {
                       <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {bulkDownloadFormatInFlight === 'ZIP'
-                          ? 'Preparing ZIP...'
-                          : 'Download ZIP (Individual PDFs)'}
+                          ? t(
+                              'finance:invoices.monthly.ledger.bulkDownload.preparingZip'
+                            )
+                          : t(
+                              'finance:invoices.monthly.ledger.bulkDownload.downloadZip'
+                            )}
                       </span>
                     </button>
                     {bulkDownloadFormatInFlight && (
@@ -1331,7 +1562,7 @@ export function MonthlyInvoicesPage() {
                         className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Cancel</span>
+                        <span>{t('common:actions.cancel')}</span>
                       </button>
                     )}
                   </div>
@@ -1348,10 +1579,13 @@ export function MonthlyInvoicesPage() {
                         aria-hidden="true"
                       />
                       <span>
-                        You selected {selectedInvoiceIds.length} invoices,
-                        which exceeds the single-batch limit of{' '}
-                        {bulkDownloadLimit}. Trim to {bulkDownloadLimit} or
-                        narrow your filters to download in batches.
+                        {t(
+                          'finance:invoices.monthly.ledger.bulkDownload.limitWarning',
+                          {
+                            count: selectedInvoiceIds.length,
+                            limit: bulkDownloadLimit,
+                          }
+                        )}
                       </span>
                     </div>
                     <button
@@ -1359,7 +1593,10 @@ export function MonthlyInvoicesPage() {
                       onClick={handleTrimSelectionToLimit}
                       className="inline-flex min-h-[30px] items-center rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 cursor-pointer"
                     >
-                      Trim to {bulkDownloadLimit}
+                      {t(
+                        'finance:invoices.monthly.ledger.bulkDownload.trimToLimit',
+                        { limit: bulkDownloadLimit }
+                      )}
                     </button>
                   </div>
                 )}
@@ -1402,7 +1639,9 @@ export function MonthlyInvoicesPage() {
                     <button
                       type="button"
                       onClick={() => setBulkDownloadFeedback(null)}
-                      aria-label="Dismiss download message"
+                      aria-label={t(
+                        'finance:invoices.monthly.ledger.bulkDownload.dismissMsgAria'
+                      )}
                       className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1427,29 +1666,47 @@ export function MonthlyInvoicesPage() {
                             }
                           }}
                           onChange={handleToggleSelectPage}
-                          aria-label="Select all invoices on this page"
+                          aria-label={t(
+                            'finance:invoices.monthly.ledger.table.selectPageAria'
+                          )}
                           className="h-4 w-4 accent-teal-700 cursor-pointer"
                         />
                       </th>
-                      <th className="px-3.5 py-2.5 font-semibold">Bill #</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Customer</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Month</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Due Date</th>
-                      <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Total
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.monthly.ledger.table.billHash')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.monthly.ledger.table.customer')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.monthly.ledger.table.month')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.monthly.ledger.table.dueDate')}
                       </th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Remaining
+                        {t('finance:invoices.monthly.ledger.table.total')}
                       </th>
-                      <th className="px-3.5 py-2.5 font-semibold">Status</th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Actions
+                        {t('finance:invoices.monthly.ledger.table.remaining')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.monthly.ledger.table.status')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold text-right">
+                        {t('finance:invoices.monthly.ledger.table.actions')}
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {invoicesQuery.data.items.map((inv) => {
                       const isSelected = selectedIdSet.has(inv._id);
+                      const customerName =
+                        inv.customerSnapshot?.fullName ??
+                        t(
+                          'finance:invoices.monthly.ledger.table.customerFallback'
+                        );
+                      const billRef = inv.invoiceNumber ?? inv._id.slice(-6);
                       return (
                       <tr
                         key={inv._id}
@@ -1466,7 +1723,13 @@ export function MonthlyInvoicesPage() {
                             onChange={() =>
                               handleToggleInvoiceSelection(inv._id)
                             }
-                            aria-label={`Select invoice ${inv.invoiceNumber ?? inv._id.slice(-6)} for ${inv.customerSnapshot?.fullName ?? 'Customer'}`}
+                            aria-label={t(
+                              'finance:invoices.monthly.ledger.table.selectInvoiceAria',
+                              {
+                                bill: billRef,
+                                customer: customerName,
+                              }
+                            )}
                             className="h-4 w-4 accent-teal-700 cursor-pointer"
                           />
                         </td>
@@ -1475,12 +1738,16 @@ export function MonthlyInvoicesPage() {
                             to={`/shop/invoices/${inv._id}`}
                             className="font-semibold text-teal-700 hover:underline"
                           >
-                            {inv.invoiceNumber ?? inv._id.slice(-6)}
+                            {billRef}
                           </Link>
                           <p className="text-[11px] text-slate-500">
                             {inv.invoiceType === 'SUPPLEMENTAL'
-                              ? 'Supplemental'
-                              : 'Monthly Bill'}
+                              ? t(
+                                  'finance:invoices.monthly.ledger.table.supplementalType'
+                                )
+                              : t(
+                                  'finance:invoices.monthly.ledger.table.monthlyBillType'
+                                )}
                           </p>
                         </td>
                         <td className="px-3.5 py-2.5">
@@ -1488,7 +1755,7 @@ export function MonthlyInvoicesPage() {
                             to={`/shop/customers/${inv.customerId}`}
                             className="font-semibold text-slate-900 hover:text-teal-700"
                           >
-                            {inv.customerSnapshot?.fullName ?? 'Customer'}
+                            {customerName}
                           </Link>
                           <p className="font-mono text-[11px] text-slate-500">
                             {inv.customerSnapshot?.customerCode ?? '—'}
@@ -1509,7 +1776,10 @@ export function MonthlyInvoicesPage() {
                           </span>
                           {inv.isOverdue && (
                             <p className="text-[11px] text-red-700">
-                              {inv.daysOverdue}d overdue
+                              {t(
+                                'finance:invoices.monthly.ledger.table.daysOverdue',
+                                { days: inv.daysOverdue }
+                              )}
                             </p>
                           )}
                         </td>
@@ -1524,19 +1794,21 @@ export function MonthlyInvoicesPage() {
                         <td className="px-3.5 py-2.5">
                           {inv.invoiceStatus === 'VOIDED' ? (
                             <span className="font-semibold text-slate-500">
-                              Voided
+                              {t('finance:invoices.invoiceStatus.VOIDED')}
                             </span>
                           ) : inv.paymentStatus === 'PAID' ? (
                             <span className="font-semibold text-emerald-700">
-                              Paid
+                              {t('finance:invoices.paymentStatus.PAID')}
                             </span>
                           ) : inv.paymentStatus === 'PARTIALLY_PAID' ? (
                             <span className="font-semibold text-amber-700">
-                              Partial
+                              {t(
+                                'finance:invoices.monthly.ledger.table.partialShort'
+                              )}
                             </span>
                           ) : (
                             <span className="font-semibold text-red-700">
-                              Unpaid
+                              {t('finance:invoices.paymentStatus.UNPAID')}
                             </span>
                           )}
                         </td>
@@ -1548,14 +1820,18 @@ export function MonthlyInvoicesPage() {
                                 setPdfModalTarget({
                                   invoiceId: inv._id,
                                   invoiceNumber: inv.invoiceNumber,
-                                  customerName: inv.customerSnapshot?.fullName ?? 'Customer',
+                                  customerName,
                                   billingMonth: inv.billingMonth,
                                 })
                               }
                               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                             >
                               <Eye className="h-3.5 w-3.5" />
-                              <span>Preview PDF</span>
+                              <span>
+                                {t(
+                                  'finance:invoices.monthly.ledger.table.previewPdfBtn'
+                                )}
+                              </span>
                             </button>
                             <button
                               type="button"
@@ -1571,8 +1847,10 @@ export function MonthlyInvoicesPage() {
                               <Download className="h-3.5 w-3.5" />
                               <span>
                                 {downloadingPdfId === inv._id
-                                  ? 'Downloading...'
-                                  : 'PDF'}
+                                  ? t('common:actions.downloading')
+                                  : t(
+                                      'finance:invoices.monthly.readiness.pdfBtn'
+                                    )}
                               </span>
                             </button>
                             <button
@@ -1581,16 +1859,23 @@ export function MonthlyInvoicesPage() {
                                 setPdfModalTarget({
                                   invoiceId: inv._id,
                                   invoiceNumber: inv.invoiceNumber,
-                                  customerName: inv.customerSnapshot?.fullName ?? 'Customer',
+                                  customerName,
                                   billingMonth: inv.billingMonth,
                                   autoPrint: true,
                                 })
                               }
-                              aria-label={`Print A4 ${inv.invoiceNumber ?? ''}`}
+                              aria-label={t(
+                                'finance:invoices.monthly.ledger.table.printAria',
+                                { bill: inv.invoiceNumber ?? '' }
+                              )}
                               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                             >
                               <Printer className="h-3.5 w-3.5" />
-                              <span>Print</span>
+                              <span>
+                                {t(
+                                  'finance:invoices.monthly.ledger.table.printBtn'
+                                )}
+                              </span>
                             </button>
                             {inv.invoiceStatus === 'POSTED' && (
                               <button
@@ -1599,14 +1884,27 @@ export function MonthlyInvoicesPage() {
                                   setWhatsappTarget({
                                     type: 'MONTHLY_INVOICE',
                                     invoiceId: inv._id,
-                                    titleHint: `Share ${inv.invoiceNumber ?? inv.customerSnapshot?.fullName ?? 'Monthly Bill'}`,
+                                    titleHint: t(
+                                      'finance:invoices.monthly.readiness.shareTitleHint',
+                                      {
+                                        target:
+                                          inv.invoiceNumber ?? customerName,
+                                      }
+                                    ),
                                   })
                                 }
-                                aria-label={`Share ${inv.invoiceNumber ?? ''} on WhatsApp`}
+                                aria-label={t(
+                                  'finance:invoices.monthly.readiness.shareWhatsappAria',
+                                  { target: inv.invoiceNumber ?? '' }
+                                )}
                                 className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                               >
                                 <MessageCircle className="h-3.5 w-3.5" />
-                                <span>WhatsApp</span>
+                                <span>
+                                  {t(
+                                    'finance:invoices.monthly.readiness.whatsappBtn'
+                                  )}
+                                </span>
                               </button>
                             )}
                           </div>
@@ -1622,6 +1920,10 @@ export function MonthlyInvoicesPage() {
               <div className="md:hidden space-y-3">
                 {invoicesQuery.data.items.map((inv) => {
                   const isSelected = selectedIdSet.has(inv._id);
+                  const customerName =
+                    inv.customerSnapshot?.fullName ??
+                    t('finance:invoices.monthly.ledger.table.customerFallback');
+                  const billRef = inv.invoiceNumber ?? inv._id.slice(-6);
                   return (
                   <div
                     key={inv._id}
@@ -1639,7 +1941,13 @@ export function MonthlyInvoicesPage() {
                           onChange={() =>
                             handleToggleInvoiceSelection(inv._id)
                           }
-                          aria-label={`Select invoice ${inv.invoiceNumber ?? inv._id.slice(-6)} for ${inv.customerSnapshot?.fullName ?? 'Customer'}`}
+                          aria-label={t(
+                            'finance:invoices.monthly.ledger.table.selectInvoiceAria',
+                            {
+                              bill: billRef,
+                              customer: customerName,
+                            }
+                          )}
                           className="mt-1 h-4 w-4 accent-teal-700 cursor-pointer shrink-0"
                         />
                         <div>
@@ -1647,10 +1955,10 @@ export function MonthlyInvoicesPage() {
                             to={`/shop/invoices/${inv._id}`}
                             className="font-mono font-bold text-teal-700 hover:underline"
                           >
-                            {inv.invoiceNumber ?? inv._id.slice(-6)}
+                            {billRef}
                           </Link>
                           <p className="font-semibold text-slate-900 mt-0.5">
-                            {inv.customerSnapshot?.fullName ?? 'Customer'}
+                            {customerName}
                           </p>
                           <p className="font-mono text-[11px] text-slate-500">
                             {inv.customerSnapshot?.customerCode ?? '—'} · {inv.billingMonth}
@@ -1662,24 +1970,41 @@ export function MonthlyInvoicesPage() {
                           {formatPaiseToInr(inv.invoiceTotalPaise)}
                         </p>
                         <p className="text-[11px] text-slate-600">
-                          Due {inv.dueDate}
+                          {t(
+                            'finance:invoices.monthly.ledger.table.dueMobile',
+                            { date: inv.dueDate }
+                          )}
                         </p>
                         <p className="mt-0.5 font-sans">
                           {inv.invoiceStatus === 'VOIDED' ? (
                             <span className="font-semibold text-slate-500">
-                              Voided
+                              {t('finance:invoices.invoiceStatus.VOIDED')}
                             </span>
                           ) : inv.paymentStatus === 'PAID' ? (
                             <span className="font-semibold text-emerald-700">
-                              Paid
+                              {t('finance:invoices.paymentStatus.PAID')}
                             </span>
                           ) : inv.paymentStatus === 'PARTIALLY_PAID' ? (
                             <span className="font-semibold text-amber-700">
-                              Partial ({formatPaiseToInr(inv.remainingAmountPaise)})
+                              {t(
+                                'finance:invoices.monthly.ledger.table.partialWithAmt',
+                                {
+                                  amount: formatPaiseToInr(
+                                    inv.remainingAmountPaise
+                                  ),
+                                }
+                              )}
                             </span>
                           ) : (
                             <span className="font-semibold text-red-700">
-                              Unpaid ({formatPaiseToInr(inv.remainingAmountPaise)})
+                              {t(
+                                'finance:invoices.monthly.ledger.table.unpaidWithAmt',
+                                {
+                                  amount: formatPaiseToInr(
+                                    inv.remainingAmountPaise
+                                  ),
+                                }
+                              )}
                             </span>
                           )}
                         </p>
@@ -1693,14 +2018,16 @@ export function MonthlyInvoicesPage() {
                           setPdfModalTarget({
                             invoiceId: inv._id,
                             invoiceNumber: inv.invoiceNumber,
-                            customerName: inv.customerSnapshot?.fullName ?? 'Customer',
+                            customerName,
                             billingMonth: inv.billingMonth,
                           })
                         }
                         className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <Eye className="h-3.5 w-3.5" />
-                        <span>Preview</span>
+                        <span>
+                          {t('finance:invoices.monthly.readiness.preview')}
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -1715,7 +2042,9 @@ export function MonthlyInvoicesPage() {
                       >
                         <Download className="h-3.5 w-3.5" />
                         <span>
-                          {downloadingPdfId === inv._id ? 'Saving...' : 'PDF'}
+                          {downloadingPdfId === inv._id
+                            ? t('common:actions.saving')
+                            : t('finance:invoices.monthly.readiness.pdfBtn')}
                         </span>
                       </button>
                       {inv.invoiceStatus === 'POSTED' && (
@@ -1725,20 +2054,29 @@ export function MonthlyInvoicesPage() {
                             setWhatsappTarget({
                               type: 'MONTHLY_INVOICE',
                               invoiceId: inv._id,
-                              titleHint: `Share ${inv.invoiceNumber ?? inv.customerSnapshot?.fullName ?? 'Monthly Bill'}`,
+                              titleHint: t(
+                                'finance:invoices.monthly.readiness.shareTitleHint',
+                                { target: inv.invoiceNumber ?? customerName }
+                              ),
                             })
                           }
                           className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
-                          <span>WhatsApp</span>
+                          <span>
+                            {t(
+                              'finance:invoices.monthly.readiness.whatsappBtn'
+                            )}
+                          </span>
                         </button>
                       )}
                       <Link
                         to={`/shop/invoices/${inv._id}`}
                         className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
-                        <span>Open Bill</span>
+                        <span>
+                          {t('finance:invoices.monthly.ledger.table.openBill')}
+                        </span>
                       </Link>
                     </div>
                   </div>
@@ -1749,9 +2087,11 @@ export function MonthlyInvoicesPage() {
               {invoicesQuery.data.pagination.totalPages > 1 && (
                 <div className="flex items-center justify-between pt-2 text-xs text-slate-600">
                   <span className="tabular-nums">
-                    Page {invoicesQuery.data.pagination.page} of{' '}
-                    {invoicesQuery.data.pagination.totalPages} (
-                    {invoicesQuery.data.pagination.total} bills)
+                    {t('finance:invoices.monthly.ledger.table.pagination', {
+                      page: invoicesQuery.data.pagination.page,
+                      totalPages: invoicesQuery.data.pagination.totalPages,
+                      total: invoicesQuery.data.pagination.total,
+                    })}
                   </span>
                   <div className="flex gap-2">
                     <button
@@ -1760,7 +2100,7 @@ export function MonthlyInvoicesPage() {
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                       className="min-h-[36px] rounded-lg border border-slate-300 px-3 font-semibold disabled:opacity-40 cursor-pointer"
                     >
-                      Previous
+                      {t('finance:invoices.monthly.ledger.table.previous')}
                     </button>
                     <button
                       type="button"
@@ -1768,7 +2108,7 @@ export function MonthlyInvoicesPage() {
                       onClick={() => setPage((p) => p + 1)}
                       className="min-h-[36px] rounded-lg border border-slate-300 px-3 font-semibold disabled:opacity-40 cursor-pointer"
                     >
-                      Next
+                      {t('finance:invoices.monthly.ledger.table.next')}
                     </button>
                   </div>
                 </div>
@@ -1812,7 +2152,9 @@ export function MonthlyInvoicesPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Close Billing Period ({billingMonth})
+                {t('finance:invoices.monthly.closeModal.title', {
+                  month: billingMonth,
+                })}
               </h3>
               <button
                 type="button"
@@ -1823,22 +2165,22 @@ export function MonthlyInvoicesPage() {
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              Closing freezes deliveries, rates, bills, and financial edits for{' '}
-              <span className="font-mono font-semibold">{billingMonth}</span>.
-              This fails safely if any pending deliveries, missing expected
-              deliveries, incomplete bulk billing jobs, missing rates, unbilled
-              delivered items, or financial reconciliation errors remain.
+              {t('finance:invoices.monthly.closeModal.descriptionPrefix')}{' '}
+              <span className="font-mono font-semibold">{billingMonth}</span>.{' '}
+              {t('finance:invoices.monthly.closeModal.descriptionSuffix')}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Closing Notes (optional)
+                {t('finance:invoices.monthly.closeModal.notesLabel')}
               </label>
               <input
                 type="text"
                 maxLength={300}
                 value={closeNotes}
                 onChange={(e) => setCloseNotes(e.target.value)}
-                placeholder="e.g., Monthly books verified and closed"
+                placeholder={t(
+                  'finance:invoices.monthly.closeModal.notesPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
@@ -1850,7 +2192,9 @@ export function MonthlyInvoicesPage() {
                 className="mt-0.5 h-4 w-4 accent-teal-700"
               />
               <span>
-                I confirm {billingMonth} billing is complete and ready to close.
+                {t('finance:invoices.monthly.closeModal.confirmLabel', {
+                  month: billingMonth,
+                })}
               </span>
             </label>
             <div className="flex justify-end gap-2">
@@ -1859,14 +2203,16 @@ export function MonthlyInvoicesPage() {
                 onClick={() => setCloseModalOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={!closeConfirm || closePeriodMutation.isPending}
                 className="min-h-[40px] rounded-xl bg-amber-700 px-4 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-50 cursor-pointer"
               >
-                {closePeriodMutation.isPending ? 'Closing...' : 'Close Period'}
+                {closePeriodMutation.isPending
+                  ? t('finance:invoices.monthly.closeModal.closing')
+                  : t('finance:invoices.monthly.closeModal.submit')}
               </button>
             </div>
           </form>
@@ -1888,7 +2234,9 @@ export function MonthlyInvoicesPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Reopen Billing Period ({billingMonth})
+                {t('finance:invoices.monthly.reopenModal.title', {
+                  month: billingMonth,
+                })}
               </h3>
               <button
                 type="button"
@@ -1900,7 +2248,7 @@ export function MonthlyInvoicesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reason for Reopening *
+                {t('finance:invoices.monthly.reopenModal.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -1909,7 +2257,9 @@ export function MonthlyInvoicesPage() {
                 maxLength={300}
                 value={reopenReason}
                 onChange={(e) => setReopenReason(e.target.value)}
-                placeholder="e.g., Late customer delivery correction required"
+                placeholder={t(
+                  'finance:invoices.monthly.reopenModal.reasonPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
@@ -1919,7 +2269,7 @@ export function MonthlyInvoicesPage() {
                 onClick={() => setReopenModalOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
@@ -1930,8 +2280,8 @@ export function MonthlyInvoicesPage() {
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
               >
                 {reopenPeriodMutation.isPending
-                  ? 'Reopening...'
-                  : 'Reopen Period'}
+                  ? t('finance:invoices.monthly.reopenModal.reopening')
+                  : t('finance:invoices.monthly.reopenModal.submit')}
               </button>
             </div>
           </form>

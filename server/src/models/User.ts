@@ -1,7 +1,10 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
+  DEFAULT_LOCALE,
+  SUPPORTED_LOCALES,
   USER_ROLES,
   USER_STATUS,
+  type SupportedLocale,
   type UserRole,
   type UserStatus,
 } from '../constants/domain.ts';
@@ -15,6 +18,7 @@ export interface IUser extends Document {
   role: UserRole;
   shopId: Types.ObjectId | null;
   status: UserStatus;
+  preferredLocale?: SupportedLocale;
   mustChangePassword: boolean;
   tokenVersion: number;
   lastLoginAt: Date | null;
@@ -63,6 +67,12 @@ const userSchema = new Schema<IUser>(
       enum: Object.values(USER_STATUS),
       default: USER_STATUS.ACTIVE,
       required: true,
+    },
+    preferredLocale: {
+      type: String,
+      enum: SUPPORTED_LOCALES,
+      default: DEFAULT_LOCALE,
+      required: false,
     },
     mustChangePassword: {
       type: Boolean,

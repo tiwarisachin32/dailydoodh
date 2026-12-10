@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { History, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { LoadingState } from '../../components/LoadingState';
 import { customerSubscriptionApi } from '../../services/customerSubscriptionApi';
 import type { CustomerSubscriptionRecord } from '../../types/api';
@@ -19,6 +20,7 @@ export function SubscriptionHistoryModal({
   subscription,
   onClose,
 }: SubscriptionHistoryModalProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const historyQuery = useQuery({
     queryKey: ['subscription-history', subscription._id],
     queryFn: () => customerSubscriptionApi.getHistory(subscription._id),
@@ -44,17 +46,23 @@ export function SubscriptionHistoryModal({
                 id="sub-history-title"
                 className="text-base font-semibold text-slate-900"
               >
-                {subscription.subscriptionCode} Revision & Audit History
+                {t('shop:subscriptions.historyModal.title', {
+                  code: subscription.subscriptionCode,
+                })}
               </h2>
               <p className="text-xs text-slate-500">
-                {product?.name ?? 'Product'} · Preserved effective-dated timeline
+                {t('shop:subscriptions.historyModal.subtitle', {
+                  product:
+                    product?.name ??
+                    t('shop:subscriptions.overview.fallbacks.product'),
+                })}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -63,14 +71,14 @@ export function SubscriptionHistoryModal({
 
         <div className="p-5 space-y-5">
           {historyQuery.isLoading && (
-            <LoadingState label="Loading revision history" />
+            <LoadingState label={t('shop:subscriptions.historyModal.loading')} />
           )}
 
           {historyQuery.isError && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
               {historyQuery.error instanceof Error
                 ? historyQuery.error.message
-                : 'Unable to load subscription history.'}
+                : t('shop:subscriptions.historyModal.loadError')}
             </div>
           )}
 
@@ -78,10 +86,14 @@ export function SubscriptionHistoryModal({
             <>
               <section className="space-y-2.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Schedule Revisions ({revisions.length})
+                  {t('shop:subscriptions.historyModal.revisionsTitle', {
+                    count: revisions.length,
+                  })}
                 </h3>
                 {revisions.length === 0 ? (
-                  <p className="text-xs text-slate-500">No revisions recorded.</p>
+                  <p className="text-xs text-slate-500">
+                    {t('shop:subscriptions.historyModal.noRevisions')}
+                  </p>
                 ) : (
                   <div className="space-y-2.5">
                     {revisions.map((rev) => (
@@ -91,13 +103,20 @@ export function SubscriptionHistoryModal({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono font-bold text-slate-900">
-                            Revision #{rev.revisionNumber} · {rev.lifecycleStatus}
+                            {t('shop:subscriptions.historyModal.revisionNum', {
+                              num: rev.revisionNumber,
+                              status: t(`common:status.${rev.lifecycleStatus}`, {
+                                defaultValue: rev.lifecycleStatus,
+                              }),
+                            })}
                           </span>
                           <span className="font-mono text-[11px] text-slate-600 tabular-nums">
                             {rev.effectiveFromDate} →{' '}
                             {rev.effectiveToDateExclusive
-                              ? `before ${rev.effectiveToDateExclusive}`
-                              : 'Ongoing'}
+                              ? t('shop:subscriptions.historyModal.beforeDate', {
+                                  date: rev.effectiveToDateExclusive,
+                                })
+                              : t('shop:subscriptions.historyModal.ongoing')}
                           </span>
                         </div>
                         <p className="text-slate-800">
@@ -107,29 +126,38 @@ export function SubscriptionHistoryModal({
                                 product.baseUnit,
                                 product.displayUnit
                               )
-                            : `${rev.quantityBase} base`}{' '}
+                            : t('shop:subscriptions.historyModal.baseQuantityFallback', {
+                                qty: rev.quantityBase,
+                              })}{' '}
                           ·{' '}
                           {formatFrequencyLabel(
                             rev.frequency,
                             rev.selectedWeekdays,
                             rev.intervalDays
                           )}{' '}
-                          · {rev.deliveryShift}
+                          ·{' '}
+                          {t(`shop:staff.shifts.${rev.deliveryShift}`, {
+                            defaultValue: rev.deliveryShift,
+                          })}
                         </p>
                         <p className="text-slate-600">
-                          Pricing:{' '}
+                          {t('shop:subscriptions.historyModal.pricingPrefix')}{' '}
                           {rev.pricingMode === 'CUSTOMER_FIXED_RATE' &&
                           rev.fixedPricePaise &&
                           product
-                            ? `Customer Fixed (${formatRatePerUnit(
-                                rev.fixedPricePaise,
-                                product.baseUnit
-                              )})`
-                            : 'Standard Product Rate'}
+                            ? t('shop:subscriptions.historyModal.customerFixed', {
+                                rate: formatRatePerUnit(
+                                  rev.fixedPricePaise,
+                                  product.baseUnit
+                                ),
+                              })
+                            : t('shop:subscriptions.historyModal.standardRate')}
                         </p>
                         {rev.changeReason && (
                           <p className="text-slate-500">
-                            Reason: {rev.changeReason}
+                            {t('shop:subscriptions.historyModal.reasonPrefix', {
+                              reason: rev.changeReason,
+                            })}
                           </p>
                         )}
                       </div>
@@ -140,11 +168,13 @@ export function SubscriptionHistoryModal({
 
               <section className="space-y-2.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Audit Log ({auditLogs.length})
+                  {t('shop:subscriptions.historyModal.auditTitle', {
+                    count: auditLogs.length,
+                  })}
                 </h3>
                 {auditLogs.length === 0 ? (
                   <p className="text-xs text-slate-500">
-                    No audit entries recorded.
+                    {t('shop:subscriptions.historyModal.noAudit')}
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">

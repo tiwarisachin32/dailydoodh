@@ -20,6 +20,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -34,6 +35,7 @@ import {
 import { OnboardingChecklistCard } from './OnboardingChecklistCard';
 
 export function ShopDashboardPage() {
+  const { t } = useTranslation('shop');
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['shop-dashboard'],
     queryFn: () => shopApi.getDashboard(),
@@ -46,14 +48,14 @@ export function ShopDashboardPage() {
   });
 
   return (
-    <AppShell title={data?.shop.shopName ?? 'Shop Overview'}>
-      {isLoading && <LoadingState label="Loading shop dashboard" />}
+    <AppShell title={data?.shop.shopName ?? t('dashboard.pageTitleFallback')}>
+      {isLoading && <LoadingState label={t('dashboard.loadingLabel')} />}
 
       {isError && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {error instanceof Error
             ? error.message
-            : 'Unable to load shop dashboard.'}
+            : t('dashboard.loadError')}
         </div>
       )}
 
@@ -78,12 +80,16 @@ export function ShopDashboardPage() {
                 <div>
                   <p className="font-semibold">
                     {data.subscriptionState.effectiveStatus === 'SUSPENDED'
-                      ? 'Shop Suspended'
+                      ? t('dashboard.alerts.shopSuspended')
                       : data.subscriptionState.isReadOnly
-                      ? 'Subscription Expired — Read-Only & Export Access'
+                      ? t('dashboard.alerts.expiredReadOnly')
                       : data.subscriptionState.effectiveStatus === 'GRACE_PERIOD'
-                      ? `Grace Period Active (${data.subscriptionState.graceDaysRemaining} days left)`
-                      : `Renewal Approaching (${data.subscriptionState.daysRemaining} days left)`}
+                      ? t('dashboard.alerts.gracePeriodActive', {
+                          days: data.subscriptionState.graceDaysRemaining,
+                        })
+                      : t('dashboard.alerts.renewalApproaching', {
+                          days: data.subscriptionState.daysRemaining,
+                        })}
                   </p>
                   <p className="mt-0.5 text-xs opacity-90">
                     {data.subscriptionState.reason}
@@ -94,14 +100,17 @@ export function ShopDashboardPage() {
                 to="/shop/subscription"
                 className="inline-flex min-h-[40px] items-center rounded-xl bg-white px-4 py-2 text-xs font-semibold text-slate-900 border border-slate-200 hover:bg-slate-50 whitespace-nowrap"
               >
-                View Subscription
+                {t('dashboard.alerts.viewSubscription')}
               </Link>
             </div>
           )}
 
           {/* Phase 5 Operational Alerts */}
           {data.operationalAlerts && data.operationalAlerts.length > 0 && (
-            <section className="space-y-2.5" aria-label="Operational Alerts">
+            <section
+              className="space-y-2.5"
+              aria-label={t('dashboard.alerts.operationalAlertsAria')}
+            >
               {data.operationalAlerts.map((alert, idx) => (
                 <div
                   key={`${alert.code}-${idx}`}
@@ -125,7 +134,7 @@ export function ShopDashboardPage() {
                     to={alert.actionPath}
                     className="inline-flex min-h-[36px] items-center rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-50 whitespace-nowrap"
                   >
-                    Resolve / View
+                    {t('dashboard.alerts.resolveOrView')}
                   </Link>
                 </div>
               ))}
@@ -148,13 +157,15 @@ export function ShopDashboardPage() {
                   {data.shop.shopName}
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-600">
-                  Owner: {data.shop.ownerName} · Plan:{' '}
+                  {t('dashboard.header.ownerPlanSummary', {
+                    owner: data.shop.ownerName,
+                  })}{' '}
                   <span className="font-medium text-slate-800">
                     {data.subscription?.planId?.name ?? 'Basic'} (
                     {formatPaiseToInr(
                       data.subscription?.monthlyPriceSnapshotPaise ?? 9900
                     )}
-                    /mo)
+                    {t('dashboard.header.perMonthSuffix')})
                   </span>
                 </p>
               </div>
@@ -166,7 +177,7 @@ export function ShopDashboardPage() {
                     className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>Add Customer</span>
+                    <span>{t('dashboard.header.addCustomer')}</span>
                   </Link>
                 )}
               </div>
@@ -180,14 +191,17 @@ export function ShopDashboardPage() {
               className="rounded-2xl border border-slate-200 bg-white p-5 hover:border-teal-700/40 transition-colors"
             >
               <p className="text-xs font-medium text-slate-500">
-                Active Customers
+                {t('dashboard.stats.activeCustomers')}
               </p>
               <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
                 {data.stats.activeCustomers}
               </p>
               <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                {data.stats.pausedCustomers} paused · {data.stats.inactiveCustomers}{' '}
-                inactive · {data.stats.totalRegisteredCustomers} total
+                {t('dashboard.stats.activeCustomersSub', {
+                  paused: data.stats.pausedCustomers,
+                  inactive: data.stats.inactiveCustomers,
+                  total: data.stats.totalRegisteredCustomers,
+                })}
               </p>
             </Link>
 
@@ -196,13 +210,13 @@ export function ShopDashboardPage() {
               className="rounded-2xl border border-slate-200 bg-white p-5 hover:border-teal-700/40 transition-colors"
             >
               <p className="text-xs font-medium text-slate-500">
-                Unassigned Active Customers
+                {t('dashboard.stats.unassignedActive')}
               </p>
               <p className="mt-2 font-mono text-2xl font-bold text-amber-700 tabular-nums">
                 {data.stats.unassignedActiveCustomers}
               </p>
               <p className="mt-1 text-xs text-slate-600">
-                Active customers awaiting employee assignment
+                {t('dashboard.stats.unassignedActiveSub')}
               </p>
             </Link>
 
@@ -211,14 +225,16 @@ export function ShopDashboardPage() {
               className="rounded-2xl border border-slate-200 bg-white p-5 hover:border-teal-700/40 transition-colors"
             >
               <p className="text-xs font-medium text-slate-500">
-                Delivery Employees
+                {t('dashboard.stats.deliveryEmployees')}
               </p>
               <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
                 {data.stats.activeEmployees}
               </p>
               <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                {data.stats.inactiveEmployees} inactive · {data.stats.totalEmployees}{' '}
-                total staff
+                {t('dashboard.stats.deliveryEmployeesSub', {
+                  inactive: data.stats.inactiveEmployees,
+                  total: data.stats.totalEmployees,
+                })}
               </p>
             </Link>
 
@@ -227,14 +243,16 @@ export function ShopDashboardPage() {
               className="rounded-2xl border border-slate-200 bg-white p-5 hover:border-teal-700/40 transition-colors"
             >
               <p className="text-xs font-medium text-slate-500">
-                Active Delivery Routes
+                {t('dashboard.stats.activeRoutes')}
               </p>
               <p className="mt-2 font-mono text-2xl font-bold text-teal-700 tabular-nums">
                 {data.stats.activeDeliveryRoutes}
               </p>
               <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                {data.subscriptionState.daysRemaining}d left · ends{' '}
-                {formatIstDate(data.subscriptionState.activeEndDate)}
+                {t('dashboard.stats.activeRoutesSub', {
+                  days: data.subscriptionState.daysRemaining,
+                  date: formatIstDate(data.subscriptionState.activeEndDate),
+                })}
               </p>
             </Link>
           </section>
@@ -244,7 +262,7 @@ export function ShopDashboardPage() {
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-semibold text-slate-900">
-                  Customer Subscription Capacity
+                  {t('dashboard.capacity.customerCapacity')}
                 </span>
                 <span className="font-mono font-semibold text-slate-900 tabular-nums">
                   {data.usage.activeOrPausedCustomers} / {data.usage.customerLimit}
@@ -270,9 +288,11 @@ export function ShopDashboardPage() {
                 />
               </div>
               <p className="mt-2 text-xs text-slate-600 tabular-nums">
-                Active + Paused customers count toward limit ·{' '}
+                {t('dashboard.capacity.customerCapacityHintPrefix')}
                 <span className="font-semibold text-slate-800">
-                  {data.usage.remainingCustomerSlots} slots available
+                  {t('dashboard.capacity.slotsAvailable', {
+                    count: data.usage.remainingCustomerSlots,
+                  })}
                 </span>
               </p>
             </div>
@@ -280,7 +300,7 @@ export function ShopDashboardPage() {
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-semibold text-slate-900">
-                  Delivery Employee Capacity
+                  {t('dashboard.capacity.employeeCapacity')}
                 </span>
                 <span className="font-mono font-semibold text-slate-900 tabular-nums">
                   {data.usage.activeEmployees} / {data.usage.employeeLimit}
@@ -306,9 +326,11 @@ export function ShopDashboardPage() {
                 />
               </div>
               <p className="mt-2 text-xs text-slate-600 tabular-nums">
-                Active delivery staff only ·{' '}
+                {t('dashboard.capacity.employeeCapacityHintPrefix')}
                 <span className="font-semibold text-slate-800">
-                  {data.usage.remainingEmployeeSlots} slots available
+                  {t('dashboard.capacity.slotsAvailable', {
+                    count: data.usage.remainingEmployeeSlots,
+                  })}
                 </span>
               </p>
             </div>
@@ -320,10 +342,12 @@ export function ShopDashboardPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-semibold text-slate-900">
-                    Financial Overview ({data.phase6FinanceSummary.month})
+                    {t('dashboard.finance.heading', {
+                      month: data.phase6FinanceSummary.month,
+                    })}
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Customer receivables, advance credits, month collections, expenses &amp; current unbilled deliveries.
+                    {t('dashboard.finance.subtitle')}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -332,14 +356,14 @@ export function ShopDashboardPage() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
                   >
                     <Wallet className="h-3.5 w-3.5 text-sky-700" aria-hidden="true" />
-                    <span>Payments</span>
+                    <span>{t('dashboard.finance.paymentsBtn')}</span>
                   </Link>
                   <Link
                     to="/shop/billing"
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
                   >
                     <ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Monthly Bills</span>
+                    <span>{t('dashboard.finance.monthlyBillsBtn')}</span>
                   </Link>
                 </div>
               </div>
@@ -347,7 +371,7 @@ export function ShopDashboardPage() {
               <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Customer Dues
+                    {t('dashboard.finance.customerDues')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-red-700 tabular-nums">
                     {formatPaiseToInr(
@@ -356,22 +380,21 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {
-                      data.phase6FinanceSummary.metrics
-                        .customersWithPendingDuesCount
-                    }{' '}
-                    customers ·{' '}
-                    {formatPaiseToInr(
-                      data.phase6FinanceSummary.metrics
-                        .totalOverdueReceivablesPaise
-                    )}{' '}
-                    overdue
+                    {t('dashboard.finance.customerDuesSub', {
+                      count:
+                        data.phase6FinanceSummary.metrics
+                          .customersWithPendingDuesCount,
+                      overdue: formatPaiseToInr(
+                        data.phase6FinanceSummary.metrics
+                          .totalOverdueReceivablesPaise
+                      ),
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Advance Credits
+                    {t('dashboard.finance.advanceCredits')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
                     {formatPaiseToInr(
@@ -380,17 +403,17 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {
-                      data.phase6FinanceSummary.metrics
-                        .customersWithAdvanceBalanceCount
-                    }{' '}
-                    customers with credit
+                    {t('dashboard.finance.advanceCreditsSub', {
+                      count:
+                        data.phase6FinanceSummary.metrics
+                          .customersWithAdvanceBalanceCount,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Month Billed
+                    {t('dashboard.finance.monthBilled')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                     {formatPaiseToInr(
@@ -398,17 +421,17 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {
-                      data.phase6FinanceSummary.metrics
-                        .monthPostedInvoicesCount
-                    }{' '}
-                    posted bills
+                    {t('dashboard.finance.monthBilledSub', {
+                      count:
+                        data.phase6FinanceSummary.metrics
+                          .monthPostedInvoicesCount,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Month Collected
+                    {t('dashboard.finance.monthCollected')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-teal-700 tabular-nums">
                     {formatPaiseToInr(
@@ -417,11 +440,11 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    Cash{' '}
+                    {t('dashboard.finance.cashLabel')}{' '}
                     {formatPaiseToInr(
                       data.phase6FinanceSummary.metrics.cashCollectedPaise
                     )}{' '}
-                    · UPI{' '}
+                    · {t('dashboard.finance.upiLabel')}{' '}
                     {formatPaiseToInr(
                       data.phase6FinanceSummary.metrics.upiCollectedPaise
                     )}
@@ -429,7 +452,7 @@ export function ShopDashboardPage() {
                       0) > 0 && (
                       <>
                         {' '}
-                        · Cheque{' '}
+                        · {t('dashboard.finance.chequeLabel')}{' '}
                         {formatPaiseToInr(
                           data.phase6FinanceSummary.metrics
                             .chequeCollectedPaise ?? 0
@@ -441,7 +464,7 @@ export function ShopDashboardPage() {
 
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Month Expenses
+                    {t('dashboard.finance.monthExpenses')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                     {formatPaiseToInr(
@@ -449,19 +472,20 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    Net Cash:{' '}
-                    {formatPaiseToInr(
-                      data.phase6FinanceSummary.metrics
-                        .netRecordedCashMovementPaise ??
+                    {t('dashboard.finance.netCashLabel', {
+                      amount: formatPaiseToInr(
                         data.phase6FinanceSummary.metrics
-                          .simplifiedOperatingSurplusPaise
-                    )}
+                          .netRecordedCashMovementPaise ??
+                          data.phase6FinanceSummary.metrics
+                            .simplifiedOperatingSurplusPaise
+                      ),
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Unbilled Delivered
+                    {t('dashboard.finance.unbilledDelivered')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-sky-700 tabular-nums">
                     {formatPaiseToInr(
@@ -470,11 +494,11 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {
-                      data.phase6FinanceSummary.metrics
-                        .currentMonthUnbilledDeliveredCount
-                    }{' '}
-                    items this month
+                    {t('dashboard.finance.unbilledDeliveredSub', {
+                      count:
+                        data.phase6FinanceSummary.metrics
+                          .currentMonthUnbilledDeliveredCount,
+                    })}
                   </p>
                 </div>
               </div>
@@ -483,17 +507,17 @@ export function ShopDashboardPage() {
                 .unmigratedOpeningBalancesCount > 0 && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    {
-                      data.phase6FinanceSummary.metrics
-                        .unmigratedOpeningBalancesCount
-                    }{' '}
-                    customer(s) have unmigrated opening balances ready to review and import.
+                    {t('dashboard.finance.unmigratedOpeningBanner', {
+                      count:
+                        data.phase6FinanceSummary.metrics
+                          .unmigratedOpeningBalancesCount,
+                    })}
                   </span>
                   <Link
                     to="/shop/reports?tab=opening-balances"
                     className="font-semibold text-amber-950 underline"
                   >
-                    Review Opening Balances
+                    {t('dashboard.finance.reviewOpeningBalances')}
                   </Link>
                 </div>
               )}
@@ -506,14 +530,14 @@ export function ShopDashboardPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-semibold text-slate-900">
-                    Today&apos;s Delivery Progress
+                    {t('dashboard.deliveries.heading')}
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Actual daily delivery sheet for{' '}
+                    {t('dashboard.deliveries.subtitlePrefix')}
                     <span className="font-mono font-semibold">
                       {data.phase4Summary.todayDate}
-                    </span>{' '}
-                    (generate, track exceptions, or mark delivered).
+                    </span>
+                    {t('dashboard.deliveries.subtitleSuffix')}
                   </p>
                 </div>
                 <Link
@@ -521,42 +545,46 @@ export function ShopDashboardPage() {
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
                 >
                   <Truck className="h-4 w-4" aria-hidden="true" />
-                  <span>Open Delivery Sheet</span>
+                  <span>{t('dashboard.deliveries.openSheetBtn')}</span>
                 </Link>
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-xs font-medium text-slate-500">
-                    Today&apos;s Stops
+                    {t('dashboard.deliveries.todayStops')}
                   </p>
                   <p className="mt-1.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
                     {data.phase4Summary.stops.total}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {data.phase4Summary.stops.pending} pending ·{' '}
-                    {data.phase4Summary.stops.partiallyCompleted} partial
+                    {t('dashboard.deliveries.todayStopsSub', {
+                      pending: data.phase4Summary.stops.pending,
+                      partial: data.phase4Summary.stops.partiallyCompleted,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-xs font-medium text-slate-500">
-                    Completed & Exceptions
+                    {t('dashboard.deliveries.completedAndExceptions')}
                   </p>
                   <p className="mt-1.5 font-mono text-xl font-bold text-emerald-700 tabular-nums">
                     {data.phase4Summary.stops.delivered}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {data.phase4Summary.stops.notDelivered +
-                      data.phase4Summary.stops.cancelled +
-                      data.phase4Summary.stops.completedWithExceptions}{' '}
-                    with skip/exception
+                    {t('dashboard.deliveries.completedAndExceptionsSub', {
+                      count:
+                        data.phase4Summary.stops.notDelivered +
+                        data.phase4Summary.stops.cancelled +
+                        data.phase4Summary.stops.completedWithExceptions,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-xs font-medium text-slate-500">
-                    Actual Delivered Value
+                    {t('dashboard.deliveries.actualDeliveredValue')}
                   </p>
                   <p className="mt-1.5 font-mono text-xl font-bold text-teal-700 tabular-nums">
                     {formatPaiseToInr(
@@ -564,23 +592,26 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    Expected:{' '}
-                    {formatPaiseToInr(
-                      data.phase4Summary.estimatedAmountPaiseTotal
-                    )}
+                    {t('dashboard.deliveries.expectedPrefix', {
+                      amount: formatPaiseToInr(
+                        data.phase4Summary.estimatedAmountPaiseTotal
+                      ),
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-xs font-medium text-slate-500">
-                    Sheet Alerts
+                    {t('dashboard.deliveries.sheetAlerts')}
                   </p>
                   <p className="mt-1.5 font-mono text-xl font-bold text-amber-700 tabular-nums">
                     {data.phase4Summary.stops.unassignedPending}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    unassigned pending ·{' '}
-                    {data.phase4Summary.items.unresolvedRates} missing rates
+                    {t('dashboard.deliveries.sheetAlertsSub', {
+                      unassigned: data.phase4Summary.stops.unassignedPending,
+                      unresolved: data.phase4Summary.items.unresolvedRates,
+                    })}
                   </p>
                 </div>
               </div>
@@ -593,11 +624,12 @@ export function ShopDashboardPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-semibold text-slate-900">
-                    Today&apos;s Operational Adjustments
+                    {t('dashboard.adjustments.heading')}
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Vacations, quantity overrides, planned extras, staff leaves, and shop holidays
-                    affecting {data.phase5Summary.todayDate}.
+                    {t('dashboard.adjustments.subtitle', {
+                      date: data.phase5Summary.todayDate,
+                    })}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -606,14 +638,14 @@ export function ShopDashboardPage() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
                   >
                     <CalendarOff className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-                    <span>Shop Holidays</span>
+                    <span>{t('dashboard.adjustments.shopHolidaysBtn')}</span>
                   </Link>
                   <Link
                     to="/shop/operations/calendar"
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
                   >
                     <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Operations Calendar</span>
+                    <span>{t('dashboard.adjustments.operationsCalendarBtn')}</span>
                   </Link>
                 </div>
               </div>
@@ -621,44 +653,46 @@ export function ShopDashboardPage() {
               <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    On Vacation Today
+                    {t('dashboard.adjustments.onVacationToday')}
                   </p>
                   <p className="mt-1 font-mono text-xl font-bold text-amber-800 tabular-nums">
                     {data.phase5Summary.customersOnVacationToday}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {data.phase5Summary.upcomingVacationsCount} upcoming
+                    {t('dashboard.adjustments.upcomingCount', {
+                      count: data.phase5Summary.upcomingVacationsCount,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Suppressed Lines
+                    {t('dashboard.adjustments.suppressedLines')}
                   </p>
                   <p className="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums">
                     {data.phase5Summary.todayCancelledOccurrencesCount}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Vacations, skips &amp; holidays
+                    {t('dashboard.adjustments.suppressedLinesSub')}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Qty Overrides &amp; Extras
+                    {t('dashboard.adjustments.qtyOverridesExtras')}
                   </p>
                   <p className="mt-1 font-mono text-xl font-bold text-teal-700 tabular-nums">
                     {data.phase5Summary.todayQuantityOverridesCount} /{' '}
                     {data.phase5Summary.todayPlannedExtrasCount}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Overrides / planned extras
+                    {t('dashboard.adjustments.qtyOverridesExtrasSub')}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Staff on Leave Today
+                    {t('dashboard.adjustments.staffOnLeaveToday')}
                   </p>
                   <p
                     className={`mt-1 font-mono text-xl font-bold tabular-nums ${
@@ -670,19 +704,22 @@ export function ShopDashboardPage() {
                     {data.phase5Summary.employeesOnLeaveToday}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {data.phase5Summary.unassignedCoverageStopsCount} uncovered customers
+                    {t('dashboard.adjustments.uncoveredCustomers', {
+                      count: data.phase5Summary.unassignedCoverageStopsCount,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5 col-span-2 sm:col-span-1">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Upcoming Holidays
+                    {t('dashboard.adjustments.upcomingHolidays')}
                   </p>
                   <p className="mt-1 font-mono text-xl font-bold text-sky-700 tabular-nums">
                     {data.phase5Summary.upcomingHolidaysCount}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500 truncate">
-                    {data.phase5Summary.upcomingHolidays[0]?.holidayName ?? 'No upcoming closures'}
+                    {data.phase5Summary.upcomingHolidays[0]?.holidayName ??
+                      t('dashboard.adjustments.noUpcomingClosures')}
                   </p>
                 </div>
               </div>
@@ -695,15 +732,14 @@ export function ShopDashboardPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-semibold text-slate-900">
-                    Dairy Products & Daily Milk Requirements
+                    {t('dashboard.requirements.heading')}
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Expected requirement forecast for{' '}
+                    {t('dashboard.requirements.subtitlePrefix')}
                     <span className="font-mono font-semibold">
                       {data.phase3Summary.todayDate}
-                    </span>{' '}
-                    (planning forecast only, not collected revenue or marked
-                    deliveries).
+                    </span>
+                    {t('dashboard.requirements.subtitleSuffix')}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -712,21 +748,21 @@ export function ShopDashboardPage() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                   >
                     <ShoppingBag className="h-3.5 w-3.5 text-teal-700" />
-                    <span>Products & Rates</span>
+                    <span>{t('dashboard.requirements.productsRatesBtn')}</span>
                   </Link>
                   <Link
                     to="/shop/subscriptions"
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                   >
                     <Repeat className="h-3.5 w-3.5 text-sky-700" />
-                    <span>Subscriptions</span>
+                    <span>{t('dashboard.requirements.subscriptionsBtn')}</span>
                   </Link>
                   <Link
                     to="/shop/requirements"
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800"
                   >
                     <ClipboardList className="h-3.5 w-3.5" />
-                    <span>Daily Forecast</span>
+                    <span>{t('dashboard.requirements.dailyForecastBtn')}</span>
                   </Link>
                 </div>
               </div>
@@ -734,34 +770,36 @@ export function ShopDashboardPage() {
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-xs font-medium text-slate-500">
-                    Active Products
+                    {t('dashboard.requirements.activeProducts')}
                   </p>
                   <p className="mt-1.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
                     {data.phase3Summary.activeProductsCount}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {data.phase3Summary.inactiveProductsCount} inactive catalog
-                    items
+                    {t('dashboard.requirements.inactiveCatalogItems', {
+                      count: data.phase3Summary.inactiveProductsCount,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-xs font-medium text-slate-500">
-                    Customer Subscriptions
+                    {t('dashboard.requirements.customerSubscriptions')}
                   </p>
                   <p className="mt-1.5 font-mono text-xl font-bold text-teal-700 tabular-nums">
                     {data.phase3Summary.activeCustomerSubscriptionsCount}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {data.phase3Summary.pausedCustomerSubscriptionsCount} paused ·{' '}
-                    {data.phase3Summary.customersWithoutSubscriptionsCount} w/o
-                    plan
+                    {t('dashboard.requirements.subscriptionsSub', {
+                      paused: data.phase3Summary.pausedCustomerSubscriptionsCount,
+                      without: data.phase3Summary.customersWithoutSubscriptionsCount,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-xs font-medium text-slate-500">
-                    Today Morning Expected
+                    {t('dashboard.requirements.todayMorningExpected')}
                   </p>
                   <p className="mt-1.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
                     {formatUnitTotalsSummary(
@@ -769,14 +807,15 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {data.phase3Summary.todayScheduledCustomersCount} scheduled
-                    customers
+                    {t('dashboard.requirements.scheduledCustomers', {
+                      count: data.phase3Summary.todayScheduledCustomersCount,
+                    })}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-xs font-medium text-slate-500">
-                    Today Evening Expected
+                    {t('dashboard.requirements.todayEveningExpected')}
                   </p>
                   <p className="mt-1.5 font-mono text-lg font-bold text-sky-700 tabular-nums">
                     {formatUnitTotalsSummary(
@@ -784,8 +823,9 @@ export function ShopDashboardPage() {
                     )}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {data.phase3Summary.todayUnassignedDeliveriesCount} unassigned
-                    expected lines
+                    {t('dashboard.requirements.unassignedExpectedLines', {
+                      count: data.phase3Summary.todayUnassignedDeliveriesCount,
+                    })}
                   </p>
                 </div>
               </div>
@@ -795,11 +835,17 @@ export function ShopDashboardPage() {
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3.5 py-2 font-semibold">Product</th>
-                        <th className="px-3.5 py-2 font-semibold">Morning</th>
-                        <th className="px-3.5 py-2 font-semibold">Evening</th>
+                        <th className="px-3.5 py-2 font-semibold">
+                          {t('dashboard.requirements.colProduct')}
+                        </th>
+                        <th className="px-3.5 py-2 font-semibold">
+                          {t('dashboard.requirements.colMorning')}
+                        </th>
+                        <th className="px-3.5 py-2 font-semibold">
+                          {t('dashboard.requirements.colEvening')}
+                        </th>
                         <th className="px-3.5 py-2 font-semibold text-right">
-                          Expected Total
+                          {t('dashboard.requirements.colExpectedTotal')}
                         </th>
                       </tr>
                     </thead>
@@ -849,7 +895,7 @@ export function ShopDashboardPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <section className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
               <h3 className="text-base font-semibold text-slate-900 mb-4">
-                Shop & Team Operations
+                {t('dashboard.shortcuts.operationsTitle')}
               </h3>
               <div className="space-y-2.5">
                 <Link
@@ -860,10 +906,10 @@ export function ShopDashboardPage() {
                     <Users className="h-4 w-4 text-teal-700" aria-hidden="true" />
                     <div>
                       <p className="text-sm font-semibold text-slate-900">
-                        Manage Customers & CSV Import
+                        {t('dashboard.shortcuts.customersTitle')}
                       </p>
                       <p className="text-xs text-slate-500">
-                        Add, pause, deactivate, assign staff, or import registers
+                        {t('dashboard.shortcuts.customersSub')}
                       </p>
                     </div>
                   </div>
@@ -881,10 +927,10 @@ export function ShopDashboardPage() {
                     />
                     <div>
                       <p className="text-sm font-semibold text-slate-900">
-                        Delivery Team & Permissions
+                        {t('dashboard.shortcuts.employeesTitle')}
                       </p>
                       <p className="text-xs text-slate-500">
-                        Create staff logins, reset passwords, configure access
+                        {t('dashboard.shortcuts.employeesSub')}
                       </p>
                     </div>
                   </div>
@@ -899,10 +945,10 @@ export function ShopDashboardPage() {
                     <MapPin className="h-4 w-4 text-teal-700" aria-hidden="true" />
                     <div>
                       <p className="text-sm font-semibold text-slate-900">
-                        Delivery Routes & Sequencing
+                        {t('dashboard.shortcuts.routesTitle')}
                       </p>
                       <p className="text-xs text-slate-500">
-                        Organize colonies and door-to-door stop order
+                        {t('dashboard.shortcuts.routesSub')}
                       </p>
                     </div>
                   </div>
@@ -916,7 +962,7 @@ export function ShopDashboardPage() {
                   >
                     <span className="flex items-center gap-2 text-xs font-semibold text-slate-800">
                       <Sparkles className="h-4 w-4 text-teal-700" aria-hidden="true" />
-                      Setup Wizard
+                      {t('dashboard.shortcuts.setupWizard')}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                   </Link>
@@ -926,7 +972,7 @@ export function ShopDashboardPage() {
                   >
                     <span className="flex items-center gap-2 text-xs font-semibold text-slate-800">
                       <Settings className="h-4 w-4 text-slate-600" aria-hidden="true" />
-                      Shop Settings
+                      {t('dashboard.shortcuts.shopSettings')}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                   </Link>
@@ -936,7 +982,7 @@ export function ShopDashboardPage() {
                   >
                     <span className="flex items-center gap-2 text-xs font-semibold text-slate-800">
                       <CreditCard className="h-4 w-4 text-slate-600" aria-hidden="true" />
-                      Subscription
+                      {t('dashboard.shortcuts.subscription')}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                   </Link>
@@ -947,10 +993,10 @@ export function ShopDashboardPage() {
             <section className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-semibold text-slate-900">
-                  Billing, Payments, Expenses &amp; Reports
+                  {t('dashboard.shortcuts.financeTitle')}
                 </h3>
                 <span className="text-xs font-medium text-teal-700">
-                  Active
+                  {t('dashboard.shortcuts.activeBadge')}
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -966,10 +1012,10 @@ export function ShopDashboardPage() {
                     <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                   </div>
                   <p className="mt-2.5 text-sm font-semibold text-slate-900">
-                    Monthly Bills &amp; Invoices
+                    {t('dashboard.shortcuts.monthlyBillsTitle')}
                   </p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Calendar-month billing, bulk runs, printable bills &amp; period close.
+                    {t('dashboard.shortcuts.monthlyBillsSub')}
                   </p>
                 </Link>
 
@@ -985,10 +1031,10 @@ export function ShopDashboardPage() {
                     <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                   </div>
                   <p className="mt-2.5 text-sm font-semibold text-slate-900">
-                    Payments &amp; Ledger
+                    {t('dashboard.shortcuts.paymentsLedgerTitle')}
                   </p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Cash &amp; UPI collections, invoice allocation &amp; advance credits.
+                    {t('dashboard.shortcuts.paymentsLedgerSub')}
                   </p>
                 </Link>
 
@@ -1004,10 +1050,10 @@ export function ShopDashboardPage() {
                     <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                   </div>
                   <p className="mt-2.5 text-sm font-semibold text-slate-900">
-                    Shop Expenses
+                    {t('dashboard.shortcuts.shopExpensesTitle')}
                   </p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Procurement, fuel, packaging &amp; daily shop cash outflows.
+                    {t('dashboard.shortcuts.shopExpensesSub')}
                   </p>
                 </Link>
 
@@ -1023,10 +1069,10 @@ export function ShopDashboardPage() {
                     <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                   </div>
                   <p className="mt-2.5 text-sm font-semibold text-slate-900">
-                    Financial Reports
+                    {t('dashboard.shortcuts.financialReportsTitle')}
                   </p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Dues aging, cash movement, unbilled deliveries &amp; audit checks.
+                    {t('dashboard.shortcuts.financialReportsSub')}
                   </p>
                 </Link>
               </div>

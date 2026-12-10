@@ -6,6 +6,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { NavLink, useLocation } from 'react-router-dom';
 import { AppStatusBanners } from '../components/AppStatusBanners';
 import { DailyDoodhLogo } from '../components/DailyDoodhLogo';
@@ -24,6 +25,7 @@ export function AppShell({
   title: string;
   children: ReactNode;
 }) {
+  const { t } = useTranslation(['auth', 'common', 'nav']);
   const { user, shop, logout } = useAuth();
   const location = useLocation();
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -31,14 +33,21 @@ export function AppShell({
 
   if (!user) return null;
 
-  const navItems = getNavItemsForRole(user.role);
-  const mobileBottomItems = getMobileBottomNavItemsForRole(user.role);
+  const translateKey = (key: string, opts?: { defaultValue?: string }) =>
+    opts?.defaultValue !== undefined
+      ? t(key, { defaultValue: opts.defaultValue })
+      : t(key);
+  const navItems = getNavItemsForRole(user.role, translateKey);
+  const mobileBottomItems = getMobileBottomNavItemsForRole(
+    user.role,
+    translateKey
+  );
   const roleLabel =
     user.role === 'SUPER_ADMIN'
-      ? 'Platform Admin'
+      ? t('common:roles.SUPER_ADMIN')
       : user.role === 'SHOP_OWNER'
-      ? 'Shop Owner'
-      : 'Delivery Team';
+      ? t('common:roles.SHOP_OWNER')
+      : t('common:roles.DELIVERY_EMPLOYEE');
 
   return (
     <div className="min-h-[100dvh] bg-slate-50 text-slate-900 lg:flex">
@@ -62,8 +71,8 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setSidebarCollapsed(true)}
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
+              aria-label={t('auth:shell.collapseSidebar')}
+              title={t('auth:shell.collapseSidebar')}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#193E52] transition-colors cursor-pointer shrink-0"
             >
               <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
@@ -76,8 +85,8 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setSidebarCollapsed(false)}
-              aria-label="Expand sidebar"
-              title="Expand sidebar"
+              aria-label={t('auth:shell.expandSidebar')}
+              title={t('auth:shell.expandSidebar')}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#193E52] transition-colors cursor-pointer"
             >
               <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -100,7 +109,7 @@ export function AppShell({
           className={`flex-1 space-y-1 overflow-y-auto py-4 ${
             sidebarCollapsed ? 'px-2' : 'px-3'
           }`}
-          aria-label="Primary Navigation"
+          aria-label={t('auth:shell.primaryNavigation')}
         >
           {navItems.map((item) => {
             const Icon = item.Icon;
@@ -140,7 +149,7 @@ export function AppShell({
                             isActive ? 'text-teal-100' : 'text-slate-400'
                           }`}
                         >
-                          Soon
+                          {t('common:actions.soon')}
                         </span>
                       )}
                     </>
@@ -168,8 +177,8 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setPasswordModalOpen(true)}
-            title={sidebarCollapsed ? 'Change Password' : undefined}
-            aria-label="Change Password"
+            title={sidebarCollapsed ? t('auth:shell.changePassword') : undefined}
+            aria-label={t('auth:shell.changePassword')}
             className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer ${
               sidebarCollapsed
                 ? 'w-11 justify-center px-0'
@@ -177,14 +186,14 @@ export function AppShell({
             }`}
           >
             <KeyRound className="h-4 w-4 text-slate-500 shrink-0" aria-hidden="true" />
-            {!sidebarCollapsed && <span>Change Password</span>}
+            {!sidebarCollapsed && <span>{t('auth:shell.changePassword')}</span>}
           </button>
 
           <button
             type="button"
             onClick={() => void logout()}
-            title={sidebarCollapsed ? 'Sign Out' : undefined}
-            aria-label="Sign Out"
+            title={sidebarCollapsed ? t('auth:shell.signOut') : undefined}
+            aria-label={t('auth:shell.signOut')}
             className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-red-700 hover:bg-red-50 transition-colors cursor-pointer ${
               sidebarCollapsed
                 ? 'w-11 justify-center px-0'
@@ -192,7 +201,7 @@ export function AppShell({
             }`}
           >
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!sidebarCollapsed && <span>Sign Out</span>}
+            {!sidebarCollapsed && <span>{t('auth:shell.signOut')}</span>}
           </button>
         </div>
       </aside>
@@ -211,9 +220,22 @@ export function AppShell({
               {user.role === 'SHOP_OWNER' && (
                 <NavLink
                   to="/shop/settings"
-                  aria-label="Shop Settings"
+                  aria-label={t('auth:shell.shopSettings')}
                   className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
                     location.pathname === '/shop/settings'
+                      ? 'bg-teal-50 text-teal-700'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Settings className="h-5 w-5" aria-hidden="true" />
+                </NavLink>
+              )}
+              {user.role === 'SUPER_ADMIN' && (
+                <NavLink
+                  to="/admin/settings"
+                  aria-label={t('nav:admin.settings')}
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+                    location.pathname === '/admin/settings'
                       ? 'bg-teal-50 text-teal-700'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
@@ -224,7 +246,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setPasswordModalOpen(true)}
-                aria-label="Change Password"
+                aria-label={t('auth:shell.changePassword')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <KeyRound className="h-5 w-5" aria-hidden="true" />
@@ -232,7 +254,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => void logout()}
-                aria-label="Sign Out"
+                aria-label={t('auth:shell.signOut')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
               >
                 <LogOut className="h-5 w-5" aria-hidden="true" />
@@ -286,7 +308,7 @@ export function AppShell({
 
         {/* Mobile Fixed Bottom Navigation Bar */}
         <nav
-          aria-label="Mobile Navigation"
+          aria-label={t('auth:shell.mobileNavigation')}
           className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden"
         >
           <div

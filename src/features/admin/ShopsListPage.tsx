@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
@@ -13,6 +14,7 @@ import { CreateShopModal } from './CreateShopModal';
 const STATUS_FILTERS = ['ALL', 'ACTIVE', 'INACTIVE', 'SUSPENDED'] as const;
 
 export function ShopsListPage() {
+  const { t } = useTranslation(['admin', 'common']);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -50,7 +52,7 @@ export function ShopsListPage() {
   }
 
   return (
-    <AppShell title="Milk Shops">
+    <AppShell title={t('admin:shops.pageTitle')}>
       <div className="space-y-5">
         {/* Toolbar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -66,8 +68,8 @@ export function ShopsListPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search shop name, code, owner, city..."
-              aria-label="Search milk shops"
+              placeholder={t('admin:shops.searchPlaceholder')}
+              aria-label={t('admin:shops.searchAria')}
               className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
           </div>
@@ -89,8 +91,8 @@ export function ShopsListPage() {
                   }`}
                 >
                   {st === 'ALL'
-                    ? 'All'
-                    : st.charAt(0) + st.slice(1).toLowerCase()}
+                    ? t('admin:shops.filterAll')
+                    : t(`common:status.${st}`, { defaultValue: st })}
                 </button>
               ))}
             </div>
@@ -101,26 +103,28 @@ export function ShopsListPage() {
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Shop</span>
+              <span>{t('admin:shops.addShop')}</span>
             </button>
           </div>
         </div>
 
-        {isLoading && <LoadingState label="Loading milk shops" />}
+        {isLoading && <LoadingState label={t('admin:shops.loadingLabel')} />}
 
         {isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            {error instanceof Error ? error.message : 'Unable to load shops.'}
+            {error instanceof Error
+              ? error.message
+              : t('admin:shops.loadError')}
           </div>
         )}
 
         {data && data.shops.length === 0 && (
           <EmptyState
-            title="No milk shops found"
+            title={t('admin:shops.emptyTitle')}
             description={
               search || statusFilter !== 'ALL'
-                ? 'Try adjusting your search or status filter.'
-                : 'Onboard your first milk shop to provision the owner account and start their 2-month free trial.'
+                ? t('admin:shops.emptyFilteredDesc')
+                : t('admin:shops.emptyDefaultDesc')
             }
             action={
               <button
@@ -129,7 +133,7 @@ export function ShopsListPage() {
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Onboard First Shop</span>
+                <span>{t('admin:shops.onboardFirstShop')}</span>
               </button>
             }
           />
@@ -163,7 +167,12 @@ export function ShopsListPage() {
                     <StatusText status={shop.status} />
                     <span className="text-slate-600 tabular-nums">
                       {shop.subscription?.planId?.name ?? 'Basic'} ·{' '}
-                      {shop.subscriptionState.effectiveStatus}
+                      {t(
+                        `common:status.${shop.subscriptionState.effectiveStatus}`,
+                        {
+                          defaultValue: shop.subscriptionState.effectiveStatus,
+                        }
+                      )}
                     </span>
                   </div>
                 </Link>
@@ -176,12 +185,14 @@ export function ShopsListPage() {
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                     <tr>
-                      <th className="px-4 py-3.5">Shop</th>
-                      <th className="px-4 py-3.5">Owner</th>
-                      <th className="px-4 py-3.5">Location</th>
-                      <th className="px-4 py-3.5">Shop Status</th>
-                      <th className="px-4 py-3.5">Subscription</th>
-                      <th className="px-4 py-3.5 text-right">Trial / Period End</th>
+                      <th className="px-4 py-3.5">{t('admin:shops.colShop')}</th>
+                      <th className="px-4 py-3.5">{t('admin:shops.colOwner')}</th>
+                      <th className="px-4 py-3.5">{t('admin:shops.colLocation')}</th>
+                      <th className="px-4 py-3.5">{t('admin:shops.colShopStatus')}</th>
+                      <th className="px-4 py-3.5">{t('admin:shops.colSubscription')}</th>
+                      <th className="px-4 py-3.5 text-right">
+                        {t('admin:shops.colPeriodEnd')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -216,8 +227,18 @@ export function ShopsListPage() {
                             {shop.subscription?.planId?.name ?? 'Basic'}
                           </div>
                           <div className="text-xs text-slate-500">
-                            {shop.subscriptionState.effectiveStatus} (
-                            {shop.subscriptionState.daysRemaining}d left)
+                            {t(
+                              `common:status.${shop.subscriptionState.effectiveStatus}`,
+                              {
+                                defaultValue:
+                                  shop.subscriptionState.effectiveStatus,
+                              }
+                            )}{' '}
+                            (
+                            {t('admin:shops.daysLeft', {
+                              days: shop.subscriptionState.daysRemaining,
+                            })}
+                            )
                           </div>
                         </td>
                         <td className="px-4 py-3.5 text-right font-mono text-xs text-slate-700 tabular-nums">
@@ -234,8 +255,11 @@ export function ShopsListPage() {
             {data.meta.totalPages > 1 && (
               <div className="flex items-center justify-between pt-2 text-sm text-slate-600">
                 <span className="tabular-nums">
-                  Page {data.meta.page} of {data.meta.totalPages} (
-                  {data.meta.total} shops)
+                  {t('admin:shops.pageSummary', {
+                    page: data.meta.page,
+                    totalPages: data.meta.totalPages,
+                    total: data.meta.total,
+                  })}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -244,7 +268,7 @@ export function ShopsListPage() {
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                   >
-                    Previous
+                    {t('admin:shops.previous')}
                   </button>
                   <button
                     type="button"
@@ -252,7 +276,7 @@ export function ShopsListPage() {
                     onClick={() => setPage((p) => p + 1)}
                     className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                   >
-                    Next
+                    {t('admin:shops.next')}
                   </button>
                 </div>
               </div>

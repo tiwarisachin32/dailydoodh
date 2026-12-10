@@ -1,9 +1,11 @@
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
 import { authApi } from '../../services/authApi';
 
 export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation('auth');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -17,11 +19,11 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     setSuccess(null);
 
     if (!currentPassword || !newPassword) {
-      setError('Please complete all password fields.');
+      setError(t('changePasswordModal.errors.allRequired'));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('New password and confirmation do not match.');
+      setError(t('changePasswordModal.errors.mismatch'));
       return;
     }
 
@@ -36,7 +38,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
       setError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to update password.'
+          : t('changePasswordModal.errors.updateFailed')
       );
     } finally {
       setSubmitting(false);
@@ -56,12 +58,12 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
             id="change-password-title"
             className="text-lg font-semibold text-slate-900"
           >
-            Change Password
+            {t('changePasswordModal.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -88,7 +90,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
               htmlFor="modal-current-pw"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              Current Password
+              {t('changePasswordModal.currentLabel')}
             </label>
             <input
               id="modal-current-pw"
@@ -104,14 +106,14 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
               htmlFor="modal-new-pw"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              New Password
+              {t('changePasswordModal.newLabel')}
             </label>
             <input
               id="modal-new-pw"
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Min 8 chars, letters & numbers"
+              placeholder={t('changePasswordModal.newPlaceholder')}
               className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
           </div>
@@ -121,7 +123,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
               htmlFor="modal-confirm-pw"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              Confirm New Password
+              {t('changePasswordModal.confirmLabel')}
             </label>
             <input
               id="modal-confirm-pw"
@@ -138,14 +140,16 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
               onClick={onClose}
               className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Close
+              {t('common:actions.close')}
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
             >
-              {submitting ? 'Saving...' : 'Update Password'}
+              {submitting
+                ? t('changePasswordModal.saving')
+                : t('changePasswordModal.submit')}
             </button>
           </div>
         </form>

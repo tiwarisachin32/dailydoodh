@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Power, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
 import { productApi } from '../../services/productApi';
 import type { ProductRecord } from '../../types/api';
@@ -15,6 +16,7 @@ export function ProductStatusModal({
   product,
   onClose,
 }: ProductStatusModalProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
   const isDeactivating = product.status === 'ACTIVE';
   const affectedCount = product.subscriptionCounts?.affected ?? 0;
@@ -24,8 +26,10 @@ export function ProductStatusModal({
   const todayIst = getTodayIstIsoDate();
   const [effectiveDate, setEffectiveDate] = useState(todayIst);
   const [stopAffected, setStopAffected] = useState(false);
-  const [reason, setReason] = useState(
-    isDeactivating ? 'Product discontinued or temporarily unavailable' : 'Product resumed'
+  const [reason, setReason] = useState(() =>
+    isDeactivating
+      ? t('shop:catalog.products.statusModal.defaultDeactivateReason')
+      : t('shop:catalog.products.statusModal.defaultReactivateReason')
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -54,7 +58,7 @@ export function ProductStatusModal({
       setErrorMsg(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to update product status.'
+          : t('shop:catalog.products.statusModal.error')
       );
     },
   });
@@ -85,13 +89,19 @@ export function ProductStatusModal({
               id="product-status-title"
               className="text-base font-semibold text-slate-900"
             >
-              {isDeactivating ? `Deactivate ${product.name}` : `Reactivate ${product.name}`}
+              {isDeactivating
+                ? t('shop:catalog.products.statusModal.deactivateTitle', {
+                    name: product.name,
+                  })
+                : t('shop:catalog.products.statusModal.reactivateTitle', {
+                    name: product.name,
+                  })}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -107,12 +117,18 @@ export function ProductStatusModal({
                     <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
                     <div>
                       <p className="font-semibold">
-                        {affectedCount} Customer Subscription(s) Use This Product
+                        {t('shop:catalog.products.statusModal.affectedSubs', {
+                          count: affectedCount,
+                        })}
                       </p>
                       <p className="mt-0.5">
-                        {activeSubCount} active · {pausedSubCount} paused.
-                        Normal deactivation is blocked until affected subscriptions
-                        are stopped cleanly from an effective date.
+                        {t(
+                          'shop:catalog.products.statusModal.affectedSummary',
+                          {
+                            active: activeSubCount,
+                            paused: pausedSubCount,
+                          }
+                        )}
                       </p>
                     </div>
                   </div>
@@ -124,21 +140,24 @@ export function ProductStatusModal({
                       className="mt-0.5 h-4 w-4 accent-teal-700"
                     />
                     <span className="font-medium text-slate-900">
-                      Confirm stopping all {affectedCount} active/paused subscriptions
-                      from the effective date below (preserves all history).
+                      {t(
+                        'shop:catalog.products.statusModal.confirmStopAffected',
+                        {
+                          count: affectedCount,
+                        }
+                      )}
                     </span>
                   </label>
                 </div>
               ) : (
                 <p className="text-xs text-slate-600">
-                  No active or paused customer subscriptions use this product.
-                  Price and subscription history will remain preserved.
+                  {t('shop:catalog.products.statusModal.noAffectedInfo')}
                 </p>
               )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Effective Date *
+                  {t('shop:catalog.products.statusModal.effectiveDateLabel')}
                 </label>
                 <input
                   type="date"
@@ -152,16 +171,19 @@ export function ProductStatusModal({
             </>
           ) : (
             <div className="rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-950">
-              Reactivating makes {product.name} available for new subscriptions again.
-              Previously stopped customer subscriptions will remain{' '}
-              <span className="font-semibold">STOPPED</span> and will never
-              restart automatically.
+              {t('shop:catalog.products.statusModal.reactivateInfoPrefix', {
+                name: product.name,
+              })}
+              <span className="font-semibold">
+                {t('shop:catalog.products.statusModal.reactivateInfoStatus')}
+              </span>
+              {t('shop:catalog.products.statusModal.reactivateInfoSuffix')}
             </div>
           )}
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Reason
+              {t('shop:catalog.products.statusModal.reasonLabel')}
             </label>
             <input
               type="text"
@@ -187,7 +209,7 @@ export function ProductStatusModal({
               onClick={onClose}
               className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
@@ -202,12 +224,12 @@ export function ProductStatusModal({
               }`}
             >
               {mutation.isPending
-                ? 'Updating...'
+                ? t('shop:catalog.products.statusModal.updating')
                 : isDeactivating
                 ? affectedCount > 0
-                  ? 'Stop Subscriptions & Deactivate'
-                  : 'Deactivate Product'
-                : 'Reactivate Product'}
+                  ? t('shop:catalog.products.statusModal.stopAndDeactivate')
+                  : t('shop:catalog.products.statusModal.deactivateProduct')
+                : t('shop:catalog.products.statusModal.reactivateProduct')}
             </button>
           </div>
         </form>

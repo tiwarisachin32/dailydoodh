@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
 import { customerApi } from '../../services/customerApi';
 import type {
@@ -104,6 +105,7 @@ export function CustomerFormModal({
   onSaved,
   onRequestReactivate,
 }: CustomerFormModalProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const isEdit = Boolean(customer);
   const queryClient = useQueryClient();
 
@@ -182,7 +184,7 @@ export function CustomerFormModal({
         (!Number.isFinite(openingBalancePaise) || openingBalancePaise <= 0)
       ) {
         throw new Error(
-          'Enter a valid opening balance amount greater than ₹0 for Due or Advance.'
+          t('shop:customers.form.validation.invalidOpeningBalance')
         );
       }
 
@@ -190,7 +192,7 @@ export function CustomerFormModal({
         ? Number.parseInt(form.deliverySequence.trim(), 10)
         : null;
       if (seqNum !== null && (!Number.isInteger(seqNum) || seqNum < 1)) {
-        throw new Error('Delivery sequence must be a positive whole number.');
+        throw new Error(t('shop:customers.form.validation.invalidSequence'));
       }
 
       const basePayload = {
@@ -269,7 +271,10 @@ export function CustomerFormModal({
         setDuplicateResult({ activeMatches: [], inactiveMatches: [] });
         setFormError(null);
         setSuccessBanner(
-          `Saved ${saved.fullName} (${saved.customerCode}). Ready for next customer.`
+          t('shop:customers.form.savedAddAnotherSuccess', {
+            name: saved.fullName,
+            code: saved.customerCode,
+          })
         );
       } else {
         onClose();
@@ -294,7 +299,7 @@ export function CustomerFormModal({
       } else if (err instanceof Error) {
         setFormError(err.message);
       } else {
-        setFormError('Unable to save customer.');
+        setFormError(t('shop:customers.form.validation.saveError'));
       }
     },
   });
@@ -305,11 +310,11 @@ export function CustomerFormModal({
     setSuccessBanner(null);
 
     if (form.fullName.trim().length < 2) {
-      setFormError('Customer name must be at least 2 characters.');
+      setFormError(t('shop:customers.form.validation.nameTooShort'));
       return;
     }
     if (!normalizeIndianDigits(form.mobile)) {
-      setFormError('Enter a valid 10-digit Indian mobile number.');
+      setFormError(t('shop:customers.form.validation.invalidMobile'));
       return;
     }
     if (
@@ -317,11 +322,11 @@ export function CustomerFormModal({
       form.whatsappNumber.trim() &&
       !normalizeIndianDigits(form.whatsappNumber)
     ) {
-      setFormError('Enter a valid 10-digit Indian WhatsApp number.');
+      setFormError(t('shop:customers.form.validation.invalidWhatsapp'));
       return;
     }
     if (form.addressLine1.trim().length < 2) {
-      setFormError('Delivery address is required.');
+      setFormError(t('shop:customers.form.validation.addressRequired'));
       return;
     }
 
@@ -349,12 +354,18 @@ export function CustomerFormModal({
                 id="customer-form-title"
                 className="text-base font-semibold text-slate-900"
               >
-                {isEdit ? `Edit Customer · ${customer?.customerCode}` : 'Add Customer'}
+                {isEdit
+                  ? t('shop:customers.form.editTitle', {
+                      code: customer?.customerCode ?? '',
+                    })
+                  : t('shop:customers.form.addTitle')}
               </h2>
               {!isEdit && usage && (
                 <p className="text-xs text-slate-500 tabular-nums">
-                  {usage.remainingCustomerSlots} of {usage.customerLimit}{' '}
-                  customer slots available
+                  {t('shop:customers.form.slotsAvailable', {
+                    remaining: usage.remainingCustomerSlots,
+                    limit: usage.customerLimit,
+                  })}
                 </p>
               )}
             </div>
@@ -362,7 +373,7 @@ export function CustomerFormModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -383,11 +394,13 @@ export function CustomerFormModal({
             >
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold">Customer plan limit reached</p>
+                <p className="font-semibold">
+                  {t('shop:customers.form.limitReachedTitle')}
+                </p>
                 <p className="mt-0.5">
-                  All {usage.customerLimit} active/paused slots on your current
-                  plan are in use. Deactivate unused customers or upgrade your
-                  subscription before adding more.
+                  {t('shop:customers.form.limitReachedBody', {
+                    limit: usage.customerLimit,
+                  })}
                 </p>
               </div>
             </div>
@@ -405,7 +418,7 @@ export function CustomerFormModal({
           {/* Required Core Fields */}
           <section className="space-y-4">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Essential Details
+              {t('shop:customers.form.essentialDetails')}
             </h3>
 
             <div>
@@ -413,7 +426,7 @@ export function CustomerFormModal({
                 htmlFor="cust-fullName"
                 className="block text-xs font-medium text-slate-700 mb-1"
               >
-                Customer Name *
+                {t('shop:customers.form.customerNameLabel')}
               </label>
               <input
                 id="cust-fullName"
@@ -423,7 +436,7 @@ export function CustomerFormModal({
                 onChange={(e) =>
                   setForm((f) => ({ ...f, fullName: e.target.value }))
                 }
-                placeholder="e.g. Rajeshwar Rao"
+                placeholder={t('shop:customers.form.customerNamePlaceholder')}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-teal-700 focus:outline-none"
               />
             </div>
@@ -434,7 +447,7 @@ export function CustomerFormModal({
                   htmlFor="cust-mobile"
                   className="block text-xs font-medium text-slate-700 mb-1"
                 >
-                  Mobile Number *
+                  {t('shop:customers.form.mobileLabel')}
                 </label>
                 <input
                   id="cust-mobile"
@@ -445,7 +458,7 @@ export function CustomerFormModal({
                   onChange={(e) =>
                     setForm((f) => ({ ...f, mobile: e.target.value }))
                   }
-                  placeholder="9876543210"
+                  placeholder={t('shop:customers.form.mobilePlaceholder')}
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
                 />
               </div>
@@ -463,7 +476,7 @@ export function CustomerFormModal({
                     }
                     className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
                   />
-                  <span>WhatsApp is same as mobile</span>
+                  <span>{t('shop:customers.form.sameAsMobile')}</span>
                 </label>
               </div>
             </div>
@@ -474,7 +487,7 @@ export function CustomerFormModal({
                   htmlFor="cust-whatsapp"
                   className="block text-xs font-medium text-slate-700 mb-1"
                 >
-                  WhatsApp Number
+                  {t('shop:customers.form.whatsappLabel')}
                 </label>
                 <input
                   id="cust-whatsapp"
@@ -484,7 +497,7 @@ export function CustomerFormModal({
                   onChange={(e) =>
                     setForm((f) => ({ ...f, whatsappNumber: e.target.value }))
                   }
-                  placeholder="10-digit WhatsApp number"
+                  placeholder={t('shop:customers.form.whatsappPlaceholder')}
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
                 />
               </div>
@@ -495,7 +508,7 @@ export function CustomerFormModal({
                 htmlFor="cust-address"
                 className="block text-xs font-medium text-slate-700 mb-1"
               >
-                Delivery Address *
+                {t('shop:customers.form.addressLabel')}
               </label>
               <textarea
                 id="cust-address"
@@ -505,7 +518,7 @@ export function CustomerFormModal({
                 onChange={(e) =>
                   setForm((f) => ({ ...f, addressLine1: e.target.value }))
                 }
-                placeholder="House no., street, colony or society name"
+                placeholder={t('shop:customers.form.addressPlaceholder')}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-teal-700 focus:outline-none"
               />
             </div>
@@ -523,11 +536,10 @@ export function CustomerFormModal({
                   {duplicateResult.inactiveMatches.length > 0 && (
                     <div>
                       <p className="font-semibold">
-                        Matching Inactive Customer Found
+                        {t('shop:customers.form.inactiveDuplicateTitle')}
                       </p>
                       <p className="text-amber-900">
-                        We recommend reactivating the existing record instead of
-                        creating a duplicate:
+                        {t('shop:customers.form.inactiveDuplicateHint')}
                       </p>
                       <ul className="mt-1.5 space-y-1.5">
                         {duplicateResult.inactiveMatches.map((m) => (
@@ -547,7 +559,7 @@ export function CustomerFormModal({
                                 onClick={() => onRequestReactivate(m._id)}
                                 className="rounded-lg bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                               >
-                                Reactivate Instead
+                                {t('shop:customers.form.reactivateInstead')}
                               </button>
                             )}
                           </li>
@@ -559,7 +571,7 @@ export function CustomerFormModal({
                   {duplicateResult.activeMatches.length > 0 && (
                     <div>
                       <p className="font-semibold">
-                        Possible Duplicate Active/Paused Customer
+                        {t('shop:customers.form.activeDuplicateTitle')}
                       </p>
                       <ul className="mt-1 space-y-1">
                         {duplicateResult.activeMatches.map((m) => (
@@ -582,10 +594,7 @@ export function CustomerFormModal({
                       onChange={(e) => setAllowSharedMobile(e.target.checked)}
                       className="mt-0.5 h-4 w-4 rounded border-amber-400 text-teal-700"
                     />
-                    <span>
-                      Confirm this is a separate household customer sharing the
-                      same family mobile number
-                    </span>
+                    <span>{t('shop:customers.form.allowSharedMobile')}</span>
                   </label>
                 </div>
               </div>
@@ -599,7 +608,7 @@ export function CustomerFormModal({
               onClick={() => setShowOptionalContact((v) => !v)}
               className="flex min-h-[44px] w-full items-center justify-between px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 rounded-xl cursor-pointer"
             >
-              <span>Flat, Locality, City & Alternate Contact (Optional)</span>
+              <span>{t('shop:customers.form.optionalContactToggle')}</span>
               {showOptionalContact ? (
                 <ChevronUp className="h-4 w-4 text-slate-500" />
               ) : (
@@ -611,7 +620,7 @@ export function CustomerFormModal({
               <div className="border-t border-slate-200 p-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Flat / House No.
+                    {t('shop:customers.form.flatLabel')}
                   </label>
                   <input
                     type="text"
@@ -619,13 +628,13 @@ export function CustomerFormModal({
                     onChange={(e) =>
                       setForm((f) => ({ ...f, flatNumber: e.target.value }))
                     }
-                    placeholder="e.g. A-204"
+                    placeholder={t('shop:customers.form.flatPlaceholder')}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Building / Apartment Name
+                    {t('shop:customers.form.buildingLabel')}
                   </label>
                   <input
                     type="text"
@@ -633,13 +642,13 @@ export function CustomerFormModal({
                     onChange={(e) =>
                       setForm((f) => ({ ...f, buildingName: e.target.value }))
                     }
-                    placeholder="e.g. Royal Homes"
+                    placeholder={t('shop:customers.form.buildingPlaceholder')}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Locality / Colony
+                    {t('shop:customers.form.localityLabel')}
                   </label>
                   <input
                     type="text"
@@ -647,13 +656,13 @@ export function CustomerFormModal({
                     onChange={(e) =>
                       setForm((f) => ({ ...f, locality: e.target.value }))
                     }
-                    placeholder="e.g. Lake View Colony"
+                    placeholder={t('shop:customers.form.localityPlaceholder')}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Landmark
+                    {t('shop:customers.form.landmarkLabel')}
                   </label>
                   <input
                     type="text"
@@ -661,13 +670,13 @@ export function CustomerFormModal({
                     onChange={(e) =>
                       setForm((f) => ({ ...f, landmark: e.target.value }))
                     }
-                    placeholder="Near Ganesh Mandir"
+                    placeholder={t('shop:customers.form.landmarkPlaceholder')}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Address Line 2
+                    {t('shop:customers.form.addressLine2Label')}
                   </label>
                   <input
                     type="text"
@@ -680,7 +689,7 @@ export function CustomerFormModal({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    City
+                    {t('shop:customers.form.cityLabel')}
                   </label>
                   <input
                     type="text"
@@ -693,7 +702,7 @@ export function CustomerFormModal({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    State
+                    {t('shop:customers.form.stateLabel')}
                   </label>
                   <input
                     type="text"
@@ -706,7 +715,7 @@ export function CustomerFormModal({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Postal Code
+                    {t('shop:customers.form.postalCodeLabel')}
                   </label>
                   <input
                     type="text"
@@ -719,7 +728,7 @@ export function CustomerFormModal({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Alternate Mobile
+                    {t('shop:customers.form.alternateMobileLabel')}
                   </label>
                   <input
                     type="tel"
@@ -736,7 +745,7 @@ export function CustomerFormModal({
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Email
+                    {t('shop:customers.form.emailLabel')}
                   </label>
                   <input
                     type="email"
@@ -758,7 +767,7 @@ export function CustomerFormModal({
               onClick={() => setShowAssignmentSection((v) => !v)}
               className="flex min-h-[44px] w-full items-center justify-between px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 rounded-xl cursor-pointer"
             >
-              <span>Shift, Employee, Route & Delivery Instructions</span>
+              <span>{t('shop:customers.form.assignmentToggle')}</span>
               {showAssignmentSection ? (
                 <ChevronUp className="h-4 w-4 text-slate-500" />
               ) : (
@@ -770,7 +779,7 @@ export function CustomerFormModal({
               <div className="border-t border-slate-200 p-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Preferred Shift
+                    {t('shop:customers.form.preferredShiftLabel')}
                   </label>
                   <select
                     value={form.preferredShift}
@@ -782,15 +791,21 @@ export function CustomerFormModal({
                     }
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                   >
-                    <option value="MORNING">Morning</option>
-                    <option value="EVENING">Evening</option>
-                    <option value="BOTH">Both Shifts</option>
+                    <option value="MORNING">
+                      {t('shop:customers.shifts.MORNING')}
+                    </option>
+                    <option value="EVENING">
+                      {t('shop:customers.shifts.EVENING')}
+                    </option>
+                    <option value="BOTH">
+                      {t('shop:customers.shifts.BOTH')}
+                    </option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Customer Since
+                    {t('shop:customers.form.customerSinceLabel')}
                   </label>
                   <input
                     type="date"
@@ -804,7 +819,7 @@ export function CustomerFormModal({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Assigned Delivery Employee
+                    {t('shop:customers.form.assignedEmployeeLabel')}
                   </label>
                   <select
                     value={form.assignedEmployeeId}
@@ -816,7 +831,9 @@ export function CustomerFormModal({
                     }
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                   >
-                    <option value="">Unassigned</option>
+                    <option value="">
+                      {t('shop:customers.form.unassignedOption')}
+                    </option>
                     {activeEmployees.map((emp) => (
                       <option key={emp._id} value={emp._id}>
                         {emp.employeeCode} · {emp.fullName}
@@ -827,7 +844,7 @@ export function CustomerFormModal({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Delivery Route
+                    {t('shop:customers.form.deliveryRouteLabel')}
                   </label>
                   <select
                     value={form.routeId}
@@ -836,7 +853,9 @@ export function CustomerFormModal({
                     }
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                   >
-                    <option value="">No Route</option>
+                    <option value="">
+                      {t('shop:customers.form.noRouteOption')}
+                    </option>
                     {activeRoutes.map((route) => (
                       <option key={route._id} value={route._id}>
                         {route.routeCode} · {route.routeName} ({route.locality})
@@ -847,7 +866,7 @@ export function CustomerFormModal({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Stop Sequence (Optional)
+                    {t('shop:customers.form.stopSequenceLabel')}
                   </label>
                   <input
                     type="number"
@@ -859,14 +878,14 @@ export function CustomerFormModal({
                         deliverySequence: e.target.value,
                       }))
                     }
-                    placeholder="e.g. 1"
+                    placeholder={t('shop:customers.form.stopSequencePlaceholder')}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Delivery Instructions
+                    {t('shop:customers.form.deliveryInstructionsLabel')}
                   </label>
                   <input
                     type="text"
@@ -877,14 +896,16 @@ export function CustomerFormModal({
                         deliveryInstructions: e.target.value,
                       }))
                     }
-                    placeholder="e.g. Hang milk bag on main gate hook"
+                    placeholder={t(
+                      'shop:customers.form.deliveryInstructionsPlaceholder'
+                    )}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Internal Shop Notes
+                    {t('shop:customers.form.internalNotesLabel')}
                   </label>
                   <input
                     type="text"
@@ -906,7 +927,7 @@ export function CustomerFormModal({
               onClick={() => setShowBalanceSection((v) => !v)}
               className="flex min-h-[44px] w-full items-center justify-between px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 rounded-xl cursor-pointer"
             >
-              <span>Opening Register Balance (Optional Migration)</span>
+              <span>{t('shop:customers.form.openingBalanceToggle')}</span>
               {showBalanceSection ? (
                 <ChevronUp className="h-4 w-4 text-slate-500" />
               ) : (
@@ -919,16 +940,13 @@ export function CustomerFormModal({
                 {customer?.openingBalanceConsumed ? (
                   <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
                     <Lock className="h-4 w-4 shrink-0 text-slate-500 mt-0.5" />
-                    <p>
-                      This opening balance has already been consumed by the
-                      billing ledger and is locked for direct editing.
-                    </p>
+                    <p>{t('shop:customers.form.openingBalanceLocked')}</p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Balance Type
+                        {t('shop:customers.form.balanceTypeLabel')}
                       </label>
                       <select
                         value={form.openingBalanceType}
@@ -945,15 +963,21 @@ export function CustomerFormModal({
                         }
                         className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                       >
-                        <option value="NONE">No Opening Balance</option>
-                        <option value="DUE">Previous Due (Customer Owes)</option>
-                        <option value="ADVANCE">Advance Paid (Credit)</option>
+                        <option value="NONE">
+                          {t('shop:customers.form.balanceNoneOption')}
+                        </option>
+                        <option value="DUE">
+                          {t('shop:customers.form.balanceDueOption')}
+                        </option>
+                        <option value="ADVANCE">
+                          {t('shop:customers.form.balanceAdvanceOption')}
+                        </option>
                       </select>
                     </div>
 
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Amount (₹)
+                        {t('shop:customers.form.amountInrLabel')}
                       </label>
                       <input
                         type="number"
@@ -974,7 +998,7 @@ export function CustomerFormModal({
 
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        As Of Date
+                        {t('shop:customers.form.asOfDateLabel')}
                       </label>
                       <input
                         type="date"
@@ -992,7 +1016,7 @@ export function CustomerFormModal({
 
                     <div className="sm:col-span-3">
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Register / Migration Reference Notes
+                        {t('shop:customers.form.balanceNotesLabel')}
                       </label>
                       <input
                         type="text"
@@ -1004,7 +1028,9 @@ export function CustomerFormModal({
                             openingBalanceNotes: e.target.value,
                           }))
                         }
-                        placeholder="e.g. Oct register page 14 balance"
+                        placeholder={t(
+                          'shop:customers.form.balanceNotesPlaceholder'
+                        )}
                         className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
                       />
                     </div>
@@ -1021,7 +1047,7 @@ export function CustomerFormModal({
               onClick={onClose}
               className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             {!isEdit && (
               <button
@@ -1030,7 +1056,9 @@ export function CustomerFormModal({
                 onClick={(e) => handleSubmit(e, true)}
                 className="min-h-[44px] rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-60 cursor-pointer whitespace-nowrap"
               >
-                {mutation.isPending ? 'Saving...' : 'Save & Add Another'}
+                {mutation.isPending
+                  ? t('common:actions.saving')
+                  : t('shop:customers.form.saveAndAddAnother')}
               </button>
             )}
             <button
@@ -1039,10 +1067,10 @@ export function CustomerFormModal({
               className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer whitespace-nowrap"
             >
               {mutation.isPending
-                ? 'Saving...'
+                ? t('common:actions.saving')
                 : isEdit
-                ? 'Save Changes'
-                : 'Save Customer'}
+                ? t('shop:customers.form.saveChanges')
+                : t('shop:customers.form.saveCustomer')}
             </button>
           </div>
         </form>

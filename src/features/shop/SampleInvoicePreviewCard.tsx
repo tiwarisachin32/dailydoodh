@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { DailyDoodhLogo } from '../../components/DailyDoodhLogo';
 
 export interface SampleInvoicePreviewProps {
@@ -48,6 +49,7 @@ function formatPreviewMobile(mobile: string): string {
 }
 
 export function SampleInvoicePreviewCard(props: SampleInvoicePreviewProps) {
+  const { t } = useTranslation('shop');
   const primary = /^#[0-9A-Fa-f]{6}$/.test(props.primaryColor)
     ? props.primaryColor
     : '#00897B';
@@ -72,15 +74,15 @@ export function SampleInvoicePreviewCard(props: SampleInvoicePreviewProps) {
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">
-            Live Sample Invoice Preview
+            {t('settings.preview.title')}
           </h3>
           <p className="text-xs text-slate-500">
-            Updates dynamically as you edit before saving.
+            {t('settings.preview.subtitle')}
           </p>
         </div>
         {props.hasUnsavedChanges && (
           <span className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">
-            Unsaved preview
+            {t('settings.preview.unsavedBadge')}
           </span>
         )}
       </div>
@@ -98,7 +100,11 @@ export function SampleInvoicePreviewCard(props: SampleInvoicePreviewProps) {
                   {props.logoPreviewSrc ? (
                     <img
                       src={props.logoPreviewSrc}
-                      alt={`${props.displayName || 'Shop'} logo preview`}
+                      alt={t('settings.preview.logoPreviewAlt', {
+                        name:
+                          props.displayName ||
+                          t('settings.preview.defaultShopName'),
+                      })}
                       className="h-11 w-11 rounded-lg object-contain border border-slate-200 bg-white"
                     />
                   ) : (
@@ -301,7 +307,7 @@ export function SampleInvoicePreviewCard(props: SampleInvoicePreviewProps) {
                 >
                   <img
                     src={props.upiQrDataUrl}
-                    alt="Fixed shop UPI QR preview"
+                    alt={t('settings.preview.upiQrAlt')}
                     className="h-12 w-12 shrink-0 rounded border border-slate-200 bg-white p-0.5 object-contain"
                   />
                   <div className="min-w-0 space-y-0.5">

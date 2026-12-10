@@ -8,6 +8,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { DailyDoodhLogo } from '../components/DailyDoodhLogo';
 import { useAuth } from '../hooks/useAuth';
 import type { UserRole } from '../types/api';
+import i18n from '../i18n';
 import {
   isChunkLoadError,
   lazyNamedWithRecovery,
@@ -164,7 +165,9 @@ function RouteLoadingFallback() {
     <div className="min-h-screen bg-[#F8F1E3]/45 flex flex-col items-center justify-center gap-4 px-4">
       <DailyDoodhLogo variant="full" size="lg" />
       <p className="text-sm font-medium text-[#193E52]">
-        Loading your workspace...
+        {i18n.t('pwa:router.loadingWorkspace', {
+          defaultValue: 'Loading your workspace...',
+        })}
       </p>
     </div>
   );
@@ -212,12 +215,24 @@ class ChunkErrorBoundary extends Component<
             <DailyDoodhLogo variant="full" size="md" />
           </div>
           <h1 className="text-lg font-bold text-[#193E52]">
-            {isChunk ? 'App update available' : 'Unable to open this page'}
+            {isChunk
+              ? i18n.t('pwa:router.chunkUpdateTitle', {
+                  defaultValue: 'App update available',
+                })
+              : i18n.t('pwa:router.pageErrorTitle', {
+                  defaultValue: 'Unable to open this page',
+                })}
           </h1>
           <p className="mt-2 text-sm text-slate-600">
             {isChunk
-              ? 'A newer version of DailyDoodh was deployed. Please reload to continue.'
-              : 'Something went wrong while loading this screen. Please retry or reload.'}
+              ? i18n.t('pwa:router.chunkUpdateBody', {
+                  defaultValue:
+                    'A newer version of DailyDoodh was deployed. Please reload to continue.',
+                })
+              : i18n.t('pwa:router.pageErrorBody', {
+                  defaultValue:
+                    'Something went wrong while loading this screen. Please retry or reload.',
+                })}
           </p>
           <div className="mt-5 flex flex-col sm:flex-row gap-2.5 justify-center">
             <button
@@ -225,14 +240,14 @@ class ChunkErrorBoundary extends Component<
               onClick={() => window.location.reload()}
               className="min-h-[44px] rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
             >
-              Reload App
+              {i18n.t('pwa:router.reloadApp', { defaultValue: 'Reload App' })}
             </button>
             <button
               type="button"
               onClick={() => this.setState({ error: null })}
               className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Try Again
+              {i18n.t('pwa:router.tryAgain', { defaultValue: 'Try Again' })}
             </button>
           </div>
         </div>

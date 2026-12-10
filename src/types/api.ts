@@ -1,3 +1,4 @@
+export type SupportedLocale = 'en-IN' | 'hi-IN' | 'te-IN';
 export type UserRole = 'SUPER_ADMIN' | 'SHOP_OWNER' | 'DELIVERY_EMPLOYEE';
 export type UserStatus = 'ACTIVE' | 'INACTIVE';
 export type ShopStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
@@ -16,6 +17,7 @@ export interface AuthUser {
   role: UserRole;
   shopId: string | null;
   status: UserStatus;
+  preferredLocale?: SupportedLocale;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   createdAt: string;

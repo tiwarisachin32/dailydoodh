@@ -849,3 +849,7 @@ export const SUBSCRIPTION_HISTORY_EVENT_TYPES = {
 export type SubscriptionHistoryEventType =
   (typeof SUBSCRIPTION_HISTORY_EVENT_TYPES)[keyof typeof SUBSCRIPTION_HISTORY_EVENT_TYPES];
 
+export const SUPPORTED_LOCALES = ['en-IN', 'hi-IN', 'te-IN'] as const;
+export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
+export const DEFAULT_LOCALE: SupportedLocale = 'en-IN';
+

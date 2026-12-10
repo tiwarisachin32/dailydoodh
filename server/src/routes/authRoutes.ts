@@ -4,13 +4,18 @@ import {
   getCurrentUser,
   login,
   logout,
+  updateUserPreferences,
 } from '../controllers/authController.ts';
 import { authenticate } from '../middleware/auth.ts';
 import { requireDatabase } from '../middleware/dbReady.ts';
 import { authRateLimiter } from '../middleware/rateLimit.ts';
 import { validateRequest } from '../middleware/validate.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
-import { changePasswordSchema, loginSchema } from '../validators/schemas.ts';
+import {
+  changePasswordSchema,
+  loginSchema,
+  updateUserPreferencesSchema,
+} from '../validators/schemas.ts';
 
 export const authRouter = Router();
 
@@ -31,6 +36,14 @@ authRouter.get(
   asyncHandler(getCurrentUser)
 );
 
+authRouter.patch(
+  '/preferences',
+  requireDatabase,
+  authenticate,
+  validateRequest({ body: updateUserPreferencesSchema }),
+  asyncHandler(updateUserPreferences)
+);
+
 authRouter.post(
   '/change-password',
   authRateLimiter,
@@ -39,3 +52,4 @@ authRouter.post(
   validateRequest({ body: changePasswordSchema }),
   asyncHandler(changePassword)
 );
+

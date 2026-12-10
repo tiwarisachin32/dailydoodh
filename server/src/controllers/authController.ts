@@ -184,3 +184,35 @@ export async function changePassword(
     message: 'Password updated successfully.',
   });
 }
+
+export async function updateUserPreferences(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const { preferredLocale } = req.body as {
+    preferredLocale: 'en-IN' | 'hi-IN' | 'te-IN';
+  };
+  const user = req.auth!.user;
+  const previousLocale = user.preferredLocale ?? 'en-IN';
+  user.preferredLocale = preferredLocale;
+  await user.save();
+
+  await recordAuditLog({
+    shopId: user.shopId,
+    actorUserId: user._id,
+    action: 'USER_PREFERENCES_UPDATED',
+    entityType: 'User',
+    entityId: String(user._id),
+    metadata: {
+      role: user.role,
+      previousLocale,
+      preferredLocale,
+    },
+  }).catch(() => {});
+
+  applyNoStoreHeaders(res);
+  sendSuccess(res, {
+    user: user.toJSON(),
+  });
+}
+

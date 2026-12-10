@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi, type ManualAllocationPayload } from '../../../services/financeApi';
@@ -39,6 +40,7 @@ export function PaymentFormModal({
   onClose,
   onSuccess,
 }: PaymentFormModalProps) {
+  const { t } = useTranslation(['finance', 'common']);
   const queryClient = useQueryClient();
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
   const [customerId, setCustomerId] = useState(initialCustomerId ?? '');
@@ -177,7 +179,9 @@ export function PaymentFormModal({
     },
     onError: (err) => {
       setErrorMsg(
-        err instanceof ApiClientError ? err.message : 'Unable to record payment.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('finance:payments.formModal.validation.submitError')
       );
     },
   });
@@ -200,13 +204,13 @@ export function PaymentFormModal({
     e.preventDefault();
     setErrorMsg(null);
     if (!customerId) {
-      setErrorMsg('Please select a customer.');
+      setErrorMsg(t('finance:payments.formModal.validation.selectCustomer'));
       return;
     }
     if (!eligibility.canSubmit) {
       setErrorMsg(
         eligibility.blockReason ??
-          'Customer financial account is not ready for payment recording.'
+          t('finance:payments.formModal.validation.accountNotReady')
       );
       return;
     }
@@ -217,12 +221,16 @@ export function PaymentFormModal({
     if (strategy === 'MANUAL' && manualAllocations) {
       const sum = manualAllocations.reduce((s, a) => s + a.amountPaise, 0);
       if (sum > amountPaise) {
-        setErrorMsg('Total manual allocations cannot exceed payment amount.');
+        setErrorMsg(
+          t('finance:payments.formModal.validation.manualExceedsAmount')
+        );
         return;
       }
     }
     if (paymentMethod === 'CHEQUE' && !referenceNumber.trim()) {
-      setErrorMsg('Cheque number / bank reference is required for CHEQUE payments.');
+      setErrorMsg(
+        t('finance:payments.formModal.validation.chequeRefRequired')
+      );
       return;
     }
     recordMutation.mutate();
@@ -249,19 +257,20 @@ export function PaymentFormModal({
               id="payment-modal-title"
               className="text-base font-semibold text-slate-900 truncate"
             >
-              Record Customer Payment
               {activeCustomer?.fullName || initialCustomerName
-                ? ` — ${activeCustomer?.fullName || initialCustomerName}`
-                : ''}
+                ? t('finance:payments.formModal.titleWithCustomer', {
+                    name: activeCustomer?.fullName || initialCustomerName,
+                  })
+                : t('finance:payments.formModal.title')}
             </h2>
             <p className="text-xs text-slate-500">
-              Any remainder beyond open dues stays safely as unapplied advance credit.
+              {t('finance:payments.formModal.subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -290,7 +299,7 @@ export function PaymentFormModal({
           {customerId && accountQuery.isLoading && (
             <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">
               <RefreshCw className="h-4 w-4 animate-spin text-teal-700" />
-              <span>Loading customer financial account summary...</span>
+              <span>{t('finance:payments.formModal.loadingSummary')}</span>
             </div>
           )}
 
@@ -299,7 +308,7 @@ export function PaymentFormModal({
               <span>
                 {accountQuery.error instanceof Error
                   ? accountQuery.error.message
-                  : 'Unable to load customer financial summary.'}
+                  : t('finance:payments.formModal.summaryLoadError')}
               </span>
               <button
                 type="button"
@@ -307,7 +316,7 @@ export function PaymentFormModal({
                 className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>Retry</span>
+                <span>{t('common:actions.retry')}</span>
               </button>
             </div>
           )}
@@ -340,19 +349,25 @@ export function PaymentFormModal({
                       : 'text-slate-800'
                   }`}
                 >
-                  Net: {netBalanceLabel.text}
+                  {t('finance:payments.formModal.netLabel', {
+                    balance: netBalanceLabel.text,
+                  })}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                  <p className="text-[11px] text-slate-500">Outstanding Dues</p>
+                  <p className="text-[11px] text-slate-500">
+                    {t('finance:payments.formModal.outstandingDues')}
+                  </p>
                   <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
                     {formatPaiseToInr(accountSnapshot.outstandingObligationsPaise)}
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                  <p className="text-[11px] text-slate-500">Unpaid Invoices</p>
+                  <p className="text-[11px] text-slate-500">
+                    {t('finance:payments.formModal.unpaidInvoices')}
+                  </p>
                   <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
                     {eligibility.unpaidInvoices.length}
                   </p>
@@ -367,7 +382,9 @@ export function PaymentFormModal({
                   )}
                 </div>
                 <div className="col-span-2 sm:col-span-1 rounded-lg border border-slate-200 bg-white px-3 py-2">
-                  <p className="text-[11px] text-slate-500">Available Advance</p>
+                  <p className="text-[11px] text-slate-500">
+                    {t('finance:payments.formModal.availableAdvance')}
+                  </p>
                   <p className="mt-0.5 font-mono font-bold text-emerald-700 tabular-nums">
                     {formatPaiseToInr(accountSnapshot.unappliedAdvancePaise)}
                   </p>
@@ -379,10 +396,12 @@ export function PaymentFormModal({
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
                     <span>
-                      Opening balance (
-                      {formatPaiseToInr(accountOverview.customer.openingBalancePaise)}{' '}
-                      {accountOverview.customer.openingBalanceType}) is not yet initialized in
-                      the ledger. Import opening balances before posting a payment.
+                      {t('finance:payments.formModal.openingBalanceWarning', {
+                        amount: formatPaiseToInr(
+                          accountOverview.customer.openingBalancePaise
+                        ),
+                        type: accountOverview.customer.openingBalanceType,
+                      })}
                     </span>
                   </div>
                   <Link
@@ -390,7 +409,7 @@ export function PaymentFormModal({
                     onClick={onClose}
                     className="font-semibold text-amber-950 underline whitespace-nowrap"
                   >
-                    Review &amp; Import
+                    {t('finance:payments.formModal.reviewAndImport')}
                   </Link>
                 </div>
               )}
@@ -406,7 +425,7 @@ export function PaymentFormModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Amount Received (₹) *
+                {t('finance:payments.formModal.fields.amountReceived')}
               </label>
               <input
                 type="text"
@@ -414,14 +433,16 @@ export function PaymentFormModal({
                 required
                 value={amountRupees}
                 onChange={(e) => setAmountRupees(e.target.value)}
-                placeholder="e.g., 1500"
+                placeholder={t(
+                  'finance:payments.formModal.fields.amountPlaceholder'
+                )}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 font-mono text-sm font-semibold"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Payment Date *
+                {t('finance:payments.formModal.fields.paymentDate')}
               </label>
               <input
                 type="date"
@@ -435,18 +456,22 @@ export function PaymentFormModal({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Payment Method *
+                {t('finance:payments.formModal.fields.paymentMethod')}
               </label>
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium"
               >
-                <option value="CASH">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="BANK_TRANSFER">Bank Transfer</option>
-                <option value="CHEQUE">Cheque (Cleared)</option>
-                <option value="OTHER">Other</option>
+                <option value="CASH">{t('common:paymentMethods.CASH')}</option>
+                <option value="UPI">{t('common:paymentMethods.UPI')}</option>
+                <option value="BANK_TRANSFER">
+                  {t('common:paymentMethods.BANK_TRANSFER')}
+                </option>
+                <option value="CHEQUE">
+                  {t('finance:payments.formModal.fields.chequeClearedOption')}
+                </option>
+                <option value="OTHER">{t('common:paymentMethods.OTHER')}</option>
               </select>
             </div>
           </div>
@@ -455,8 +480,8 @@ export function PaymentFormModal({
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 {paymentMethod === 'CHEQUE'
-                  ? 'Cleared Cheque Number / Bank Reference *'
-                  : 'Reference / UTR / Cheque # (Optional)'}
+                  ? t('finance:payments.formModal.fields.chequeReferenceLabel')
+                  : t('finance:payments.formModal.fields.referenceLabel')}
               </label>
               <input
                 type="text"
@@ -465,20 +490,22 @@ export function PaymentFormModal({
                 onChange={(e) => setReferenceNumber(e.target.value)}
                 placeholder={
                   paymentMethod === 'CHEQUE'
-                    ? 'Enter cleared cheque number & bank...'
-                    : 'e.g., UPI Ref 4129...'
+                    ? t(
+                        'finance:payments.formModal.fields.chequeReferencePlaceholder'
+                      )
+                    : t('finance:payments.formModal.fields.referencePlaceholder')
                 }
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 text-xs"
               />
               {paymentMethod === 'CHEQUE' && (
                 <p className="mt-1 text-[11px] text-amber-800">
-                  Cleared-cheque-only: record cheque payments only after bank clearance.
+                  {t('finance:payments.formModal.fields.chequeHint')}
                 </p>
               )}
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Allocation Strategy
+                {t('finance:payments.formModal.fields.allocationStrategy')}
               </label>
               <select
                 value={strategy}
@@ -487,21 +514,27 @@ export function PaymentFormModal({
                 }
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium"
               >
-                <option value="OLDEST_DUE_FIRST">Oldest Due First (FIFO)</option>
-                <option value="MANUAL">Manual Allocation by Bill</option>
+                <option value="OLDEST_DUE_FIRST">
+                  {t('finance:payments.formModal.fields.strategyFifo')}
+                </option>
+                <option value="MANUAL">
+                  {t('finance:payments.formModal.fields.strategyManual')}
+                </option>
               </select>
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Notes (Optional)
+              {t('finance:payments.formModal.fields.notesLabel')}
             </label>
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional receipt notes"
+              placeholder={t(
+                'finance:payments.formModal.fields.notesPlaceholder'
+              )}
               className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 text-xs"
             />
           </div>
@@ -510,7 +543,7 @@ export function PaymentFormModal({
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
               {previewQuery.error instanceof Error
                 ? previewQuery.error.message
-                : 'Preview warning.'}
+                : t('finance:payments.formModal.previewWarning')}
             </div>
           )}
 
@@ -518,14 +551,21 @@ export function PaymentFormModal({
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900">
-                  Live Allocation Preview
+                  {t('finance:payments.formModal.preview.title')}
                 </span>
                 <span className="font-mono text-slate-700 tabular-nums">
-                  Current:{' '}
-                  {formatSignedPaiseAccountLabel(preview.currentNetBalancePaise).text} →
-                  Projected:{' '}
+                  {t('finance:payments.formModal.preview.current', {
+                    balance: formatSignedPaiseAccountLabel(
+                      preview.currentNetBalancePaise
+                    ).text,
+                  })}{' '}
+                  →{' '}
                   <strong>
-                    {formatSignedPaiseAccountLabel(preview.projectedNetBalancePaise).text}
+                    {t('finance:payments.formModal.preview.projected', {
+                      balance: formatSignedPaiseAccountLabel(
+                        preview.projectedNetBalancePaise
+                      ).text,
+                    })}
                   </strong>
                 </span>
               </div>
@@ -533,7 +573,7 @@ export function PaymentFormModal({
               {strategy === 'MANUAL' && preview.openObligations.length > 0 && (
                 <div className="space-y-2 border-t border-slate-200 pt-2.5">
                   <p className="text-[11px] text-slate-600">
-                    Enter ₹ to apply to specific unpaid bills / dues:
+                    {t('finance:payments.formModal.preview.manualPrompt')}
                   </p>
                   {preview.openObligations.map((ob) => {
                     const key = `${ob.targetType}:${ob.targetId}`;
@@ -545,8 +585,20 @@ export function PaymentFormModal({
                         <div>
                           <p className="font-semibold text-slate-900">{ob.label}</p>
                           <p className="font-mono text-[11px] text-slate-500">
-                            Unpaid: {formatPaiseToInr(ob.remainingAmountPaise)}
-                            {ob.dueDate ? ` · Due ${ob.dueDate}` : ''}
+                            {t(
+                              'finance:payments.formModal.preview.unpaidItem',
+                              {
+                                amount: formatPaiseToInr(
+                                  ob.remainingAmountPaise
+                                ),
+                              }
+                            )}
+                            {ob.dueDate
+                              ? ` · ${t(
+                                  'finance:payments.formModal.preview.dueDate',
+                                  { date: ob.dueDate }
+                                )}`
+                              : ''}
                           </p>
                         </div>
                         <input
@@ -585,7 +637,9 @@ export function PaymentFormModal({
               )}
 
               <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
-                <span>Unapplied Advance Retained</span>
+                <span>
+                  {t('finance:payments.formModal.preview.unappliedRetained')}
+                </span>
                 <span className="font-mono text-teal-800 tabular-nums">
                   {formatPaiseToInr(preview.unappliedAdvanceAddedPaise)}
                 </span>
@@ -599,7 +653,7 @@ export function PaymentFormModal({
               onClick={onClose}
               className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
@@ -608,7 +662,9 @@ export function PaymentFormModal({
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>
-                {recordMutation.isPending ? 'Saving Payment...' : 'Save Payment'}
+                {recordMutation.isPending
+                  ? t('finance:payments.formModal.saving')
+                  : t('finance:payments.formModal.save')}
               </span>
             </button>
           </div>

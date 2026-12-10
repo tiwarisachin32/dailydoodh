@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Calendar, CalendarDays, ClipboardList } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
@@ -15,6 +16,7 @@ import {
 } from '../../utils/formatters';
 
 export function DailyRequirementsPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const [date, setDate] = useState(getTodayIstIsoDate());
 
   const reqQuery = useQuery({
@@ -26,7 +28,7 @@ export function DailyRequirementsPage() {
   const data = reqQuery.data;
 
   return (
-    <AppShell title="Daily Requirement Forecast">
+    <AppShell title={t('shop:operations.dailyRequirements.pageTitle')}>
       <div className="space-y-5">
         {/* Header & Date Selector */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
@@ -37,13 +39,11 @@ export function DailyRequirementsPage() {
                 aria-hidden="true"
               />
               <h2 className="text-base font-semibold text-slate-900">
-                Expected Requirement Forecast
+                {t('shop:operations.dailyRequirements.headerTitle')}
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-600">
-              Planning-only expected procurement & dispatch totals from active
-              customer subscriptions (excludes paused/inactive customers and
-              does not generate actual deliveries).
+              {t('shop:operations.dailyRequirements.headerSubtitle')}
             </p>
           </div>
 
@@ -51,7 +51,7 @@ export function DailyRequirementsPage() {
             <Calendar className="h-4 w-4 text-slate-500" aria-hidden="true" />
             <input
               type="date"
-              aria-label="Forecast date"
+              aria-label={t('shop:operations.dailyRequirements.forecastDateAria')}
               value={date}
               onChange={(e) => setDate(e.target.value)}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs bg-white"
@@ -60,14 +60,14 @@ export function DailyRequirementsPage() {
         </section>
 
         {reqQuery.isLoading && (
-          <LoadingState label="Calculating expected daily requirement" />
+          <LoadingState label={t('shop:operations.dailyRequirements.loading')} />
         )}
 
         {reqQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {reqQuery.error instanceof Error
               ? reqQuery.error.message
-              : 'Unable to calculate daily requirement.'}
+              : t('shop:operations.dailyRequirements.loadError')}
           </div>
         )}
 
@@ -77,52 +77,60 @@ export function DailyRequirementsPage() {
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-2xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-medium text-slate-500">
-                  {data.label} ({data.date} · {data.weekday.slice(0, 3)})
+                  {data.label} ({data.date} ·{' '}
+                  {t(
+                    `common:weekdaysShort.${data.weekday.slice(0, 3) as 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN'}`
+                  )}
+                  )
                 </p>
                 <p className="mt-2 font-mono text-lg font-bold text-slate-900 tabular-nums">
                   {formatUnitTotalsSummary(data.totalsByUnit)}
                 </p>
                 <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                  {data.scheduledCustomersCount} customers ·{' '}
-                  {data.expectedDeliveryLinesCount} expected lines
+                  {t('shop:operations.dailyRequirements.kpi.customersLinesSummary', {
+                    customers: data.scheduledCustomersCount,
+                    lines: data.expectedDeliveryLinesCount,
+                  })}
                 </p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-medium text-slate-500">
-                  Morning Expected Requirement
+                  {t('shop:operations.dailyRequirements.kpi.morningTitle')}
                 </p>
                 <p className="mt-2 font-mono text-lg font-bold text-teal-700 tabular-nums">
                   {formatUnitTotalsSummary(data.morningTotalsByUnit)}
                 </p>
                 <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                  {data.morningTotalsByUnit.reduce(
-                    (acc, r) => acc + r.linesCount,
-                    0
-                  )}{' '}
-                  morning lines
+                  {t('shop:operations.dailyRequirements.kpi.morningLinesCount', {
+                    count: data.morningTotalsByUnit.reduce(
+                      (acc, r) => acc + r.linesCount,
+                      0
+                    ),
+                  })}
                 </p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-medium text-slate-500">
-                  Evening Expected Requirement
+                  {t('shop:operations.dailyRequirements.kpi.eveningTitle')}
                 </p>
                 <p className="mt-2 font-mono text-lg font-bold text-sky-700 tabular-nums">
                   {formatUnitTotalsSummary(data.eveningTotalsByUnit)}
                 </p>
                 <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                  {data.eveningTotalsByUnit.reduce(
-                    (acc, r) => acc + r.linesCount,
-                    0
-                  )}{' '}
-                  evening lines
+                  {t('shop:operations.dailyRequirements.kpi.eveningLinesCount', {
+                    count: data.eveningTotalsByUnit.reduce(
+                      (acc, r) => acc + r.linesCount,
+                      0
+                    ),
+                  })}
                 </p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-medium text-slate-500">
-                  Unassigned Expected Deliveries
+                  {t('shop:operations.dailyRequirements.kpi.unassignedTitle')}
                 </p>
                 <p
                   className={`mt-2 font-mono text-2xl font-bold tabular-nums ${
@@ -134,8 +142,9 @@ export function DailyRequirementsPage() {
                   {data.unassignedDeliveriesCount}
                 </p>
                 <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                  Across {data.unassignedSummary.customersCount} unassigned
-                  customers
+                  {t('shop:operations.dailyRequirements.kpi.unassignedSummary', {
+                    count: data.unassignedSummary.customersCount,
+                  })}
                 </p>
               </div>
             </section>
@@ -158,56 +167,70 @@ export function DailyRequirementsPage() {
                   <div className="flex items-center gap-2">
                     <CalendarDays className="h-4 w-4 text-teal-700" aria-hidden="true" />
                     <h3 className="text-sm font-semibold text-slate-900">
-                      Operational Adjustments (Vacations, Holidays, Overrides, Extras &amp; Coverage)
+                      {t('shop:operations.dailyRequirements.adjustments.title')}
                     </h3>
                   </div>
                   <Link
                     to="/shop/operations/calendar"
                     className="text-xs font-semibold text-teal-700 hover:underline whitespace-nowrap"
                   >
-                    Open Operations Calendar →
+                    {t('shop:operations.dailyRequirements.adjustments.openCalendarLink')}
                   </Link>
                 </div>
 
                 {data.phase5Summary && (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 text-xs">
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[11px] text-slate-500">Suppressed</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('shop:operations.dailyRequirements.adjustments.suppressed')}
+                      </p>
                       <p className="mt-0.5 font-mono text-base font-bold text-amber-800 tabular-nums">
                         {data.phase5Summary.suppressedOccurrencesCount}
                       </p>
                       <p className="text-[10px] text-slate-500">
-                        Vac {data.phase5Summary.vacationSuppressedCount} · Skip{' '}
-                        {data.phase5Summary.skipSuppressedCount} · Hol{' '}
-                        {data.phase5Summary.holidaySuppressedCount}
+                        {t('shop:operations.dailyRequirements.adjustments.suppressedBreakdown', {
+                          vac: data.phase5Summary.vacationSuppressedCount,
+                          skip: data.phase5Summary.skipSuppressedCount,
+                          hol: data.phase5Summary.holidaySuppressedCount,
+                        })}
                       </p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[11px] text-slate-500">Qty Overrides</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('shop:operations.dailyRequirements.adjustments.qtyOverrides')}
+                      </p>
                       <p className="mt-0.5 font-mono text-base font-bold text-sky-800 tabular-nums">
                         {data.phase5Summary.quantityOverrideLinesCount}
                       </p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[11px] text-slate-500">Planned Extras</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('shop:operations.dailyRequirements.adjustments.plannedExtras')}
+                      </p>
                       <p className="mt-0.5 font-mono text-base font-bold text-teal-800 tabular-nums">
                         {data.phase5Summary.plannedExtraLinesCount}
                       </p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[11px] text-slate-500">Staff on Leave</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('shop:operations.dailyRequirements.adjustments.staffOnLeave')}
+                      </p>
                       <p className="mt-0.5 font-mono text-base font-bold text-slate-900 tabular-nums">
                         {data.phase5Summary.employeesOnLeaveCount}
                       </p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[11px] text-slate-500">Temp Coverage</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('shop:operations.dailyRequirements.adjustments.tempCoverage')}
+                      </p>
                       <p className="mt-0.5 font-mono text-base font-bold text-teal-700 tabular-nums">
                         {data.phase5Summary.temporaryCoverageLinesCount}
                       </p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[11px] text-slate-500">Coverage Gaps</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('shop:operations.dailyRequirements.adjustments.coverageGaps')}
+                      </p>
                       <p
                         className={`mt-0.5 font-mono text-base font-bold tabular-nums ${
                           data.phase5Summary.coverageIssuesCount > 0
@@ -236,7 +259,7 @@ export function DailyRequirementsPage() {
                           className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-slate-700"
                         >
                           <span>
-                            Base Recurring:{' '}
+                            {t('shop:operations.dailyRequirements.adjustments.baseRecurring')}{' '}
                             <strong>
                               {formatQuantityWithUnit(
                                 bu.originalRecurringQuantityBase,
@@ -247,25 +270,27 @@ export function DailyRequirementsPage() {
                           </span>
                           {bu.vacationReductionBase > 0 && (
                             <span className="text-amber-800">
-                              − Vacation:{' '}
+                              {t('shop:operations.dailyRequirements.adjustments.vacation')}{' '}
                               {formatQuantityWithUnit(bu.vacationReductionBase, bu.baseUnit, du)}
                             </span>
                           )}
                           {bu.skipReductionBase > 0 && (
                             <span className="text-slate-600">
-                              − Skips:{' '}
+                              {t('shop:operations.dailyRequirements.adjustments.skips')}{' '}
                               {formatQuantityWithUnit(bu.skipReductionBase, bu.baseUnit, du)}
                             </span>
                           )}
                           {bu.holidayReductionBase > 0 && (
                             <span className="text-amber-900">
-                              − Holiday:{' '}
+                              {t('shop:operations.dailyRequirements.adjustments.holiday')}{' '}
                               {formatQuantityWithUnit(bu.holidayReductionBase, bu.baseUnit, du)}
                             </span>
                           )}
                           {bu.overrideDeltaBase !== 0 && (
                             <span className="text-sky-800">
-                              {bu.overrideDeltaBase > 0 ? '+ Override:' : '− Override:'}{' '}
+                              {bu.overrideDeltaBase > 0
+                                ? t('shop:operations.dailyRequirements.adjustments.plusOverride')
+                                : t('shop:operations.dailyRequirements.adjustments.minusOverride')}{' '}
                               {formatQuantityWithUnit(
                                 Math.abs(bu.overrideDeltaBase),
                                 bu.baseUnit,
@@ -275,7 +300,7 @@ export function DailyRequirementsPage() {
                           )}
                           {bu.plannedExtraQuantityBase > 0 && (
                             <span className="text-teal-800">
-                              + Extras:{' '}
+                              {t('shop:operations.dailyRequirements.adjustments.extras')}{' '}
                               {formatQuantityWithUnit(
                                 bu.plannedExtraQuantityBase,
                                 bu.baseUnit,
@@ -284,7 +309,7 @@ export function DailyRequirementsPage() {
                             </span>
                           )}
                           <span className="font-bold text-slate-900">
-                            = Final Expected:{' '}
+                            {t('shop:operations.dailyRequirements.adjustments.finalExpected')}{' '}
                             {formatQuantityWithUnit(bu.finalExpectedQuantityBase, bu.baseUnit, du)}
                           </span>
                         </div>
@@ -297,31 +322,33 @@ export function DailyRequirementsPage() {
 
             {data.expectedDeliveryLinesCount === 0 ? (
               <EmptyState
-                title={`No expected deliveries on ${data.date}`}
-                description="No active customer subscriptions match this date's recurrence schedule."
+                title={t('shop:operations.dailyRequirements.emptyTitle', {
+                  date: data.date,
+                })}
+                description={t('shop:operations.dailyRequirements.emptyDescription')}
               />
             ) : (
               <>
                 {/* Product-Wise Totals */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Product-Wise Expected Totals
+                    {t('shop:operations.dailyRequirements.productTotals.title')}
                   </h3>
                   <div className="overflow-x-auto rounded-xl border border-slate-200">
                     <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                       <thead className="bg-slate-50 text-slate-600">
                         <tr>
                           <th className="px-3.5 py-2.5 font-semibold">
-                            Product
+                            {t('shop:operations.dailyRequirements.productTotals.product')}
                           </th>
                           <th className="px-3.5 py-2.5 font-semibold">
-                            Morning
+                            {t('shop:operations.dailyRequirements.productTotals.morning')}
                           </th>
                           <th className="px-3.5 py-2.5 font-semibold">
-                            Evening
+                            {t('shop:operations.dailyRequirements.productTotals.evening')}
                           </th>
                           <th className="px-3.5 py-2.5 font-semibold text-right">
-                            Total Expected
+                            {t('shop:operations.dailyRequirements.productTotals.totalExpected')}
                           </th>
                         </tr>
                       </thead>
@@ -371,11 +398,13 @@ export function DailyRequirementsPage() {
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
                     <h3 className="text-sm font-semibold text-slate-900">
-                      Employee-Wise Load ({data.employeeTotals.length})
+                      {t('shop:operations.dailyRequirements.employeeTotals.title', {
+                        count: data.employeeTotals.length,
+                      })}
                     </h3>
                     {data.employeeTotals.length === 0 ? (
                       <p className="text-xs text-slate-500">
-                        No assigned employee deliveries for this date.
+                        {t('shop:operations.dailyRequirements.employeeTotals.empty')}
                       </p>
                     ) : (
                       <div className="space-y-2.5">
@@ -389,8 +418,10 @@ export function DailyRequirementsPage() {
                                 {emp.employeeCode} · {emp.employeeName}
                               </span>
                               <span className="font-mono text-slate-600 tabular-nums">
-                                {emp.scheduledCustomersCount} customers ·{' '}
-                                {emp.expectedDeliveryLinesCount} lines
+                                {t('shop:operations.dailyRequirements.employeeTotals.customersLines', {
+                                  customers: emp.scheduledCustomersCount,
+                                  lines: emp.expectedDeliveryLinesCount,
+                                })}
                               </span>
                             </div>
                             <p className="text-slate-700 font-mono tabular-nums">
@@ -413,11 +444,13 @@ export function DailyRequirementsPage() {
 
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
                     <h3 className="text-sm font-semibold text-slate-900">
-                      Route-Wise Breakdown ({data.routeTotals.length})
+                      {t('shop:operations.dailyRequirements.routeTotals.title', {
+                        count: data.routeTotals.length,
+                      })}
                     </h3>
                     {data.routeTotals.length === 0 ? (
                       <p className="text-xs text-slate-500">
-                        No route-tagged deliveries for this date.
+                        {t('shop:operations.dailyRequirements.routeTotals.empty')}
                       </p>
                     ) : (
                       <div className="space-y-2.5">
@@ -431,8 +464,10 @@ export function DailyRequirementsPage() {
                                 {rt.routeCode} · {rt.routeName}
                               </span>
                               <span className="font-mono text-slate-600 tabular-nums">
-                                {rt.scheduledCustomersCount} customers ·{' '}
-                                {rt.expectedDeliveryLinesCount} lines
+                                {t('shop:operations.dailyRequirements.routeTotals.customersLines', {
+                                  customers: rt.scheduledCustomersCount,
+                                  lines: rt.expectedDeliveryLinesCount,
+                                })}
                               </span>
                             </div>
                             <p className="text-slate-700 font-mono tabular-nums">
@@ -459,14 +494,16 @@ export function DailyRequirementsPage() {
                   <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-amber-950">
-                        Unassigned Customers Scheduled on {data.date} (
-                        {data.unassignedSummary.customersCount})
+                        {t('shop:operations.dailyRequirements.unassigned.title', {
+                          date: data.date,
+                          count: data.unassignedSummary.customersCount,
+                        })}
                       </h3>
                       <Link
                         to="/shop/customers?unassigned=1"
                         className="text-xs font-semibold text-teal-700 hover:underline"
                       >
-                        Assign Staff →
+                        {t('shop:operations.dailyRequirements.unassigned.assignStaffLink')}
                       </Link>
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -503,26 +540,31 @@ export function DailyRequirementsPage() {
                 {/* Per-Customer Expected Lines */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Scheduled Customer Delivery Lines (
-                    {data.customerLines.length})
+                    {t('shop:operations.dailyRequirements.customerLines.title', {
+                      count: data.customerLines.length,
+                    })}
                   </h3>
                   <div className="overflow-x-auto rounded-xl border border-slate-200">
                     <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                       <thead className="bg-slate-50 text-slate-600">
                         <tr>
                           <th className="px-3.5 py-2.5 font-semibold">
-                            Customer
+                            {t('shop:operations.dailyRequirements.customerLines.customer')}
                           </th>
                           <th className="px-3.5 py-2.5 font-semibold">
-                            Product
+                            {t('shop:operations.dailyRequirements.customerLines.product')}
                           </th>
-                          <th className="px-3.5 py-2.5 font-semibold">Shift</th>
-                          <th className="px-3.5 py-2.5 font-semibold">Qty</th>
                           <th className="px-3.5 py-2.5 font-semibold">
-                            Employee / Route
+                            {t('shop:operations.dailyRequirements.customerLines.shift')}
+                          </th>
+                          <th className="px-3.5 py-2.5 font-semibold">
+                            {t('shop:operations.dailyRequirements.customerLines.qty')}
+                          </th>
+                          <th className="px-3.5 py-2.5 font-semibold">
+                            {t('shop:operations.dailyRequirements.customerLines.employeeRoute')}
                           </th>
                           <th className="px-3.5 py-2.5 font-semibold text-right">
-                            Est. Charge
+                            {t('shop:operations.dailyRequirements.customerLines.estCharge')}
                           </th>
                         </tr>
                       </thead>
@@ -551,25 +593,27 @@ export function DailyRequirementsPage() {
                                 {line.productName}
                                 {line.isPlannedExtra && (
                                   <span className="ml-1.5 text-[11px] font-semibold text-teal-700">
-                                    · Planned Extra
+                                    {t('shop:operations.dailyRequirements.customerLines.plannedExtraDot')}
                                   </span>
                                 )}
                               </p>
                               <p className="text-[11px] text-slate-500">
                                 {line.frequency === 'PLANNED_EXTRA'
-                                  ? 'Planned Extra'
+                                  ? t('shop:operations.dailyRequirements.customerLines.plannedExtra')
                                   : formatFrequencyLabel(line.frequency)}
                               </p>
                             </td>
                             <td className="px-3.5 py-2.5 text-slate-700">
-                              {line.deliveryShift}
+                              {t(`shop:staff.shifts.${line.deliveryShift}`, {
+                                defaultValue: line.deliveryShift,
+                              })}
                             </td>
                             <td className="px-3.5 py-2.5 font-mono font-semibold tabular-nums text-slate-900">
                               {line.isQuantityOverride &&
                               line.regularQuantityBase !== undefined ? (
                                 <span>
                                   <span className="text-slate-400 font-normal mr-1">
-                                    Regular{' '}
+                                    {t('shop:operations.dailyRequirements.customerLines.regularPrefix')}{' '}
                                     {formatQuantityWithUnit(
                                       line.regularQuantityBase,
                                       line.baseUnit,
@@ -595,12 +639,16 @@ export function DailyRequirementsPage() {
                             </td>
                             <td className="px-3.5 py-2.5 text-slate-700">
                               <p>
-                                {line.assignedEmployeeName ?? 'Unassigned'}
+                                {line.assignedEmployeeName ??
+                                  t('shop:operations.dailyRequirements.customerLines.unassigned')}
                               </p>
                               {line.isTemporaryCoverage && (
                                 <p className="text-[11px] font-medium text-teal-700">
-                                  Temporary coverage (from{' '}
-                                  {line.originalEmployeeName ?? 'regular staff'})
+                                  {t('shop:operations.dailyRequirements.customerLines.temporaryCoverage', {
+                                    name:
+                                      line.originalEmployeeName ??
+                                      t('shop:operations.dailyRequirements.customerLines.regularStaffFallback'),
+                                  })}
                                 </p>
                               )}
                               {line.coverageIssue && (
@@ -609,14 +657,15 @@ export function DailyRequirementsPage() {
                                 </p>
                               )}
                               <p className="text-[11px] text-slate-500">
-                                {line.routeName ?? 'No route'}
+                                {line.routeName ??
+                                  t('shop:operations.dailyRequirements.customerLines.noRoute')}
                               </p>
                             </td>
                             <td className="px-3.5 py-2.5 font-mono font-semibold tabular-nums text-right text-slate-900">
                               {line.estimatedAmountPaise !== null &&
                               line.estimatedAmountPaise !== undefined
                                 ? formatPaiseToInr(line.estimatedAmountPaise)
-                                : 'Rate Missing'}
+                                : t('shop:operations.dailyRequirements.customerLines.rateMissing')}
                             </td>
                           </tr>
                         ))}

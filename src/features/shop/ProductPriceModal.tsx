@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar, IndianRupee, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LoadingState } from '../../components/LoadingState';
 import { ApiClientError } from '../../services/apiClient';
 import { productApi } from '../../services/productApi';
@@ -23,6 +24,7 @@ export function ProductPriceModal({
   isReadOnly = false,
   onClose,
 }: ProductPriceModalProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
   const todayIst = getTodayIstIsoDate();
 
@@ -68,7 +70,7 @@ export function ProductPriceModal({
       } else if (err instanceof Error) {
         setErrorMsg(err.message);
       } else {
-        setErrorMsg('Unable to save new rate.');
+        setErrorMsg(t('shop:catalog.products.priceModal.saveError'));
       }
     },
   });
@@ -89,7 +91,7 @@ export function ProductPriceModal({
       setErrorMsg(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to cancel scheduled rate.'
+          : t('shop:catalog.products.priceModal.cancelError')
       );
     },
   });
@@ -119,18 +121,22 @@ export function ProductPriceModal({
                 id="product-price-modal-title"
                 className="text-base font-semibold text-slate-900"
               >
-                Rate Card & Price History · {product.name}
+                {t('shop:catalog.products.priceModal.title', {
+                  name: product.name,
+                })}
               </h2>
               <p className="text-xs text-slate-500">
-                {product.productCode} · Priced per{' '}
-                {formatPricingUnitLabel(product.baseUnit)}
+                {t('shop:catalog.products.priceModal.subtitle', {
+                  code: product.productCode,
+                  unit: formatPricingUnitLabel(product.baseUnit),
+                })}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -141,18 +147,28 @@ export function ProductPriceModal({
           {/* Current Effective Rate Summary */}
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-slate-500">Current Standard Rate (Today IST)</p>
+              <p className="text-xs text-slate-500">
+                {t('shop:catalog.products.priceModal.currentRateHeading')}
+              </p>
               <p className="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {currentRate
                   ? formatRatePerUnit(currentRate.pricePaise, product.baseUnit)
-                  : 'Not Configured'}
+                  : t('shop:catalog.products.priceModal.notConfigured')}
               </p>
             </div>
             {currentRate && (
               <div className="text-right font-mono text-xs text-slate-600">
-                <p>Effective from {currentRate.effectiveFromDate}</p>
+                <p>
+                  {t('shop:catalog.products.priceModal.effectiveFrom', {
+                    date: currentRate.effectiveFromDate,
+                  })}
+                </p>
                 {currentRate.effectiveToDateExclusive && (
-                  <p>Until {currentRate.effectiveToDateExclusive} (excl.)</p>
+                  <p>
+                    {t('shop:catalog.products.priceModal.untilExclusive', {
+                      date: currentRate.effectiveToDateExclusive,
+                    })}
+                  </p>
                 )}
               </div>
             )}
@@ -165,12 +181,14 @@ export function ProductPriceModal({
               className="rounded-xl border border-slate-200 p-4 space-y-3"
             >
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                Set Current or Schedule Future Rate
+                {t('shop:catalog.products.priceModal.formHeading')}
               </h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Rate (₹ per {product.baseUnit === 'ML' ? 'L' : product.baseUnit === 'GRAM' ? 'kg' : product.baseUnit.toLowerCase()}) *
+                    {t('shop:catalog.products.priceModal.ratePerLabel', {
+                      unit: formatPricingUnitLabel(product.baseUnit),
+                    })}
                   </label>
                   <input
                     type="text"
@@ -178,13 +196,15 @@ export function ProductPriceModal({
                     required
                     value={priceInput}
                     onChange={(e) => setPriceInput(e.target.value)}
-                    placeholder="e.g., 65 or 62.50"
+                    placeholder={t(
+                      'shop:catalog.products.priceModal.ratePlaceholder'
+                    )}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Effective From Date *
+                    {t('shop:catalog.products.priceModal.effectiveDateLabel')}
                   </label>
                   <input
                     type="date"
@@ -197,21 +217,22 @@ export function ProductPriceModal({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Change Reason
+                    {t('shop:catalog.products.priceModal.changeReasonLabel')}
                   </label>
                   <input
                     type="text"
                     maxLength={240}
                     value={changeReason}
                     onChange={(e) => setChangeReason(e.target.value)}
-                    placeholder="e.g., Seasonal dairy rate revision"
+                    placeholder={t(
+                      'shop:catalog.products.priceModal.changeReasonPlaceholder'
+                    )}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
               </div>
               <p className="text-[11px] text-slate-500">
-                Historical rates are never overwritten. Existing standard-rate subscriptions
-                automatically resolve the rate applicable on each scheduled delivery date.
+                {t('shop:catalog.products.priceModal.historyNotice')}
               </p>
               <div className="flex justify-end">
                 <button
@@ -220,10 +241,10 @@ export function ProductPriceModal({
                   className="min-h-[42px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
                 >
                   {createPriceMutation.isPending
-                    ? 'Saving Rate...'
+                    ? t('shop:catalog.products.priceModal.savingRate')
                     : effectiveFromDate > todayIst
-                    ? 'Schedule Future Rate'
-                    : 'Save Effective Rate'}
+                    ? t('shop:catalog.products.priceModal.scheduleFutureRate')
+                    : t('shop:catalog.products.priceModal.saveEffectiveRate')}
                 </button>
               </div>
             </form>
@@ -241,14 +262,16 @@ export function ProductPriceModal({
           {/* Rate History List */}
           <div className="space-y-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Complete Price History
+              {t('shop:catalog.products.priceModal.historyHeading')}
             </h3>
 
             {pricesQuery.isLoading ? (
-              <LoadingState label="Loading rate history" />
+              <LoadingState
+                label={t('shop:catalog.products.priceModal.loadingHistory')}
+              />
             ) : priceList.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">
-                No rates configured for this product yet.
+                {t('shop:catalog.products.priceModal.emptyHistory')}
               </p>
             ) : (
               <div className="space-y-2">
@@ -280,24 +303,42 @@ export function ProductPriceModal({
                                 : 'text-slate-500'
                             }`}
                           >
-                            {pr.periodCategory}
+                            {t(
+                              `shop:catalog.products.priceModal.periodCategories.${pr.periodCategory}`
+                            )}
                           </span>
                         </div>
                         <p className="mt-1 text-slate-600 flex items-center gap-1.5 font-mono">
                           <Calendar className="h-3.5 w-3.5 text-slate-400" />
                           <span>
-                            From {pr.effectiveFromDate}
                             {pr.effectiveToDateExclusive
-                              ? ` until ${pr.effectiveToDateExclusive} (excl.)`
-                              : ' onwards'}
+                              ? t('shop:catalog.products.priceModal.fromUntil', {
+                                  date: pr.effectiveFromDate,
+                                  endDate: pr.effectiveToDateExclusive,
+                                })
+                              : t(
+                                  'shop:catalog.products.priceModal.fromOnwards',
+                                  {
+                                    date: pr.effectiveFromDate,
+                                  }
+                                )}
                           </span>
                         </p>
                         {pr.changeReason && (
-                          <p className="mt-1 text-slate-600">Note: {pr.changeReason}</p>
+                          <p className="mt-1 text-slate-600">
+                            {t('shop:catalog.products.priceModal.notePrefix', {
+                              reason: pr.changeReason,
+                            })}
+                          </p>
                         )}
                         {pr.cancellationReason && (
                           <p className="mt-1 text-red-700">
-                            Cancelled: {pr.cancellationReason}
+                            {t(
+                              'shop:catalog.products.priceModal.cancelledPrefix',
+                              {
+                                reason: pr.cancellationReason,
+                              }
+                            )}
                           </p>
                         )}
                       </div>
@@ -308,7 +349,9 @@ export function ProductPriceModal({
                             <div className="flex flex-col gap-1.5 sm:items-end">
                               <input
                                 type="text"
-                                placeholder="Cancellation reason"
+                                placeholder={t(
+                                  'shop:catalog.products.priceModal.cancellationReasonPlaceholder'
+                                )}
                                 value={cancelReason}
                                 onChange={(e) => setCancelReason(e.target.value)}
                                 className="min-h-[36px] rounded-lg border border-slate-300 px-2.5 text-xs"
@@ -322,7 +365,7 @@ export function ProductPriceModal({
                                   }}
                                   className="min-h-[34px] rounded-lg border border-slate-300 px-2.5 text-[11px] font-semibold text-slate-700 cursor-pointer"
                                 >
-                                  Keep
+                                  {t('shop:catalog.products.priceModal.keep')}
                                 </button>
                                 <button
                                   type="button"
@@ -335,7 +378,9 @@ export function ProductPriceModal({
                                   }
                                   className="min-h-[34px] rounded-lg bg-red-600 px-2.5 text-[11px] font-semibold text-white hover:bg-red-700 cursor-pointer"
                                 >
-                                  Confirm Cancel
+                                  {t(
+                                    'shop:catalog.products.priceModal.confirmCancel'
+                                  )}
                                 </button>
                               </div>
                             </div>
@@ -346,7 +391,11 @@ export function ProductPriceModal({
                               className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                              <span>Cancel Scheduled</span>
+                              <span>
+                                {t(
+                                  'shop:catalog.products.priceModal.cancelScheduled'
+                                )}
+                              </span>
                             </button>
                           )}
                         </div>

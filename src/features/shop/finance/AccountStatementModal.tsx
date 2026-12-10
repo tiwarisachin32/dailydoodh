@@ -10,8 +10,10 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LoadingState } from '../../../components/LoadingState';
 import { StatusText } from '../../../components/StatusText';
+import { normalizeLocale } from '../../../i18n';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
 import type {
@@ -147,11 +149,14 @@ function computeMaxAllowedToDate(fromDate: string): string | null {
   return `${resY}-${resM}-${resD}`;
 }
 
-function formatStatementDisplayDate(isoDate: string): string {
+function formatStatementDisplayDate(isoDate: string, language = 'en-IN'): string {
   if (!isValidIsoCalendarDate(isoDate)) return isoDate;
   const [y, m, d] = isoDate.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat('en-IN', {
+  const normalized = normalizeLocale(language);
+  const intlLocale =
+    normalized === 'en-IN' ? 'en-IN' : `${normalized}-u-nu-latn`;
+  return new Intl.DateTimeFormat(intlLocale, {
     timeZone: 'UTC',
     day: '2-digit',
     month: 'short',
@@ -179,6 +184,7 @@ export function AccountStatementModal({
   initialToDate,
   onClose,
 }: AccountStatementModalProps) {
+  const { t, i18n } = useTranslation(['finance', 'common']);
   const todayIst = useMemo(() => getTodayIstIsoDate(), []);
   const hasValidInitialRange = Boolean(
     initialFromDate &&
@@ -214,20 +220,22 @@ export function AccountStatementModal({
 
   const rangeValidationError = useMemo(() => {
     if (!fromDate || !toDate) {
-      return 'Please select both start date and end date.';
+      return t('finance:accounts.statementModal.validation.datesRequired');
     }
     if (!isValidIsoCalendarDate(fromDate) || !isValidIsoCalendarDate(toDate)) {
-      return 'Please enter valid calendar dates in YYYY-MM-DD format.';
+      return t('finance:accounts.statementModal.validation.invalidFormat');
     }
     if (fromDate > toDate) {
-      return 'Start date must be on or before end date.';
+      return t('finance:accounts.statementModal.validation.startAfterEnd');
     }
     const maxToDate = computeMaxAllowedToDate(fromDate);
     if (maxToDate && toDate > maxToDate) {
-      return `Account statements are limited to a maximum of 12 months per request (up to ${formatStatementDisplayDate(maxToDate)} for this start date).`;
+      return t('finance:accounts.statementModal.validation.maxRangeExceeded', {
+        date: formatStatementDisplayDate(maxToDate, i18n.language),
+      });
     }
     return null;
-  }, [fromDate, toDate]);
+  }, [fromDate, toDate, i18n.language, t]);
 
   const statementQuery = useQuery({
     queryKey: ['customer-account-statement', customer._id, fromDate, toDate],
@@ -263,7 +271,7 @@ export function AccountStatementModal({
       setActionError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to download account statement PDF.'
+          : t('finance:accounts.statementModal.pdfError')
       );
     } finally {
       setIsDownloadingPdf(false);
@@ -320,7 +328,9 @@ export function AccountStatementModal({
         className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 sm:p-4 backdrop-blur-[1px]"
         role="dialog"
         aria-modal="true"
-        aria-label={`Account statement for ${customer.fullName}`}
+        aria-label={t('finance:accounts.statementModal.ariaLabel', {
+          name: customer.fullName,
+        })}
       >
         <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl border border-slate-200">
           {/* Header */}
@@ -329,7 +339,7 @@ export function AccountStatementModal({
               <div className="flex flex-wrap items-center gap-2">
                 <FileText className="h-4 w-4 text-teal-700 shrink-0" />
                 <h2 className="text-base font-bold text-slate-900 truncate">
-                  Customer Account Statement
+                  {t('finance:accounts.statementModal.title')}
                 </h2>
                 <StatusText status={customer.status} />
               </div>
@@ -337,18 +347,18 @@ export function AccountStatementModal({
                 <span className="font-semibold text-slate-800">
                   {customer.fullName}
                 </span>{' '}
-                · <span className="font-mono">{customer.customerCode}</span> · IST
-                Period:{' '}
+                · <span className="font-mono">{customer.customerCode}</span> ·{' '}
+                {t('finance:accounts.statementModal.istPeriod')}{' '}
                 <span className="font-mono text-slate-800">
-                  {formatStatementDisplayDate(fromDate)} –{' '}
-                  {formatStatementDisplayDate(toDate)}
+                  {formatStatementDisplayDate(fromDate, i18n.language)} –{' '}
+                  {formatStatementDisplayDate(toDate, i18n.language)}
                 </span>
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close account statement modal"
+              aria-label={t('finance:accounts.statementModal.closeAria')}
               className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer shrink-0"
             >
               <X className="h-5 w-5" />
@@ -360,13 +370,13 @@ export function AccountStatementModal({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  ['current_month', 'Current Month'],
-                  ['previous_month', 'Previous Month'],
-                  ['last_3_months', 'Last 3 Months'],
-                  ['last_6_months', 'Last 6 Months'],
-                  ['current_fy', 'Current FY (Apr–Mar)'],
-                ] as Array<[Exclude<StatementPreset, 'custom'>, string]>
-              ).map(([key, label]) => (
+                  'current_month',
+                  'previous_month',
+                  'last_3_months',
+                  'last_6_months',
+                  'current_fy',
+                ] as Array<Exclude<StatementPreset, 'custom'>>
+              ).map((key) => (
                 <button
                   key={key}
                   type="button"
@@ -377,7 +387,7 @@ export function AccountStatementModal({
                       : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  {label}
+                  {t(`finance:accounts.statementModal.presets.${key}`)}
                 </button>
               ))}
               <button
@@ -389,7 +399,7 @@ export function AccountStatementModal({
                     : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                Custom Range
+                {t('finance:accounts.statementModal.presets.custom')}
               </button>
             </div>
 
@@ -399,7 +409,7 @@ export function AccountStatementModal({
                   htmlFor="statement-from-date"
                   className="block text-[11px] font-medium text-slate-600 mb-1"
                 >
-                  From Date (IST)
+                  {t('finance:accounts.statementModal.fromDateLabel')}
                 </label>
                 <div className="relative flex items-center">
                   <Calendar className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
@@ -421,7 +431,7 @@ export function AccountStatementModal({
                   htmlFor="statement-to-date"
                   className="block text-[11px] font-medium text-slate-600 mb-1"
                 >
-                  To Date (IST)
+                  {t('finance:accounts.statementModal.toDateLabel')}
                 </label>
                 <div className="relative flex items-center">
                   <Calendar className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
@@ -439,7 +449,7 @@ export function AccountStatementModal({
                 </div>
               </div>
               <p className="pb-1 text-[11px] text-slate-500">
-                Maximum 12 calendar months per statement.
+                {t('finance:accounts.statementModal.maxRangeHint')}
               </p>
             </div>
           </div>
@@ -461,7 +471,7 @@ export function AccountStatementModal({
             )}
 
             {rangeValidationError === null && statementQuery.isLoading && (
-              <LoadingState label="Preparing customer account statement" />
+              <LoadingState label={t('finance:accounts.statementModal.loading')} />
             )}
 
             {rangeValidationError === null && statementQuery.isError && (
@@ -469,12 +479,12 @@ export function AccountStatementModal({
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold">
-                    Unable to generate account statement
+                    {t('finance:accounts.statementModal.loadErrorTitle')}
                   </p>
                   <p className="mt-1">
                     {statementQuery.error instanceof Error
                       ? statementQuery.error.message
-                      : 'An unexpected error occurred while verifying the customer ledger.'}
+                      : t('finance:accounts.statementModal.loadErrorFallback')}
                   </p>
                 </div>
               </div>
@@ -491,21 +501,21 @@ export function AccountStatementModal({
                       <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                       <div>
                         <p className="font-semibold">
-                          Unmigrated Opening Balance Present
+                          {t('finance:accounts.statementModal.unmigratedOpening.title')}
                         </p>
                         <p className="mt-0.5">
-                          An initial opening balance of{' '}
-                          <span className="font-mono font-semibold">
-                            {formatPaiseToInr(
+                          {t('finance:accounts.statementModal.unmigratedOpening.body', {
+                            amount: formatPaiseToInr(
                               statement.unmigratedOpeningBalance.amountPaise
-                            )}
-                          </span>{' '}
-                          ({statement.unmigratedOpeningBalance.type}
-                          {statement.unmigratedOpeningBalance.asOfDate
-                            ? ` as of ${statement.unmigratedOpeningBalance.asOfDate}`
-                            : ''}
-                          ) has not been imported into the ledger yet and is
-                          excluded from statement totals.
+                            ),
+                            type: statement.unmigratedOpeningBalance.type,
+                            asOf: statement.unmigratedOpeningBalance.asOfDate
+                              ? t(
+                                  'finance:accounts.statementModal.unmigratedOpening.asOfSuffix',
+                                  { date: statement.unmigratedOpeningBalance.asOfDate }
+                                )
+                              : '',
+                          })}
                         </p>
                       </div>
                     </div>
@@ -516,19 +526,23 @@ export function AccountStatementModal({
                       <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                       <div>
                         <p className="font-semibold">
-                          Later Account Activity Recorded After{' '}
-                          {formatStatementDisplayDate(statement.period.toDate)}
+                          {t('finance:accounts.statementModal.laterActivity.title', {
+                            date: formatStatementDisplayDate(
+                              statement.period.toDate,
+                              i18n.language
+                            ),
+                          })}
                         </p>
                         <p className="mt-0.5">
-                          Closing balance as of{' '}
+                          {t('finance:accounts.statementModal.laterActivity.bodyPrefix')}{' '}
                           <span className="font-mono font-semibold">
                             {statement.period.toDate}
                           </span>{' '}
-                          was{' '}
+                          {t('finance:accounts.statementModal.laterActivity.bodyWas')}{' '}
                           <span className="font-mono font-semibold">
                             {closingFormatted.text}
                           </span>
-                          , whereas today&apos;s live account balance is{' '}
+                          {t('finance:accounts.statementModal.laterActivity.bodyWhereas')}{' '}
                           <span className="font-mono font-semibold">
                             {currentFormatted.text}
                           </span>
@@ -542,7 +556,7 @@ export function AccountStatementModal({
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <p className="text-[11px] font-medium text-slate-500">
-                        Opening Balance
+                        {t('finance:accounts.statementModal.summary.openingBalance')}
                       </p>
                       <p
                         className={`mt-1 font-mono text-sm font-bold tabular-nums ${openingFormatted.toneClass}`}
@@ -550,47 +564,51 @@ export function AccountStatementModal({
                         {openingFormatted.text}
                       </p>
                       <p className="mt-0.5 text-[10px] text-slate-500">
-                        Before {statement.period.fromDate}
+                        {t('finance:accounts.statementModal.summary.beforeDate', {
+                          date: statement.period.fromDate,
+                        })}
                       </p>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <p className="text-[11px] font-medium text-slate-500">
-                        Billed (Net)
+                        {t('finance:accounts.statementModal.summary.billedNet')}
                       </p>
                       <p className="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
                         {formatPaiseToInr(statement.summary.totalBilledPaise)}
                       </p>
                       {statement.summary.voidedInvoiceReversalsPaise > 0 && (
                         <p className="mt-0.5 text-[10px] text-slate-500 tabular-nums">
-                          Gross:{' '}
-                          {formatPaiseToInr(
-                            statement.summary.postedInvoicesPaise
-                          )}
+                          {t('finance:accounts.statementModal.summary.gross', {
+                            amount: formatPaiseToInr(
+                              statement.summary.postedInvoicesPaise
+                            ),
+                          })}
                         </p>
                       )}
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <p className="text-[11px] font-medium text-slate-500">
-                        Payments (Net)
+                        {t('finance:accounts.statementModal.summary.paymentsNet')}
                       </p>
                       <p className="mt-1 font-mono text-sm font-bold text-emerald-700 tabular-nums">
                         {formatPaiseToInr(statement.summary.totalPaymentsPaise)}
                       </p>
                       {statement.summary.paymentReversalsPaise > 0 && (
                         <p className="mt-0.5 text-[10px] text-slate-500 tabular-nums">
-                          Reversals:{' '}
-                          {formatPaiseToInr(
-                            statement.summary.paymentReversalsPaise
-                          )}
+                          {t('finance:accounts.statementModal.summary.reversals', {
+                            amount: formatPaiseToInr(
+                              statement.summary.paymentReversalsPaise
+                            ),
+                          })}
                         </p>
                       )}
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <p className="text-[11px] font-medium text-slate-500">
-                        Adjustments (Net)
+                        {t('finance:accounts.statementModal.summary.adjustmentsNet')}
                       </p>
                       <p className="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
                         {statement.summary.totalAdjustmentsNetPaise >= 0
@@ -600,25 +618,25 @@ export function AccountStatementModal({
                           : `−${formatPaiseToInr(Math.abs(statement.summary.totalAdjustmentsNetPaise))}`}
                       </p>
                       <p className="mt-0.5 text-[10px] text-slate-500">
-                        +Debit / −Credit
+                        {t('finance:accounts.statementModal.summary.debitCreditHint')}
                       </p>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                       <p className="text-[11px] font-medium text-slate-500">
-                        Refunds Issued
+                        {t('finance:accounts.statementModal.summary.refundsIssued')}
                       </p>
                       <p className="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
                         {formatPaiseToInr(statement.summary.totalRefundsPaise)}
                       </p>
                       <p className="mt-0.5 text-[10px] text-slate-500">
-                        Period total
+                        {t('finance:accounts.statementModal.summary.periodTotal')}
                       </p>
                     </div>
 
                     <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3">
                       <p className="text-[11px] font-medium text-teal-900">
-                        Closing Balance
+                        {t('finance:accounts.statementModal.summary.closingBalance')}
                       </p>
                       <p
                         className={`mt-1 font-mono text-sm font-bold tabular-nums ${closingFormatted.toneClass}`}
@@ -626,7 +644,9 @@ export function AccountStatementModal({
                         {closingFormatted.text}
                       </p>
                       <p className="mt-0.5 text-[10px] text-teal-800">
-                        As of {statement.period.toDate}
+                        {t('finance:accounts.statementModal.summary.asOfDate', {
+                          date: statement.period.toDate,
+                        })}
                       </p>
                     </div>
                   </div>
@@ -635,10 +655,12 @@ export function AccountStatementModal({
                   <div className="rounded-2xl border border-slate-200 overflow-hidden">
                     <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-2.5 border-b border-slate-200">
                       <h3 className="text-xs font-semibold text-slate-800">
-                        Chronological Statement Ledger
+                        {t('finance:accounts.statementModal.ledger.heading')}
                       </h3>
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        {statement.summary.transactionsCount} transaction(s)
+                        {t('finance:accounts.statementModal.ledger.transactionsCount', {
+                          count: statement.summary.transactionsCount,
+                        })}
                       </span>
                     </div>
 
@@ -647,21 +669,25 @@ export function AccountStatementModal({
                       <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                         <thead className="bg-slate-50 text-slate-600">
                           <tr>
-                            <th className="px-3 py-2.5 font-semibold">Date</th>
                             <th className="px-3 py-2.5 font-semibold">
-                              Reference
+                              {t('finance:accounts.statementModal.ledger.columns.date')}
                             </th>
                             <th className="px-3 py-2.5 font-semibold">
-                              Description
+                              {t('finance:accounts.statementModal.ledger.columns.reference')}
+                            </th>
+                            <th className="px-3 py-2.5 font-semibold">
+                              {t('finance:accounts.statementModal.ledger.columns.description')}
                             </th>
                             <th className="px-3 py-2.5 font-semibold text-right">
-                              Debit (Dr)
+                              {t('finance:accounts.statementModal.ledger.columns.debit')}
                             </th>
                             <th className="px-3 py-2.5 font-semibold text-right">
-                              Credit (Cr)
+                              {t('finance:accounts.statementModal.ledger.columns.credit')}
                             </th>
                             <th className="px-3 py-2.5 font-semibold text-right">
-                              Running Balance
+                              {t(
+                                'finance:accounts.statementModal.ledger.columns.runningBalance'
+                              )}
                             </th>
                           </tr>
                         </thead>
@@ -671,11 +697,13 @@ export function AccountStatementModal({
                               {statement.period.fromDate}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-[11px] text-slate-500">
-                              OPENING
+                              {t('finance:accounts.statementModal.ledger.openingTag')}
                             </td>
                             <td className="px-3 py-2.5">
-                              Opening Balance Brought Forward (before{' '}
-                              {statement.period.fromDate})
+                              {t(
+                                'finance:accounts.statementModal.ledger.openingDescription',
+                                { date: statement.period.fromDate }
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-400">
                               —
@@ -696,9 +724,10 @@ export function AccountStatementModal({
                                 colSpan={6}
                                 className="px-3 py-6 text-center text-xs text-slate-500"
                               >
-                                No transactions posted between{' '}
-                                {statement.period.fromDate} and{' '}
-                                {statement.period.toDate}.
+                                {t('finance:accounts.statementModal.ledger.emptyRange', {
+                                  fromDate: statement.period.fromDate,
+                                  toDate: statement.period.toDate,
+                                })}
                               </td>
                             </tr>
                           ) : (
@@ -750,11 +779,13 @@ export function AccountStatementModal({
                               {statement.period.toDate}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600">
-                              CLOSING
+                              {t('finance:accounts.statementModal.ledger.closingTag')}
                             </td>
                             <td className="px-3 py-2.5">
-                              Period Totals &amp; Closing Balance (as of{' '}
-                              {statement.period.toDate})
+                              {t(
+                                'finance:accounts.statementModal.ledger.closingDescription',
+                                { date: statement.period.toDate }
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono tabular-nums text-red-800 whitespace-nowrap">
                               {formatPaiseToInr(
@@ -781,10 +812,12 @@ export function AccountStatementModal({
                       <div className="bg-slate-50 px-3.5 py-3 text-xs flex items-center justify-between gap-2">
                         <div>
                           <p className="font-semibold text-slate-800">
-                            Opening Balance
+                            {t('finance:accounts.statementModal.summary.openingBalance')}
                           </p>
                           <p className="font-mono text-[11px] text-slate-500">
-                            Before {statement.period.fromDate}
+                            {t('finance:accounts.statementModal.summary.beforeDate', {
+                              date: statement.period.fromDate,
+                            })}
                           </p>
                         </div>
                         <span
@@ -796,7 +829,7 @@ export function AccountStatementModal({
 
                       {statement.transactions.length === 0 ? (
                         <div className="px-3.5 py-5 text-center text-xs text-slate-500">
-                          No transactions posted in this period.
+                          {t('finance:accounts.statementModal.ledger.emptyMobile')}
                         </div>
                       ) : (
                         statement.transactions.map((tx) => {
@@ -821,15 +854,22 @@ export function AccountStatementModal({
                                   }`}
                                 >
                                   {tx.debitPaise > 0
-                                    ? `+${formatPaiseToInr(tx.debitPaise)} Dr`
-                                    : `-${formatPaiseToInr(tx.creditPaise)} Cr`}
+                                    ? t('finance:accounts.statementModal.ledger.mobileDebit', {
+                                        amount: formatPaiseToInr(tx.debitPaise),
+                                      })
+                                    : t(
+                                        'finance:accounts.statementModal.ledger.mobileCredit',
+                                        { amount: formatPaiseToInr(tx.creditPaise) }
+                                      )}
                                 </span>
                               </div>
                               <p className="text-slate-800">{tx.description}</p>
                               <p
                                 className={`font-mono text-[11px] font-semibold tabular-nums ${runFmt.toneClass}`}
                               >
-                                Balance: {runFmt.text}
+                                {t('finance:accounts.statementModal.ledger.mobileBalance', {
+                                  balance: runFmt.text,
+                                })}
                               </p>
                             </div>
                           );
@@ -839,14 +879,17 @@ export function AccountStatementModal({
                       <div className="bg-slate-100 px-3.5 py-3 text-xs flex items-center justify-between gap-2">
                         <div>
                           <p className="font-semibold text-slate-900">
-                            Closing Balance
+                            {t('finance:accounts.statementModal.summary.closingBalance')}
                           </p>
                           <p className="font-mono text-[11px] text-slate-600">
-                            Dr {formatPaiseToInr(statement.summary.periodDebitsPaise)}{' '}
-                            · Cr{' '}
-                            {formatPaiseToInr(
-                              statement.summary.periodCreditsPaise
-                            )}
+                            {t('finance:accounts.statementModal.ledger.mobileTotals', {
+                              debits: formatPaiseToInr(
+                                statement.summary.periodDebitsPaise
+                              ),
+                              credits: formatPaiseToInr(
+                                statement.summary.periodCreditsPaise
+                              ),
+                            })}
                           </p>
                         </div>
                         <span
@@ -864,7 +907,7 @@ export function AccountStatementModal({
           {/* Footer Actions */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 bg-slate-50 px-4 sm:px-5 py-3.5 pb-safe">
             <p className="text-[11px] text-slate-500">
-              Read-only verified ledger statement · No account balances modified.
+              {t('finance:accounts.statementModal.footer.readOnlyNote')}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -874,7 +917,7 @@ export function AccountStatementModal({
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
               >
                 <Eye className="h-3.5 w-3.5 text-teal-700" />
-                <span>Preview A4 PDF</span>
+                <span>{t('finance:accounts.statementModal.footer.previewPdf')}</span>
               </button>
 
               <button
@@ -884,7 +927,7 @@ export function AccountStatementModal({
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
               >
                 <Printer className="h-3.5 w-3.5" />
-                <span>Print A4</span>
+                <span>{t('finance:accounts.statementModal.footer.printA4')}</span>
               </button>
 
               <button
@@ -895,7 +938,9 @@ export function AccountStatementModal({
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>
-                  {isDownloadingPdf ? 'Downloading...' : 'Download PDF'}
+                  {isDownloadingPdf
+                    ? t('finance:accounts.statementModal.footer.downloading')
+                    : t('finance:accounts.statementModal.footer.downloadPdf')}
                 </span>
               </button>
 
@@ -908,13 +953,15 @@ export function AccountStatementModal({
                     customerId: customer._id,
                     fromDate,
                     toDate,
-                    titleHint: `Account Statement · ${customer.fullName}`,
+                    titleHint: t('finance:accounts.statementModal.footer.shareHint', {
+                      name: customer.fullName,
+                    }),
                   })
                 }
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
-                <span>Share via WhatsApp</span>
+                <span>{t('finance:accounts.statementModal.footer.shareWhatsapp')}</span>
               </button>
             </div>
           </div>
@@ -923,13 +970,23 @@ export function AccountStatementModal({
 
       {pdfPreviewState && (
         <DocumentPdfPreviewModal
-          title={`Account Statement · ${customer.fullName}`}
-          subtitle={`${customer.customerCode} · ${fromDate} to ${toDate}`}
-          ariaLabel={`Account statement PDF preview for ${customer.fullName}`}
+          title={t('finance:accounts.statementModal.pdfPreview.title', {
+            name: customer.fullName,
+          })}
+          subtitle={t('finance:accounts.statementModal.pdfPreview.subtitle', {
+            code: customer.customerCode,
+            fromDate,
+            toDate,
+          })}
+          ariaLabel={t('finance:accounts.statementModal.pdfPreview.ariaLabel', {
+            name: customer.fullName,
+          })}
           defaultFilename={`DailyDoodh-Statement-${customer.customerCode}-${fromDate}-to-${toDate}.pdf`}
-          loadingText="Generating A4 account statement PDF..."
-          errorTitle="Unable to load account statement PDF"
-          fallbackErrorText="Unable to load account statement PDF."
+          loadingText={t('finance:accounts.statementModal.pdfPreview.loadingText')}
+          errorTitle={t('finance:accounts.statementModal.pdfPreview.errorTitle')}
+          fallbackErrorText={t(
+            'finance:accounts.statementModal.pdfPreview.fallbackError'
+          )}
           fetchPdf={fetchStatementPdf}
           downloadFallbackPdf={downloadStatementFallbackPdf}
           autoPrint={pdfPreviewState.autoPrint}

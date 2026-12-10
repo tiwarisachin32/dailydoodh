@@ -1,4 +1,5 @@
 import { Clock } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../layouts/AppShell';
 
@@ -13,6 +14,8 @@ export function ComingSoonPage({
   description: string;
   backTo: string;
 }) {
+  const { t } = useTranslation('shop');
+
   return (
     <AppShell title={title}>
       <div className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
@@ -20,7 +23,7 @@ export function ComingSoonPage({
           <Clock className="h-5 w-5" aria-hidden="true" />
         </div>
         <p className="text-xs font-semibold text-sky-700">
-          Coming Soon · {phase}
+          {t('dashboard.comingSoon.badge', { phase })}
         </p>
         <h2 className="mt-1 text-xl font-bold text-slate-900">{title}</h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
@@ -31,7 +34,7 @@ export function ComingSoonPage({
             to={backTo}
             className="inline-flex min-h-[44px] items-center rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 transition-colors"
           >
-            Return to Dashboard
+            {t('dashboard.comingSoon.returnToDashboard')}
           </Link>
         </div>
       </div>

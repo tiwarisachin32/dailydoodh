@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '../../../components/LoadingState';
 import { ApiClientError } from '../../../services/apiClient';
@@ -48,6 +49,7 @@ export function CustomerAccountsTab({
   customer: CustomerRecord;
   isReadOnly: boolean;
 }) {
+  const { t } = useTranslation(['finance', 'common']);
   const queryClient = useQueryClient();
   const [subView, setSubView] = useState<SubView>('ledger');
   const [fromDate, setFromDate] = useState('');
@@ -96,7 +98,7 @@ export function CustomerAccountsTab({
       setFeedbackError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to download receipt PDF.'
+          : t('finance:accounts.tab.receiptPdfError')
       );
     } finally {
       setDownloadingPdfId(null);
@@ -180,7 +182,7 @@ export function CustomerAccountsTab({
       setFeedbackError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to reverse financial adjustment.'
+          : t('finance:accounts.tab.reverseAdjustmentError')
       );
       setReverseAdjTarget(null);
     },
@@ -194,13 +196,15 @@ export function CustomerAccountsTab({
 
   return (
     <div className="space-y-5">
-      {accountQuery.isLoading && <LoadingState label="Loading customer account" />}
+      {accountQuery.isLoading && (
+        <LoadingState label={t('finance:accounts.tab.loading')} />
+      )}
 
       {accountQuery.isError && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
           {accountQuery.error instanceof Error
             ? accountQuery.error.message
-            : 'Unable to load customer account summary.'}
+            : t('finance:accounts.tab.loadError')}
         </div>
       )}
 
@@ -213,15 +217,17 @@ export function CustomerAccountsTab({
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span>
-                    Opening balance ({formatPaiseToInr(customer.openingBalancePaise)}{' '}
-                    {customer.openingBalanceType}) has not yet been imported into the financial ledger.
+                    {t('finance:accounts.tab.unmigratedWarning', {
+                      amount: formatPaiseToInr(customer.openingBalancePaise),
+                      type: customer.openingBalanceType,
+                    })}
                   </span>
                 </div>
                 <Link
                   to="/shop/reports?tab=opening-balances"
                   className="font-semibold text-amber-950 underline"
                 >
-                  Review &amp; Import
+                  {t('finance:accounts.tab.reviewAndImport')}
                 </Link>
               </div>
             )}
@@ -229,7 +235,7 @@ export function CustomerAccountsTab({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl bg-slate-50 p-3.5">
               <p className="text-[11px] font-medium text-slate-500">
-                Net Account Balance
+                {t('finance:accounts.tab.kpi.netBalance')}
               </p>
               <p
                 className={`mt-1 font-mono text-lg font-bold tabular-nums ${
@@ -245,38 +251,46 @@ export function CustomerAccountsTab({
             </div>
             <div className="rounded-xl bg-slate-50 p-3.5">
               <p className="text-[11px] font-medium text-slate-500">
-                Open Unpaid Dues
+                {t('finance:accounts.tab.kpi.openDues')}
               </p>
               <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {formatPaiseToInr(account.outstandingObligationsPaise)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                {account.obligations.length} open item(s)
+                {t('finance:accounts.tab.kpi.openItemsCount', {
+                  count: account.obligations.length,
+                })}
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 p-3.5">
               <p className="text-[11px] font-medium text-slate-500">
-                Unapplied Advance
+                {t('finance:accounts.tab.kpi.unappliedAdvance')}
               </p>
               <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
                 {formatPaiseToInr(account.unappliedAdvancePaise)}
               </p>
               {(account.nonRefundableCreditPaise ?? 0) > 0 && (
                 <p className="mt-0.5 text-[11px] text-amber-800 tabular-nums">
-                  {formatPaiseToInr(account.refundableAdvancePaise ?? 0)} refundable ·{' '}
-                  {formatPaiseToInr(account.nonRefundableCreditPaise ?? 0)} promo/non-refundable
+                  {t('finance:accounts.tab.kpi.advanceBreakdown', {
+                    refundable: formatPaiseToInr(account.refundableAdvancePaise ?? 0),
+                    nonRefundable: formatPaiseToInr(
+                      account.nonRefundableCreditPaise ?? 0
+                    ),
+                  })}
                 </p>
               )}
             </div>
             <div className="rounded-xl bg-slate-50 p-3.5">
               <p className="text-[11px] font-medium text-slate-500">
-                Current Month Unbilled
+                {t('finance:accounts.tab.kpi.currentMonthUnbilled')}
               </p>
               <p className="mt-1 font-mono text-lg font-bold text-teal-700 tabular-nums">
                 {formatPaiseToInr(overview.currentMonthUnbilledDeliveredPaise)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                {overview.currentMonthUnbilledDeliveredCount} delivered items
+                {t('finance:accounts.tab.kpi.deliveredItemsCount', {
+                  count: overview.currentMonthUnbilledDeliveredCount,
+                })}
               </p>
             </div>
           </div>
@@ -290,7 +304,7 @@ export function CustomerAccountsTab({
                   onChange={(e) => {
                     if (e.target.value) setBillMonth(e.target.value);
                   }}
-                  aria-label="Billing month"
+                  aria-label={t('finance:accounts.tab.actions.billingMonthAria')}
                   className="min-h-[38px] rounded-xl border border-slate-300 px-2.5 font-mono text-xs bg-white"
                 />
                 <button
@@ -299,7 +313,7 @@ export function CustomerAccountsTab({
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                 >
                   <FileText className="h-3.5 w-3.5 text-teal-700" />
-                  <span>Preview / Bill Month</span>
+                  <span>{t('finance:accounts.tab.actions.previewBillMonth')}</span>
                 </button>
               </div>
 
@@ -309,7 +323,7 @@ export function CustomerAccountsTab({
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap cursor-pointer"
               >
                 <Banknote className="h-3.5 w-3.5" />
-                <span>Record Payment</span>
+                <span>{t('finance:accounts.tab.actions.recordPayment')}</span>
               </button>
 
               <button
@@ -318,7 +332,7 @@ export function CustomerAccountsTab({
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span>Add Adjustment</span>
+                <span>{t('finance:accounts.tab.actions.addAdjustment')}</span>
               </button>
 
               {(account.refundableAdvancePaise ?? account.unappliedAdvancePaise) > 0 && (
@@ -328,7 +342,7 @@ export function CustomerAccountsTab({
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap cursor-pointer"
                 >
                   <Undo2 className="h-3.5 w-3.5" />
-                  <span>Issue Refund</span>
+                  <span>{t('finance:accounts.tab.actions.issueRefund')}</span>
                 </button>
               )}
             </div>
@@ -341,7 +355,7 @@ export function CustomerAccountsTab({
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               <FileText className="h-3.5 w-3.5 text-teal-700" />
-              <span>Account Statement</span>
+              <span>{t('finance:accounts.tab.actions.accountStatement')}</span>
             </button>
 
             {account.netBalancePaise > 0 && (
@@ -351,13 +365,17 @@ export function CustomerAccountsTab({
                   setWhatsappTarget({
                     type: 'OUTSTANDING_REMINDER',
                     customerId: customer._id,
-                    titleHint: `Payment Reminder · ${customer.fullName}`,
+                    titleHint: t('finance:accounts.tab.actions.reminderHint', {
+                      name: customer.fullName,
+                    }),
                   })
                 }
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
-                <span>Send Payment Reminder (WhatsApp)</span>
+                <span>
+                  {t('finance:accounts.tab.actions.sendReminderWhatsapp')}
+                </span>
               </button>
             )}
 
@@ -368,13 +386,17 @@ export function CustomerAccountsTab({
                   setWhatsappTarget({
                     type: 'ADVANCE_BALANCE',
                     customerId: customer._id,
-                    titleHint: `Advance Update · ${customer.fullName}`,
+                    titleHint: t('finance:accounts.tab.actions.advanceHint', {
+                      name: customer.fullName,
+                    }),
                   })
                 }
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
-                <span>Share Advance Balance (WhatsApp)</span>
+                <span>
+                  {t('finance:accounts.tab.actions.shareAdvanceWhatsapp')}
+                </span>
               </button>
             )}
           </div>
@@ -389,27 +411,22 @@ export function CustomerAccountsTab({
 
       {/* Sub-view switcher */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {(
-          [
-            ['ledger', 'Account Ledger'],
-            ['invoices', 'Invoices'],
-            ['payments', 'Payments'],
-            ['adjustments', 'Adjustments & Refunds'],
-          ] as Array<[SubView, string]>
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setSubView(key)}
-            className={`min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-              subView === key
-                ? 'bg-slate-900 text-white'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+        {(['ledger', 'invoices', 'payments', 'adjustments'] as SubView[]).map(
+          (key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSubView(key)}
+              className={`min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                subView === key
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {t(`finance:accounts.tab.subViews.${key}`)}
+            </button>
+          )
+        )}
       </div>
 
       {/* Ledger View */}
@@ -417,7 +434,7 @@ export function CustomerAccountsTab({
         <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-slate-900">
-              Chronological Customer Ledger
+              {t('finance:accounts.tab.ledger.heading')}
             </h3>
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -427,7 +444,7 @@ export function CustomerAccountsTab({
                   setFromDate(e.target.value);
                   setLedgerPage(1);
                 }}
-                aria-label="Ledger from date"
+                aria-label={t('finance:accounts.tab.ledger.fromDateAria')}
                 className="min-h-[36px] rounded-xl border border-slate-300 px-2.5 font-mono text-xs bg-white"
               />
               <input
@@ -437,7 +454,7 @@ export function CustomerAccountsTab({
                   setToDate(e.target.value);
                   setLedgerPage(1);
                 }}
-                aria-label="Ledger to date"
+                aria-label={t('finance:accounts.tab.ledger.toDateAria')}
                 className="min-h-[36px] rounded-xl border border-slate-300 px-2.5 font-mono text-xs bg-white"
               />
               <button
@@ -446,7 +463,7 @@ export function CustomerAccountsTab({
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-100 cursor-pointer"
               >
                 <FileText className="h-3.5 w-3.5" />
-                <span>Statement PDF / Share</span>
+                <span>{t('finance:accounts.tab.ledger.statementPdfShare')}</span>
               </button>
               <button
                 type="button"
@@ -463,12 +480,14 @@ export function CustomerAccountsTab({
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Export CSV</span>
+                <span>{t('finance:accounts.tab.ledger.exportCsv')}</span>
               </button>
             </div>
           </div>
 
-          {ledgerQuery.isLoading && <LoadingState label="Loading ledger entries" />}
+          {ledgerQuery.isLoading && (
+            <LoadingState label={t('finance:accounts.tab.ledger.loading')} />
+          )}
 
           {ledgerQuery.data && (
             <>
@@ -476,20 +495,26 @@ export function CustomerAccountsTab({
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-3 py-2 font-semibold">Date</th>
-                      <th className="px-3 py-2 font-semibold">Entry #</th>
-                      <th className="px-3 py-2 font-semibold">Description</th>
-                      <th className="px-3 py-2 font-semibold text-right">
-                        Debit (Charge)
+                      <th className="px-3 py-2 font-semibold">
+                        {t('finance:accounts.tab.ledger.columns.date')}
+                      </th>
+                      <th className="px-3 py-2 font-semibold">
+                        {t('finance:accounts.tab.ledger.columns.entryNumber')}
+                      </th>
+                      <th className="px-3 py-2 font-semibold">
+                        {t('finance:accounts.tab.ledger.columns.description')}
                       </th>
                       <th className="px-3 py-2 font-semibold text-right">
-                        Credit (Paid)
+                        {t('finance:accounts.tab.ledger.columns.debit')}
                       </th>
                       <th className="px-3 py-2 font-semibold text-right">
-                        Running Balance
+                        {t('finance:accounts.tab.ledger.columns.credit')}
                       </th>
                       <th className="px-3 py-2 font-semibold text-right">
-                        Receipt
+                        {t('finance:accounts.tab.ledger.columns.runningBalance')}
+                      </th>
+                      <th className="px-3 py-2 font-semibold text-right">
+                        {t('finance:accounts.tab.ledger.columns.receipt')}
                       </th>
                     </tr>
                   </thead>
@@ -498,10 +523,10 @@ export function CustomerAccountsTab({
                       <tr className="bg-slate-50/80 font-semibold">
                         <td className="px-3 py-2 font-mono">{fromDate}</td>
                         <td className="px-3 py-2 font-mono text-slate-500">
-                          CARRY-FWD
+                          {t('finance:accounts.tab.ledger.carryForwardTag')}
                         </td>
                         <td className="px-3 py-2 text-slate-800">
-                          Opening Balance Before Range
+                          {t('finance:accounts.tab.ledger.openingBeforeRange')}
                         </td>
                         <td className="px-3 py-2 text-right font-mono">—</td>
                         <td className="px-3 py-2 text-right font-mono">—</td>
@@ -522,7 +547,7 @@ export function CustomerAccountsTab({
                           colSpan={7}
                           className="px-3 py-6 text-center text-slate-500"
                         >
-                          No ledger entries in this date range.
+                          {t('finance:accounts.tab.ledger.empty')}
                         </td>
                       </tr>
                     ) : (
@@ -576,7 +601,7 @@ export function CustomerAccountsTab({
                                   className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap cursor-pointer"
                                 >
                                   <Eye className="h-3 w-3" aria-hidden="true" />
-                                  <span>PDF</span>
+                                  <span>{t('finance:accounts.tab.ledger.pdfButton')}</span>
                                 </button>
                               ) : (
                                 <span className="text-slate-400">—</span>
@@ -589,7 +614,7 @@ export function CustomerAccountsTab({
 
                     <tr className="bg-slate-50 font-bold border-t border-slate-200">
                       <td colSpan={3} className="px-3 py-2.5 text-slate-800">
-                        Period Totals &amp; Closing Balance
+                        {t('finance:accounts.tab.ledger.periodTotals')}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums text-red-700">
                         {formatPaiseToInr(ledgerQuery.data.periodDebitsPaise)}
@@ -613,8 +638,10 @@ export function CustomerAccountsTab({
               {ledgerQuery.data.pagination.totalPages > 1 && (
                 <div className="flex items-center justify-between text-xs text-slate-600">
                   <span className="tabular-nums">
-                    Page {ledgerQuery.data.pagination.page} of{' '}
-                    {ledgerQuery.data.pagination.totalPages}
+                    {t('finance:accounts.tab.ledger.pagination', {
+                      page: ledgerQuery.data.pagination.page,
+                      totalPages: ledgerQuery.data.pagination.totalPages,
+                    })}
                   </span>
                   <div className="flex gap-2">
                     <button
@@ -623,7 +650,7 @@ export function CustomerAccountsTab({
                       onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
                       className="min-h-[34px] rounded-lg border border-slate-300 px-3 font-semibold disabled:opacity-40 cursor-pointer"
                     >
-                      Previous
+                      {t('finance:accounts.tab.ledger.previous')}
                     </button>
                     <button
                       type="button"
@@ -633,7 +660,7 @@ export function CustomerAccountsTab({
                       onClick={() => setLedgerPage((p) => p + 1)}
                       className="min-h-[34px] rounded-lg border border-slate-300 px-3 font-semibold disabled:opacity-40 cursor-pointer"
                     >
-                      Next
+                      {t('finance:accounts.tab.ledger.next')}
                     </button>
                   </div>
                 </div>
@@ -647,28 +674,40 @@ export function CustomerAccountsTab({
       {subView === 'invoices' && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
           <h3 className="text-sm font-semibold text-slate-900">
-            Customer Invoices
+            {t('finance:accounts.tab.invoices.heading')}
           </h3>
           {invoicesQuery.isLoading ? (
-            <LoadingState label="Loading customer bills" />
+            <LoadingState label={t('finance:accounts.tab.invoices.loading')} />
           ) : (invoicesQuery.data?.items.length ?? 0) === 0 ? (
             <p className="text-xs text-slate-500">
-              No monthly bills generated for this customer yet.
+              {t('finance:accounts.tab.invoices.empty')}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-3 py-2 font-semibold">Bill #</th>
-                    <th className="px-3 py-2 font-semibold">Month</th>
-                    <th className="px-3 py-2 font-semibold">Due Date</th>
-                    <th className="px-3 py-2 font-semibold text-right">Total</th>
-                    <th className="px-3 py-2 font-semibold text-right">
-                      Remaining
+                    <th className="px-3 py-2 font-semibold">
+                      {t('finance:accounts.tab.invoices.columns.billNumber')}
                     </th>
-                    <th className="px-3 py-2 font-semibold">Status</th>
-                    <th className="px-3 py-2 font-semibold text-right">Action</th>
+                    <th className="px-3 py-2 font-semibold">
+                      {t('finance:accounts.tab.invoices.columns.month')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold">
+                      {t('finance:accounts.tab.invoices.columns.dueDate')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold text-right">
+                      {t('finance:accounts.tab.invoices.columns.total')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold text-right">
+                      {t('finance:accounts.tab.invoices.columns.remaining')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold">
+                      {t('finance:accounts.tab.invoices.columns.status')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold text-right">
+                      {t('finance:accounts.tab.invoices.columns.action')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -694,8 +733,16 @@ export function CustomerAccountsTab({
                       </td>
                       <td className="px-3 py-2">
                         {inv.invoiceStatus === 'VOIDED'
-                          ? 'Voided'
-                          : (inv.paymentStatus ?? 'UNPAID').replace(/_/g, ' ')}
+                          ? t('finance:invoices.invoiceStatus.VOIDED')
+                          : t(
+                              `finance:invoices.paymentStatus.${inv.paymentStatus ?? 'UNPAID'}`,
+                              {
+                                defaultValue: (inv.paymentStatus ?? 'UNPAID').replace(
+                                  /_/g,
+                                  ' '
+                                ),
+                              }
+                            )}
                       </td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center justify-end gap-2">
@@ -706,13 +753,22 @@ export function CustomerAccountsTab({
                                 setWhatsappTarget({
                                   type: 'MONTHLY_INVOICE',
                                   invoiceId: inv._id,
-                                  titleHint: `Share ${inv.invoiceNumber ?? 'Monthly Bill'}`,
+                                  titleHint: t(
+                                    'finance:accounts.tab.invoices.shareHint',
+                                    {
+                                      label:
+                                        inv.invoiceNumber ??
+                                        t(
+                                          'finance:accounts.tab.invoices.monthlyBillFallback'
+                                        ),
+                                    }
+                                  ),
                                 })
                               }
                               className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                             >
                               <MessageCircle className="h-3 w-3" aria-hidden="true" />
-                              <span>WhatsApp</span>
+                              <span>{t('finance:accounts.tab.invoices.whatsapp')}</span>
                             </button>
                           )}
                           {!isReadOnly &&
@@ -728,7 +784,7 @@ export function CustomerAccountsTab({
                                 }
                                 className="text-teal-700 font-semibold hover:underline cursor-pointer"
                               >
-                                Pay Bill
+                                {t('finance:accounts.tab.invoices.payBill')}
                               </button>
                             )}
                         </div>
@@ -746,29 +802,39 @@ export function CustomerAccountsTab({
       {subView === 'payments' && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
           <h3 className="text-sm font-semibold text-slate-900">
-            Customer Payments
+            {t('finance:accounts.tab.payments.heading')}
           </h3>
           {paymentsQuery.isLoading ? (
-            <LoadingState label="Loading customer payments" />
+            <LoadingState label={t('finance:accounts.tab.payments.loading')} />
           ) : (paymentsQuery.data?.items.length ?? 0) === 0 ? (
             <p className="text-xs text-slate-500">
-              No payments recorded for this customer yet.
+              {t('finance:accounts.tab.payments.empty')}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-3 py-2 font-semibold">Receipt #</th>
-                    <th className="px-3 py-2 font-semibold">Date</th>
-                    <th className="px-3 py-2 font-semibold">Mode</th>
-                    <th className="px-3 py-2 font-semibold text-right">Amount</th>
-                    <th className="px-3 py-2 font-semibold text-right">
-                      Unapplied
+                    <th className="px-3 py-2 font-semibold">
+                      {t('finance:accounts.tab.payments.columns.receiptNumber')}
                     </th>
-                    <th className="px-3 py-2 font-semibold">Status</th>
+                    <th className="px-3 py-2 font-semibold">
+                      {t('finance:accounts.tab.payments.columns.date')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold">
+                      {t('finance:accounts.tab.payments.columns.mode')}
+                    </th>
                     <th className="px-3 py-2 font-semibold text-right">
-                      Receipt PDF
+                      {t('finance:accounts.tab.payments.columns.amount')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold text-right">
+                      {t('finance:accounts.tab.payments.columns.unapplied')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold">
+                      {t('finance:accounts.tab.payments.columns.status')}
+                    </th>
+                    <th className="px-3 py-2 font-semibold text-right">
+                      {t('finance:accounts.tab.payments.columns.receiptPdf')}
                     </th>
                   </tr>
                 </thead>
@@ -793,7 +859,11 @@ export function CustomerAccountsTab({
                       <td className="px-3 py-2 text-right font-mono tabular-nums">
                         {formatPaiseToInr(p.unappliedAmountPaise)}
                       </td>
-                      <td className="px-3 py-2">{p.paymentStatus}</td>
+                      <td className="px-3 py-2">
+                        {t(`finance:payments.paymentStatus.${p.paymentStatus}`, {
+                          defaultValue: p.paymentStatus,
+                        })}
+                      </td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <button
@@ -810,7 +880,7 @@ export function CustomerAccountsTab({
                             className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Preview</span>
+                            <span>{t('finance:accounts.tab.payments.preview')}</span>
                           </button>
                           <button
                             type="button"
@@ -822,7 +892,9 @@ export function CustomerAccountsTab({
                           >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>
-                              {downloadingPdfId === p._id ? 'Saving...' : 'PDF'}
+                              {downloadingPdfId === p._id
+                                ? t('finance:accounts.tab.payments.saving')
+                                : t('finance:accounts.tab.payments.pdf')}
                             </span>
                           </button>
                           <button
@@ -839,7 +911,7 @@ export function CustomerAccountsTab({
                             className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Print</span>
+                            <span>{t('finance:accounts.tab.payments.print')}</span>
                           </button>
                           {p.paymentStatus === 'POSTED' && (
                             <button
@@ -848,13 +920,16 @@ export function CustomerAccountsTab({
                                 setWhatsappTarget({
                                   type: 'PAYMENT_RECEIPT',
                                   paymentId: p._id,
-                                  titleHint: `Share ${p.paymentNumber}`,
+                                  titleHint: t(
+                                    'finance:accounts.tab.payments.shareHint',
+                                    { number: p.paymentNumber }
+                                  ),
                                 })
                               }
                               className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>WhatsApp</span>
+                              <span>{t('finance:accounts.tab.payments.whatsapp')}</span>
                             </button>
                           )}
                         </div>
@@ -873,13 +948,15 @@ export function CustomerAccountsTab({
         <div className="space-y-4">
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
             <h3 className="text-sm font-semibold text-slate-900">
-              Financial Adjustments
+              {t('finance:accounts.tab.adjustmentsSection.heading')}
             </h3>
             {adjustmentsQuery.isLoading ? (
-              <LoadingState label="Loading adjustments" />
+              <LoadingState
+                label={t('finance:accounts.tab.adjustmentsSection.loading')}
+              />
             ) : (adjustmentsQuery.data?.length ?? 0) === 0 ? (
               <p className="text-xs text-slate-500">
-                No manual credits or debit charges recorded.
+                {t('finance:accounts.tab.adjustmentsSection.empty')}
               </p>
             ) : (
               <div className="space-y-2 text-xs">
@@ -893,7 +970,14 @@ export function CustomerAccountsTab({
                         <span className="font-mono mr-1.5">
                           {adj.adjustmentNumber}
                         </span>
-                        {adj.direction} ({adj.adjustmentKind.replace(/_/g, ' ')})
+                        {t(`finance:accounts.ledgerDirection.${adj.direction}`, {
+                          defaultValue: adj.direction,
+                        })}{' '}
+                        (
+                        {t(`finance:accounts.adjustmentKind.${adj.adjustmentKind}`, {
+                          defaultValue: adj.adjustmentKind.replace(/_/g, ' '),
+                        })}
+                        )
                         {' — '}
                         <span className="font-mono">
                           {formatPaiseToInr(adj.amountPaise)}
@@ -911,7 +995,9 @@ export function CustomerAccountsTab({
                             : 'font-semibold text-slate-500'
                         }
                       >
-                        {adj.status}
+                        {t(`finance:accounts.recordStatus.${adj.status}`, {
+                          defaultValue: adj.status,
+                        })}
                       </span>
                       {!isReadOnly && adj.status === 'POSTED' && (
                         <button
@@ -924,7 +1010,9 @@ export function CustomerAccountsTab({
                           className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-200 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          <span>Reverse</span>
+                          <span>
+                            {t('finance:accounts.tab.adjustmentsSection.reverse')}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -936,13 +1024,15 @@ export function CustomerAccountsTab({
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
             <h3 className="text-sm font-semibold text-slate-900">
-              Customer Refunds
+              {t('finance:accounts.tab.refundsSection.heading')}
             </h3>
             {refundsQuery.isLoading ? (
-              <LoadingState label="Loading refunds" />
+              <LoadingState
+                label={t('finance:accounts.tab.refundsSection.loading')}
+              />
             ) : (refundsQuery.data?.length ?? 0) === 0 ? (
               <p className="text-xs text-slate-500">
-                No advance refunds issued to this customer.
+                {t('finance:accounts.tab.refundsSection.empty')}
               </p>
             ) : (
               <div className="space-y-2 text-xs">
@@ -965,7 +1055,9 @@ export function CustomerAccountsTab({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-slate-700 mr-1">
-                        {rf.refundStatus}
+                        {t(`finance:accounts.recordStatus.${rf.refundStatus}`, {
+                          defaultValue: rf.refundStatus,
+                        })}
                       </span>
                       <button
                         type="button"
@@ -981,7 +1073,9 @@ export function CustomerAccountsTab({
                         className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>View Refund Receipt</span>
+                        <span>
+                          {t('finance:accounts.tab.refundsSection.viewReceipt')}
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -993,7 +1087,9 @@ export function CustomerAccountsTab({
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>
-                          {downloadingPdfId === rf._id ? 'Saving...' : 'Download PDF'}
+                          {downloadingPdfId === rf._id
+                            ? t('finance:accounts.tab.refundsSection.saving')
+                            : t('finance:accounts.tab.refundsSection.downloadPdf')}
                         </span>
                       </button>
                       <button
@@ -1010,7 +1106,9 @@ export function CustomerAccountsTab({
                         className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Print A4</span>
+                        <span>
+                          {t('finance:accounts.tab.refundsSection.printA4')}
+                        </span>
                       </button>
                       {rf.refundStatus === 'POSTED' && (
                         <button
@@ -1019,13 +1117,18 @@ export function CustomerAccountsTab({
                             setWhatsappTarget({
                               type: 'REFUND_RECEIPT',
                               refundId: rf._id,
-                              titleHint: `Share ${rf.refundNumber}`,
+                              titleHint: t(
+                                'finance:accounts.tab.refundsSection.shareHint',
+                                { number: rf.refundNumber }
+                              ),
                             })
                           }
                           className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>WhatsApp</span>
+                          <span>
+                            {t('finance:accounts.tab.refundsSection.whatsapp')}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -1091,11 +1194,14 @@ export function CustomerAccountsTab({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Reverse Adjustment ({reverseAdjTarget.adjustmentNumber})
+                {t('finance:accounts.tab.reverseAdjustmentModal.title', {
+                  number: reverseAdjTarget.adjustmentNumber,
+                })}
               </h3>
               <button
                 type="button"
                 onClick={() => setReverseAdjTarget(null)}
+                aria-label={t('common:actions.close')}
                 className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -1103,7 +1209,7 @@ export function CustomerAccountsTab({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reversal Reason *
+                {t('finance:accounts.tab.reverseAdjustmentModal.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -1112,7 +1218,9 @@ export function CustomerAccountsTab({
                 maxLength={300}
                 value={reverseAdjReason}
                 onChange={(e) => setReverseAdjReason(e.target.value)}
-                placeholder="e.g., Entered under wrong customer"
+                placeholder={t(
+                  'finance:accounts.tab.reverseAdjustmentModal.reasonPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
@@ -1123,7 +1231,9 @@ export function CustomerAccountsTab({
                 onChange={(e) => setReverseAdjConfirm(e.target.checked)}
                 className="mt-0.5 h-4 w-4 accent-red-700"
               />
-              <span>I confirm reversing this adjustment.</span>
+              <span>
+                {t('finance:accounts.tab.reverseAdjustmentModal.confirmLabel')}
+              </span>
             </label>
             <div className="flex justify-end gap-2">
               <button
@@ -1131,7 +1241,7 @@ export function CustomerAccountsTab({
                 onClick={() => setReverseAdjTarget(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
@@ -1143,8 +1253,8 @@ export function CustomerAccountsTab({
                 className="min-h-[40px] rounded-xl bg-red-700 px-4 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50 cursor-pointer"
               >
                 {reverseAdjMutation.isPending
-                  ? 'Reversing...'
-                  : 'Confirm Reversal'}
+                  ? t('finance:accounts.tab.reverseAdjustmentModal.submitting')
+                  : t('finance:accounts.tab.reverseAdjustmentModal.submit')}
               </button>
             </div>
           </form>

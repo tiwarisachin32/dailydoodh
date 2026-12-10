@@ -8,7 +8,9 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { getCurrentLocale } from '../../../i18n';
 import type {
   AdminHealthMonitoringSnapshot,
   AdminStorageMonitoringSnapshot,
@@ -25,37 +27,46 @@ interface StorageMonitoringPanelProps {
   onRefreshStorage: () => void;
 }
 
-function getStorageAlertLabel(
+function getStorageAlertMeta(
   alertLevel: AdminStorageMonitoringSnapshot['quota']['alertLevel']
-): { label: string; textColor: string; barColor: string } {
+): {
+  levelKey:
+    | 'CRITICAL_90'
+    | 'WARNING_80'
+    | 'NOTICE_60'
+    | 'NOMINAL'
+    | 'UNAVAILABLE';
+  textColor: string;
+  barColor: string;
+} {
   switch (alertLevel) {
     case 'CRITICAL_90':
       return {
-        label: 'Critical (>90%)',
+        levelKey: 'CRITICAL_90',
         textColor: 'text-red-700',
         barColor: 'bg-red-600',
       };
     case 'WARNING_80':
       return {
-        label: 'High (>80%)',
+        levelKey: 'WARNING_80',
         textColor: 'text-amber-700',
         barColor: 'bg-amber-600',
       };
     case 'NOTICE_60':
       return {
-        label: 'Monitor (>60%)',
+        levelKey: 'NOTICE_60',
         textColor: 'text-amber-700',
         barColor: 'bg-amber-500',
       };
     case 'NOMINAL':
       return {
-        label: 'Nominal',
+        levelKey: 'NOMINAL',
         textColor: 'text-emerald-700',
         barColor: 'bg-teal-700',
       };
     default:
       return {
-        label: 'Unavailable',
+        levelKey: 'UNAVAILABLE',
         textColor: 'text-slate-600',
         barColor: 'bg-slate-400',
       };
@@ -67,8 +78,11 @@ export function StorageMonitoringPanel({
   isRefreshing,
   onRefreshStorage,
 }: StorageMonitoringPanelProps) {
+  const { t } = useTranslation(['admin', 'common']);
+  const intlLocale = `${getCurrentLocale()}-u-nu-latn`;
   const [showAllCollections, setShowAllCollections] = useState(false);
-  const alertMeta = getStorageAlertLabel(storage.quota.alertLevel);
+  const alertMeta = getStorageAlertMeta(storage.quota.alertLevel);
+  const alertLabel = t(`admin:monitoring.alertLevels.${alertMeta.levelKey}`);
   const displayedCollections = showAllCollections
     ? storage.collections
     : storage.topCollections;
@@ -79,7 +93,7 @@ export function StorageMonitoringPanel({
 
   return (
     <section
-      aria-label="MongoDB Storage and Capacity Monitoring"
+      aria-label={t('admin:monitoring.storageAria')}
       className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -87,18 +101,22 @@ export function StorageMonitoringPanel({
           <div className="flex items-center gap-2">
             <HardDrive className="h-4 w-4 text-teal-700" aria-hidden="true" />
             <h3 className="text-base font-semibold text-slate-900">
-              Database Storage & Capacity Monitoring (Database-Only)
+              {t('admin:monitoring.storageTitle')}
             </h3>
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            Strictly read-only measurements scoped exclusively to application database{' '}
+            {t('admin:monitoring.storageScopePrefix')}{' '}
             <span className="font-mono font-semibold text-slate-800">
               {storage.databaseName}
             </span>
             {storage.cache.cachedAt && (
               <>
                 {' '}
-                · {storage.cache.cached ? 'Cached' : 'Live'} scan at{' '}
+                ·{' '}
+                {storage.cache.cached
+                  ? t('admin:monitoring.scanCached')
+                  : t('admin:monitoring.scanLive')}{' '}
+                {t('admin:monitoring.scanAt')}{' '}
                 <span className="font-mono">
                   {formatIstDate(storage.cache.cachedAt, true)}
                 </span>{' '}
@@ -113,7 +131,9 @@ export function StorageMonitoringPanel({
             to="/admin/settings"
             className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Quota Config ({storage.quota.configuredQuotaMb} MB)
+            {t('admin:monitoring.quotaConfigBtn', {
+              mb: storage.quota.configuredQuotaMb,
+            })}
           </Link>
           <button
             type="button"
@@ -125,7 +145,11 @@ export function StorageMonitoringPanel({
               className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
-            <span>{isRefreshing ? 'Refreshing...' : 'Refresh Storage Stats'}</span>
+            <span>
+              {isRefreshing
+                ? t('admin:dashboard.refreshing')
+                : t('admin:monitoring.refreshStorage')}
+            </span>
           </button>
         </div>
       </div>
@@ -141,14 +165,14 @@ export function StorageMonitoringPanel({
           />
           <div>
             <p className="font-semibold">
-              Live MongoDB storage metrics unavailable
+              {t('admin:monitoring.unavailableTitle')}
             </p>
             <p className="mt-1 text-xs text-amber-800">
               {storage.unavailableReason ??
-                'Storage inspection commands did not return data on this connection.'}
+                t('admin:monitoring.unavailableDefault')}
             </p>
             <p className="mt-1 text-xs text-amber-800">
-              Unavailable metrics are shown explicitly rather than zeroed.
+              {t('admin:monitoring.unavailableExplicitNote')}
             </p>
           </div>
         </div>
@@ -159,21 +183,22 @@ export function StorageMonitoringPanel({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <span className="text-xs font-medium text-slate-600">
-                  Database-Only Quota Utilization (Logical dataSize + indexSize vs{' '}
-                  {storage.quota.configuredQuotaMb} MB Threshold)
+                  {t('admin:monitoring.quotaUtilizationLabel', {
+                    mb: storage.quota.configuredQuotaMb,
+                  })}
                 </span>
                 <p className={`text-sm font-semibold ${alertMeta.textColor}`}>
-                  {alertMeta.label} ·{' '}
+                  {alertLabel} ·{' '}
                   <span className="font-mono tabular-nums">
                     {storage.quota.utilizationPercent !== null
                       ? `${storage.quota.utilizationPercent.toFixed(2)}%`
-                      : 'Unavailable'}
+                      : t('common:actions.unavailable')}
                   </span>
                 </p>
               </div>
               <div className="text-right font-mono text-xs text-slate-700 tabular-nums">
                 <div>
-                  DB Logical + Index:{' '}
+                  {t('admin:monitoring.dbLogicalPlusIndex')}{' '}
                   <span className="font-semibold text-slate-900">
                     {formatBytes(
                       storage.measured.atlasM0QuotaFootprintBytes ??
@@ -182,7 +207,7 @@ export function StorageMonitoringPanel({
                   </span>
                 </div>
                 <div>
-                  DB Headroom:{' '}
+                  {t('admin:monitoring.dbHeadroom')}{' '}
                   <span className="font-semibold text-slate-900">
                     {formatBytes(storage.quota.remainingCapacityBytes)}
                   </span>
@@ -199,23 +224,23 @@ export function StorageMonitoringPanel({
               <div
                 className="absolute inset-y-0 w-px bg-slate-500/60"
                 style={{ left: '60%' }}
-                title="60% Notice Threshold"
+                title={t('admin:monitoring.thresholdsTitle60')}
               />
               <div
                 className="absolute inset-y-0 w-px bg-amber-700/70"
                 style={{ left: '80%' }}
-                title="80% Warning Threshold"
+                title={t('admin:monitoring.thresholdsTitle80')}
               />
               <div
                 className="absolute inset-y-0 w-px bg-red-700/80"
                 style={{ left: '90%' }}
-                title="90% Critical Threshold"
+                title={t('admin:monitoring.thresholdsTitle90')}
               />
             </div>
 
             <div className="mt-1.5 flex justify-between text-[11px] font-mono text-slate-500">
               <span>0 MB</span>
-              <span>60% / 80% / 90% thresholds</span>
+              <span>{t('admin:monitoring.thresholdsAxis')}</span>
               <span>{storage.quota.configuredQuotaMb} MB</span>
             </div>
             <p className="mt-2 text-xs text-slate-600">
@@ -227,7 +252,7 @@ export function StorageMonitoringPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
               <p className="text-xs font-medium text-slate-500">
-                Atlas M0 Accounting (DB-Only)
+                {t('admin:monitoring.atlasAccountingTitle')}
               </p>
               <p className="mt-1.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {formatBytes(
@@ -236,42 +261,45 @@ export function StorageMonitoringPanel({
                 )}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Logical BSON (dataSize) + indexes
+                {t('admin:monitoring.atlasAccountingSub')}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
               <p className="text-xs font-medium text-slate-500">
-                Logical BSON Size (Measured)
+                {t('admin:monitoring.logicalBsonTitle')}
               </p>
               <p className="mt-1.5 font-mono text-lg font-bold text-slate-700 tabular-nums">
                 {formatBytes(storage.measured.logicalDataSizeBytes)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Uncompressed BSON documents
+                {t('admin:monitoring.logicalBsonSub')}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
               <p className="text-xs font-medium text-slate-500">
-                Total Index Size (Measured)
+                {t('admin:monitoring.totalIndexTitle')}
               </p>
               <p className="mt-1.5 font-mono text-lg font-bold text-sky-800 tabular-nums">
                 {formatBytes(storage.measured.indexSizeBytes)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                {storage.measured.collectionsCount ?? '—'} collections ·{' '}
-                {storage.measured.totalDocuments?.toLocaleString('en-IN') ?? '—'}{' '}
-                docs
+                {t('admin:monitoring.collectionsDocsSub', {
+                  collections: storage.measured.collectionsCount ?? '—',
+                  docs:
+                    storage.measured.totalDocuments?.toLocaleString(intlLocale) ??
+                    '—',
+                })}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
               <p className="text-xs font-medium text-slate-500">
-                Compressed Disk (WiredTiger)
+                {t('admin:monitoring.compressedDiskTitle')}
               </p>
               <p className="mt-1.5 font-mono text-lg font-bold text-teal-800 tabular-nums">
                 {formatBytes(storage.measured.compressedStorageSizeBytes)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Disk + indexes:{' '}
+                {t('admin:monitoring.diskPlusIndexes')}{' '}
                 {formatBytes(
                   storage.measured.compressedDiskFootprintBytes ?? null
                 )}
@@ -285,49 +313,51 @@ export function StorageMonitoringPanel({
       <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-sky-900">
-            Growth & Upgrade Projection (Estimated)
+            {t('admin:monitoring.growthTitle')}
           </h4>
           <span className="font-mono text-xs text-sky-800">
-            Methodology:{' '}
+            {t('admin:monitoring.methodologyLabel')}{' '}
             {storage.growthEstimate.methodology === 'OBSERVED_RATE'
-              ? 'Observed Footprint Run-Rate'
+              ? t('admin:monitoring.methodologyObserved')
               : storage.growthEstimate.methodology === 'WORKLOAD_BENCHMARK'
-              ? 'Workload Benchmark'
-              : 'Unavailable'}
+              ? t('admin:monitoring.methodologyBenchmark')
+              : t('common:actions.unavailable')}
           </span>
         </div>
 
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <span className="block text-xs text-sky-900/80">
-              Est. Monthly Growth
+              {t('admin:monitoring.estMonthlyGrowth')}
             </span>
             <span className="font-mono text-base font-bold text-sky-950 tabular-nums">
               {formatBytes(storage.growthEstimate.estimatedMonthlyGrowthBytes)}
               {storage.growthEstimate.estimatedMonthlyGrowthBytes !== null &&
-                ' / mo'}
+                ` ${t('admin:monitoring.perMoSuffix')}`}
             </span>
           </div>
           <div>
             <span className="block text-xs text-sky-900/80">
-              Est. Months Remaining
+              {t('admin:monitoring.estMonthsRemaining')}
             </span>
             <span className="font-mono text-base font-bold text-sky-950 tabular-nums">
               {storage.growthEstimate.estimatedMonthsRemaining !== null
-                ? `${storage.growthEstimate.estimatedMonthsRemaining} mo`
-                : 'Unavailable'}
+                ? t('admin:monitoring.monthsShortValue', {
+                    months: storage.growthEstimate.estimatedMonthsRemaining,
+                  })
+                : t('common:actions.unavailable')}
             </span>
           </div>
           <div>
             <span className="block text-xs text-sky-900/80">
-              Projected Quota Date
+              {t('admin:monitoring.projectedQuotaDate')}
             </span>
             <span className="font-mono text-base font-bold text-sky-950 tabular-nums">
               {storage.growthEstimate.projectedUpgradeDateIso
                 ? formatIstDate(storage.growthEstimate.projectedUpgradeDateIso)
                 : storage.growthEstimate.estimatedMonthsRemaining !== null
-                ? '> 20 years'
-                : 'Unavailable'}
+                ? t('admin:monitoring.over20Years')
+                : t('common:actions.unavailable')}
             </span>
           </div>
         </div>
@@ -343,8 +373,12 @@ export function StorageMonitoringPanel({
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-sm font-semibold text-slate-900">
               {showAllCollections
-                ? `All Measured Collections (${storage.collections.length})`
-                : `Top ${displayedCollections.length} Collections by Allocated Storage`}
+                ? t('admin:monitoring.allCollectionsHeading', {
+                    count: storage.collections.length,
+                  })
+                : t('admin:monitoring.topCollectionsHeading', {
+                    count: displayedCollections.length,
+                  })}
             </h4>
             {storage.collections.length > 10 && (
               <button
@@ -353,8 +387,10 @@ export function StorageMonitoringPanel({
                 className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-teal-800 hover:bg-slate-50 cursor-pointer"
               >
                 {showAllCollections
-                  ? 'Show Top 10'
-                  : `View All ${storage.collections.length} Collections`}
+                  ? t('admin:monitoring.showTop10')
+                  : t('admin:monitoring.viewAllCollections', {
+                      count: storage.collections.length,
+                    })}
               </button>
             )}
           </div>
@@ -363,22 +399,26 @@ export function StorageMonitoringPanel({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">Collection</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Docs</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">
-                    Avg Doc
+                  <th className="px-3 py-2.5 font-semibold">
+                    {t('admin:monitoring.colCollection')}
                   </th>
                   <th className="px-3 py-2.5 text-right font-semibold">
-                    Logical BSON
+                    {t('admin:monitoring.colDocs')}
                   </th>
                   <th className="px-3 py-2.5 text-right font-semibold">
-                    Compressed
+                    {t('admin:monitoring.colAvgDoc')}
                   </th>
                   <th className="px-3 py-2.5 text-right font-semibold">
-                    Indexes
+                    {t('admin:monitoring.colLogicalBson')}
                   </th>
                   <th className="px-3 py-2.5 text-right font-semibold">
-                    Disk + Index
+                    {t('admin:monitoring.colCompressed')}
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    {t('admin:monitoring.colIndexes')}
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    {t('admin:monitoring.colDiskIndex')}
                   </th>
                 </tr>
               </thead>
@@ -390,8 +430,8 @@ export function StorageMonitoringPanel({
                     </td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700">
                       {col.documentCount !== null
-                        ? col.documentCount.toLocaleString('en-IN')
-                        : 'Unavailable'}
+                        ? col.documentCount.toLocaleString(intlLocale)
+                        : t('common:actions.unavailable')}
                     </td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-600">
                       {formatBytes(col.avgObjSizeBytes)}
@@ -424,9 +464,11 @@ interface HealthMonitoringPanelProps {
 }
 
 export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
+  const { t } = useTranslation(['admin', 'common']);
+
   return (
     <section
-      aria-label="Application Health and Runtime Telemetry"
+      aria-label={t('admin:monitoring.healthAria')}
       className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -434,7 +476,7 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-teal-700" aria-hidden="true" />
             <h3 className="text-base font-semibold text-slate-900">
-              Application Health & Runtime Telemetry
+              {t('admin:monitoring.healthTitle')}
             </h3>
           </div>
           <p className="mt-1 text-xs text-slate-600">
@@ -443,13 +485,16 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
         </div>
         <div className="text-right font-mono text-xs text-slate-600">
           <div>
-            Version:{' '}
+            {t('admin:monitoring.versionLabel')}{' '}
             <span className="font-semibold text-slate-900">
               v{health.version}
             </span>{' '}
             ({health.environment})
           </div>
-          <div>Snapshot: {formatIstDate(health.timestamp, true)}</div>
+          <div>
+            {t('admin:monitoring.snapshotLabel')}{' '}
+            {formatIstDate(health.timestamp, true)}
+          </div>
         </div>
       </div>
 
@@ -458,24 +503,27 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <Server className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-            <span>Service Readiness</span>
+            <span>{t('admin:monitoring.serviceReadiness')}</span>
           </div>
           <p
             className={`mt-1.5 text-lg font-bold ${
               health.ready ? 'text-emerald-700' : 'text-red-700'
             }`}
           >
-            {health.ready ? 'Ready (200 OK)' : `Degraded (${health.status})`}
+            {health.ready
+              ? t('admin:monitoring.ready200')
+              : t('admin:monitoring.degradedStatus', { status: health.status })}
           </p>
           <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
-            Uptime: {formatDurationSeconds(health.uptimeSeconds)}
+            {t('admin:monitoring.uptimeLabel')}{' '}
+            {formatDurationSeconds(health.uptimeSeconds)}
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <Database className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-            <span>MongoDB Connectivity</span>
+            <span>{t('admin:monitoring.mongoConnectivity')}</span>
           </div>
           <p
             className={`mt-1.5 text-lg font-bold capitalize ${
@@ -486,32 +534,36 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
           </p>
           <p className="mt-0.5 text-xs text-slate-600">
             {health.database.transactionsSupported
-              ? 'Replica-set transactions enabled'
-              : 'Transactions unavailable'}{' '}
+              ? t('admin:monitoring.txEnabled')
+              : t('admin:monitoring.txUnavailable')}{' '}
             ·{' '}
             <span className="font-mono">
               {health.coldStart.dbConnectDurationMs !== null
-                ? `${health.coldStart.dbConnectDurationMs} ms connect`
-                : 'connect timing n/a'}
+                ? t('admin:monitoring.connectTimingMs', {
+                    ms: health.coldStart.dbConnectDurationMs,
+                  })
+                : t('admin:monitoring.connectTimingNa')}
             </span>
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
           <p className="text-xs font-medium text-slate-600">
-            API Latency (Process-Local)
+            {t('admin:monitoring.apiLatencyTitle')}
           </p>
           <p className="mt-1.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
             {health.apiMetrics.avgLatencyMs !== null
-              ? `${health.apiMetrics.avgLatencyMs} ms avg`
-              : 'No samples yet'}
+              ? t('admin:monitoring.avgLatencyMs', {
+                  ms: health.apiMetrics.avgLatencyMs,
+                })
+              : t('admin:monitoring.noSamplesYet')}
           </p>
           <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
-            p95:{' '}
+            {t('admin:monitoring.p95Label')}{' '}
             {health.apiMetrics.p95LatencyMs !== null
               ? `${health.apiMetrics.p95LatencyMs} ms`
               : '—'}{' '}
-            · max:{' '}
+            · {t('admin:monitoring.maxLabel')}{' '}
             {health.apiMetrics.maxLatencyMs !== null
               ? `${health.apiMetrics.maxLatencyMs} ms`
               : '—'}
@@ -520,7 +572,7 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
           <p className="text-xs font-medium text-slate-600">
-            API Error Rate & Cold Start
+            {t('admin:monitoring.apiErrorRateTitle')}
           </p>
           <p className="mt-1.5 font-mono text-lg font-bold text-slate-900 tabular-nums">
             {health.apiMetrics.errorRatePercent !== null
@@ -532,8 +584,8 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
           </p>
           <p className="mt-0.5 text-xs text-slate-600">
             {health.coldStart.isRecentColdStart
-              ? 'Recent cold start (< 2 min)'
-              : 'Worker warm (> 2 min uptime)'}
+              ? t('admin:monitoring.recentColdStart')
+              : t('admin:monitoring.workerWarm')}
           </p>
         </div>
       </div>
@@ -542,9 +594,9 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
       <div className="grid grid-cols-1 gap-3 text-xs text-slate-600 sm:grid-cols-2">
         <div className="rounded-xl border border-slate-200 p-3.5">
           <span className="font-semibold text-slate-800">
-            Worker Lifecycle Note:
+            {t('admin:monitoring.workerLifecycleNote')}
           </span>{' '}
-          {health.coldStart.note} Started at{' '}
+          {health.coldStart.note} {t('admin:monitoring.startedAtLabel')}{' '}
           <span className="font-mono">
             {formatIstDate(health.coldStart.processStartedAt, true)}
           </span>
@@ -552,13 +604,19 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
         </div>
         <div className="rounded-xl border border-slate-200 p-3.5">
           <span className="font-semibold text-slate-800">
-            Index & Foundation Integrity:
+            {t('admin:monitoring.indexFoundationTitle')}
           </span>{' '}
           {health.foundation.failed
-            ? `Failed: ${health.foundation.failureReason ?? 'Unknown error'}`
+            ? t('admin:monitoring.failedReason', {
+                reason:
+                  health.foundation.failureReason ??
+                  t('admin:monitoring.unknownError'),
+              })
             : health.foundation.indexIssuesCount > 0
-            ? `${health.foundation.indexIssuesCount} index verification warning(s)`
-            : 'Startup foundation & schema indexes verified.'}
+            ? t('admin:monitoring.indexWarningsCount', {
+                count: health.foundation.indexIssuesCount,
+              })
+            : t('admin:monitoring.indexVerifiedOk')}
         </div>
       </div>
 
@@ -568,27 +626,37 @@ export function HealthMonitoringPanel({ health }: HealthMonitoringPanelProps) {
           <div className="flex items-center gap-1.5">
             <ShieldAlert className="h-4 w-4 text-slate-600" aria-hidden="true" />
             <h4 className="text-sm font-semibold text-slate-900">
-              Recent Sanitized Server Errors (This Worker Session)
+              {t('admin:monitoring.recentErrorsTitle')}
             </h4>
           </div>
           <span className="font-mono text-xs text-slate-500">
-            {health.recentErrors.length} recorded
+            {t('admin:monitoring.recordedCount', {
+              count: health.recentErrors.length,
+            })}
           </span>
         </div>
 
         {health.recentErrors.length === 0 ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 text-xs text-emerald-900">
-            No 5xx internal server errors recorded by this worker instance since startup.
+            {t('admin:monitoring.no5xxRecorded')}
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2 font-semibold">Time (IST)</th>
-                  <th className="px-3 py-2 font-semibold">Route</th>
-                  <th className="px-3 py-2 font-semibold">Code</th>
-                  <th className="px-3 py-2 font-semibold">Sanitized Detail</th>
+                  <th className="px-3 py-2 font-semibold">
+                    {t('admin:monitoring.colTimeIst')}
+                  </th>
+                  <th className="px-3 py-2 font-semibold">
+                    {t('admin:monitoring.colRoute')}
+                  </th>
+                  <th className="px-3 py-2 font-semibold">
+                    {t('admin:monitoring.colCode')}
+                  </th>
+                  <th className="px-3 py-2 font-semibold">
+                    {t('admin:monitoring.colSanitizedDetail')}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

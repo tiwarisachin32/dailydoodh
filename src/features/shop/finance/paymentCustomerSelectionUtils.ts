@@ -1,3 +1,4 @@
+import i18n from '../../../i18n';
 import type { CustomerListFilters } from '../../../services/customerApi';
 import type {
   CustomerAccountOverviewResponse,
@@ -53,18 +54,18 @@ export function getCustomerStatusBadgeStyle(status: CustomerStatus): {
   switch (status) {
     case 'ACTIVE':
       return {
-        label: 'Active',
+        label: i18n.t('common:status.ACTIVE', { defaultValue: 'Active' }),
         className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
       };
     case 'PAUSED':
       return {
-        label: 'Paused',
+        label: i18n.t('common:status.PAUSED', { defaultValue: 'Paused' }),
         className: 'bg-amber-50 text-amber-800 border-amber-200',
       };
     case 'INACTIVE':
     default:
       return {
-        label: 'Inactive',
+        label: i18n.t('common:status.INACTIVE', { defaultValue: 'Inactive' }),
         className: 'bg-slate-100 text-slate-700 border-slate-300',
       };
   }
@@ -92,7 +93,10 @@ export function evaluatePaymentCustomerEligibility(params: {
       inactiveWithNoDues: false,
       unpaidInvoices: [],
       infoBanner: null,
-      blockReason: 'Select a customer to load account details and record a payment.',
+      blockReason: i18n.t('finance:payments.eligibility.selectCustomer', {
+        defaultValue:
+          'Select a customer to load account details and record a payment.',
+      }),
     };
   }
 
@@ -104,8 +108,13 @@ export function evaluatePaymentCustomerEligibility(params: {
       unpaidInvoices: [],
       infoBanner: null,
       blockReason: params.isAccountError
-        ? 'Unable to load customer account summary. Retry before recording payment.'
-        : 'Loading customer financial account summary...',
+        ? i18n.t('finance:payments.eligibility.accountLoadError', {
+            defaultValue:
+              'Unable to load customer account summary. Retry before recording payment.',
+          })
+        : i18n.t('finance:payments.eligibility.accountLoading', {
+            defaultValue: 'Loading customer financial account summary...',
+          }),
     };
   }
 
@@ -126,8 +135,10 @@ export function evaluatePaymentCustomerEligibility(params: {
       inactiveWithNoDues: false,
       unpaidInvoices,
       infoBanner: null,
-      blockReason:
-        'Opening balance initialization is pending for this customer. Import opening balances before recording payments.',
+      blockReason: i18n.t('finance:payments.eligibility.openingBalancePending', {
+        defaultValue:
+          'Opening balance initialization is pending for this customer. Import opening balances before recording payments.',
+      }),
     };
   }
 
@@ -136,14 +147,19 @@ export function evaluatePaymentCustomerEligibility(params: {
 
   let infoBanner: string | null = null;
   if (customer.status === 'INACTIVE' && account.outstandingObligationsPaise > 0) {
-    infoBanner =
-      'Inactive customer with outstanding dues — payment allowed to settle open balance.';
+    infoBanner = i18n.t('finance:payments.eligibility.inactiveWithDues', {
+      defaultValue:
+        'Inactive customer with outstanding dues — payment allowed to settle open balance.',
+    });
   } else if (inactiveWithNoDues) {
-    infoBanner =
-      'Inactive customer currently has no open dues.';
+    infoBanner = i18n.t('finance:payments.eligibility.inactiveNoDues', {
+      defaultValue: 'Inactive customer currently has no open dues.',
+    });
   } else if (account.obligations.length === 0) {
-    infoBanner =
-      'No unpaid invoices or open dues. Any payment recorded will be retained as unapplied advance credit.';
+    infoBanner = i18n.t('finance:payments.eligibility.advanceOnly', {
+      defaultValue:
+        'No unpaid invoices or open dues. Any payment recorded will be retained as unapplied advance credit.',
+    });
   }
 
   return {

@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { LanguageSelector } from '../../components/LanguageSelector';
 import { LoadingState } from '../../components/LoadingState';
 import { PWAInstallPrompt } from '../../components/PWAInstallPrompt';
 import { StatusText } from '../../components/StatusText';
@@ -7,6 +9,7 @@ import { employeeApi } from '../../services/employeeApi';
 import { formatIstDate, formatMobileDisplay } from '../../utils/formatters';
 
 export function EmployeeProfilePage() {
+  const { t } = useTranslation(['employee', 'common']);
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['employee-profile'],
     queryFn: () => employeeApi.getProfile(),
@@ -14,15 +17,22 @@ export function EmployeeProfilePage() {
 
   const profile = data?.employeeProfile;
 
+  const translateShift = (shift?: string) => {
+    if (shift === 'MORNING') return t('employee:dashboard.shiftMorning');
+    if (shift === 'EVENING') return t('employee:dashboard.shiftEvening');
+    if (shift === 'BOTH') return t('employee:dashboard.shiftBoth');
+    return shift ?? '';
+  };
+
   return (
-    <AppShell title="My Profile">
-      {isLoading && <LoadingState label="Loading employee profile" />}
+    <AppShell title={t('employee:profile.pageTitle')}>
+      {isLoading && <LoadingState label={t('employee:profile.loadingLabel')} />}
 
       {isError && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {error instanceof Error
             ? error.message
-            : 'Unable to load employee profile.'}
+            : t('employee:profile.loadError')}
         </div>
       )}
 
@@ -35,7 +45,7 @@ export function EmployeeProfilePage() {
                   {data.employee.name}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Delivery Employee
+                  {t('employee:profile.roleSubtitle')}
                   {profile ? ` · ${profile.employeeCode}` : ''}
                 </p>
               </div>
@@ -44,19 +54,25 @@ export function EmployeeProfilePage() {
 
             <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
               <div>
-                <dt className="text-xs text-slate-500">Registered Mobile</dt>
+                <dt className="text-xs text-slate-500">
+                  {t('employee:profile.registeredMobile')}
+                </dt>
                 <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
                   {formatMobileDisplay(data.employee.mobile)}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Email</dt>
+                <dt className="text-xs text-slate-500">
+                  {t('employee:profile.email')}
+                </dt>
                 <dd className="mt-1 text-slate-900">
                   {data.employee.email || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Milk Shop</dt>
+                <dt className="text-xs text-slate-500">
+                  {t('employee:profile.milkShop')}
+                </dt>
                 <dd className="mt-1 font-semibold text-slate-900">
                   {data.shop.shopName}
                 </dd>
@@ -65,7 +81,9 @@ export function EmployeeProfilePage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Last Sign-In</dt>
+                <dt className="text-xs text-slate-500">
+                  {t('employee:profile.lastSignIn')}
+                </dt>
                 <dd className="mt-1 font-mono text-xs text-slate-800 tabular-nums">
                   {formatIstDate(data.employee.lastLoginAt, true)}
                 </dd>
@@ -74,25 +92,33 @@ export function EmployeeProfilePage() {
               {profile && (
                 <>
                   <div>
-                    <dt className="text-xs text-slate-500">Preferred Shift</dt>
+                    <dt className="text-xs text-slate-500">
+                      {t('employee:profile.preferredShift')}
+                    </dt>
                     <dd className="mt-1 font-medium text-slate-900">
-                      {profile.preferredShift}
+                      {translateShift(profile.preferredShift)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">Joining Date</dt>
+                    <dt className="text-xs text-slate-500">
+                      {t('employee:profile.joiningDate')}
+                    </dt>
                     <dd className="mt-1 font-mono text-xs text-slate-900">
                       {profile.joiningDate}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">Locality</dt>
+                    <dt className="text-xs text-slate-500">
+                      {t('employee:profile.locality')}
+                    </dt>
                     <dd className="mt-1 text-slate-900">
                       {profile.locality || '—'}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">Assigned Routes</dt>
+                    <dt className="text-xs text-slate-500">
+                      {t('employee:profile.assignedRoutes')}
+                    </dt>
                     <dd className="mt-1 text-slate-900">
                       {data.assignedRoutes.length > 0
                         ? data.assignedRoutes
@@ -106,82 +132,86 @@ export function EmployeeProfilePage() {
             </dl>
           </section>
 
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <LanguageSelector idPrefix="employee-profile-lang" />
+          </section>
+
           {profile && (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
               <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                Assigned Account Permissions (Read-Only)
+                {t('employee:profile.permissionsTitle')}
               </h3>
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-slate-700">
                 <li>
-                  View assigned customers:{' '}
+                  {t('employee:profile.permViewCustomers')}{' '}
                   <strong>
                     {profile.permissions.canViewAssignedCustomers
-                      ? 'Allowed'
-                      : 'Restricted'}
+                      ? t('employee:profile.allowed')
+                      : t('employee:profile.restricted')}
                   </strong>
                 </li>
                 <li>
-                  Mark daily delivery:{' '}
+                  {t('employee:profile.permMarkDelivery')}{' '}
                   <strong>
                     {profile.permissions.canMarkDelivery
-                      ? 'Enabled'
-                      : 'Disabled'}
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
                   </strong>
                 </li>
                 <li>
-                  Adjust delivered quantity:{' '}
+                  {t('employee:profile.permUpdateQty')}{' '}
                   <strong>
                     {profile.permissions.canUpdateDeliveredQuantity
-                      ? 'Enabled'
-                      : 'Disabled'}
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
                   </strong>
                 </li>
                 <li>
-                  Record customer skip/cancel:{' '}
+                  {t('employee:profile.permCancel')}{' '}
                   <strong>
                     {profile.permissions.canRecordCustomerCancellation
-                      ? 'Enabled'
-                      : 'Disabled'}
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
                   </strong>
                 </li>
                 <li>
-                  Add extra items on route:{' '}
+                  {t('employee:profile.permAddExtra')}{' '}
                   <strong>
                     {profile.permissions.canAddExtraDeliveryItems
-                      ? 'Enabled'
-                      : 'Disabled'}
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
                   </strong>
                 </li>
                 <li>
-                  Undo own mark (15 min):{' '}
+                  {t('employee:profile.permUndoOwn')}{' '}
                   <strong>
                     {profile.permissions.canUndoOwnDelivery
-                      ? 'Enabled'
-                      : 'Disabled'}
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
                   </strong>
                 </li>
                 <li>
-                  Bulk mark deliveries:{' '}
+                  {t('employee:profile.permBulkMark')}{' '}
                   <strong>
                     {profile.permissions.canBulkMarkDelivery
-                      ? 'Enabled'
-                      : 'Disabled'}
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
                   </strong>
                 </li>
                 <li>
-                  View customer balance:{' '}
+                  {t('employee:profile.permViewBalance')}{' '}
                   <strong>
                     {profile.permissions.canViewAssignedCustomerBalance
-                      ? 'Allowed'
-                      : 'Restricted'}
+                      ? t('employee:profile.allowed')
+                      : t('employee:profile.restricted')}
                   </strong>
                 </li>
                 <li>
-                  Collect payments (Phase 5):{' '}
+                  {t('employee:profile.permCollectPayment')}{' '}
                   <strong>
                     {profile.permissions.canCollectPayment
-                      ? 'Enabled'
-                      : 'Disabled'}
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
                   </strong>
                 </li>
               </ul>

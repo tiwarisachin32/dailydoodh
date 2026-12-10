@@ -1,0 +1,217 @@
+const dashboardEn = {
+  pageTitleFallback: 'Shop Overview',
+  loadingLabel: 'Loading shop dashboard',
+  loadError: 'Unable to load shop dashboard.',
+  alerts: {
+    shopSuspended: 'Shop Suspended',
+    expiredReadOnly: 'Subscription Expired — Read-Only & Export Access',
+    gracePeriodActive: 'Grace Period Active ({{days}} days left)',
+    renewalApproaching: 'Renewal Approaching ({{days}} days left)',
+    viewSubscription: 'View Subscription',
+    operationalAlertsAria: 'Operational Alerts',
+    resolveOrView: 'Resolve / View',
+  },
+  header: {
+    ownerPlanSummary: 'Owner: {{owner}} · Plan:',
+    perMonthSuffix: '/mo',
+    addCustomer: 'Add Customer',
+  },
+  stats: {
+    activeCustomers: 'Active Customers',
+    activeCustomersSub:
+      '{{paused}} paused · {{inactive}} inactive · {{total}} total',
+    unassignedActive: 'Unassigned Active Customers',
+    unassignedActiveSub: 'Active customers awaiting employee assignment',
+    deliveryEmployees: 'Delivery Employees',
+    deliveryEmployeesSub: '{{inactive}} inactive · {{total}} total staff',
+    activeRoutes: 'Active Delivery Routes',
+    activeRoutesSub: '{{days}}d left · ends {{date}}',
+  },
+  capacity: {
+    customerCapacity: 'Customer Subscription Capacity',
+    customerCapacityHintPrefix: 'Active + Paused customers count toward limit · ',
+    employeeCapacity: 'Delivery Employee Capacity',
+    employeeCapacityHintPrefix: 'Active delivery staff only · ',
+    slotsAvailable: '{{count}} slots available',
+  },
+  finance: {
+    heading: 'Financial Overview ({{month}})',
+    subtitle:
+      'Customer receivables, advance credits, month collections, expenses & current unbilled deliveries.',
+    paymentsBtn: 'Payments',
+    monthlyBillsBtn: 'Monthly Bills',
+    customerDues: 'Customer Dues',
+    customerDuesSub: '{{count}} customers · {{overdue}} overdue',
+    advanceCredits: 'Advance Credits',
+    advanceCreditsSub: '{{count}} customers with credit',
+    monthBilled: 'Month Billed',
+    monthBilledSub: '{{count}} posted bills',
+    monthCollected: 'Month Collected',
+    cashLabel: 'Cash',
+    upiLabel: 'UPI',
+    chequeLabel: 'Cheque',
+    monthExpenses: 'Month Expenses',
+    netCashLabel: 'Net Cash: {{amount}}',
+    unbilledDelivered: 'Unbilled Delivered',
+    unbilledDeliveredSub: '{{count}} items this month',
+    unmigratedOpeningBanner:
+      '{{count}} customer(s) have unmigrated opening balances ready to review and import.',
+    reviewOpeningBalances: 'Review Opening Balances',
+  },
+  deliveries: {
+    heading: "Today's Delivery Progress",
+    subtitlePrefix: 'Actual daily delivery sheet for ',
+    subtitleSuffix: ' (generate, track exceptions, or mark delivered).',
+    openSheetBtn: 'Open Delivery Sheet',
+    todayStops: "Today's Stops",
+    todayStopsSub: '{{pending}} pending · {{partial}} partial',
+    completedAndExceptions: 'Completed & Exceptions',
+    completedAndExceptionsSub: '{{count}} with skip/exception',
+    actualDeliveredValue: 'Actual Delivered Value',
+    expectedPrefix: 'Expected: {{amount}}',
+    sheetAlerts: 'Sheet Alerts',
+    sheetAlertsSub: '{{unassigned}} unassigned pending · {{unresolved}} missing rates',
+  },
+  adjustments: {
+    heading: "Today's Operational Adjustments",
+    subtitle:
+      'Vacations, quantity overrides, planned extras, staff leaves, and shop holidays affecting {{date}}.',
+    shopHolidaysBtn: 'Shop Holidays',
+    operationsCalendarBtn: 'Operations Calendar',
+    onVacationToday: 'On Vacation Today',
+    upcomingCount: '{{count}} upcoming',
+    suppressedLines: 'Suppressed Lines',
+    suppressedLinesSub: 'Vacations, skips & holidays',
+    qtyOverridesExtras: 'Qty Overrides & Extras',
+    qtyOverridesExtrasSub: 'Overrides / planned extras',
+    staffOnLeaveToday: 'Staff on Leave Today',
+    uncoveredCustomers: '{{count}} uncovered customers',
+    upcomingHolidays: 'Upcoming Holidays',
+    noUpcomingClosures: 'No upcoming closures',
+  },
+  requirements: {
+    heading: 'Dairy Products & Daily Milk Requirements',
+    subtitlePrefix: 'Expected requirement forecast for ',
+    subtitleSuffix:
+      ' (planning forecast only, not collected revenue or marked deliveries).',
+    productsRatesBtn: 'Products & Rates',
+    subscriptionsBtn: 'Subscriptions',
+    dailyForecastBtn: 'Daily Forecast',
+    activeProducts: 'Active Products',
+    inactiveCatalogItems: '{{count}} inactive catalog items',
+    customerSubscriptions: 'Customer Subscriptions',
+    subscriptionsSub: '{{paused}} paused · {{without}} w/o plan',
+    todayMorningExpected: 'Today Morning Expected',
+    scheduledCustomers: '{{count}} scheduled customers',
+    todayEveningExpected: 'Today Evening Expected',
+    unassignedExpectedLines: '{{count}} unassigned expected lines',
+    colProduct: 'Product',
+    colMorning: 'Morning',
+    colEvening: 'Evening',
+    colExpectedTotal: 'Expected Total',
+  },
+  shortcuts: {
+    operationsTitle: 'Shop & Team Operations',
+    customersTitle: 'Manage Customers & CSV Import',
+    customersSub: 'Add, pause, deactivate, assign staff, or import registers',
+    employeesTitle: 'Delivery Team & Permissions',
+    employeesSub: 'Create staff logins, reset passwords, configure access',
+    routesTitle: 'Delivery Routes & Sequencing',
+    routesSub: 'Organize colonies and door-to-door stop order',
+    setupWizard: 'Setup Wizard',
+    shopSettings: 'Shop Settings',
+    subscription: 'Subscription',
+    financeTitle: 'Billing, Payments, Expenses & Reports',
+    activeBadge: 'Active',
+    monthlyBillsTitle: 'Monthly Bills & Invoices',
+    monthlyBillsSub:
+      'Calendar-month billing, bulk runs, printable bills & period close.',
+    paymentsLedgerTitle: 'Payments & Ledger',
+    paymentsLedgerSub:
+      'Cash & UPI collections, invoice allocation & advance credits.',
+    shopExpensesTitle: 'Shop Expenses',
+    shopExpensesSub:
+      'Procurement, fuel, packaging & daily shop cash outflows.',
+    financialReportsTitle: 'Financial Reports',
+    financialReportsSub:
+      'Dues aging, cash movement, unbilled deliveries & audit checks.',
+  },
+  more: {
+    pageTitle: 'More Options',
+    links: {
+      deliveries: {
+        title: 'Daily Deliveries',
+        description:
+          'Generate daily sheets, mark delivered, handle skips & extras',
+      },
+      billing: {
+        title: 'Monthly Bills & Invoices',
+        description:
+          'Generate calendar-month bills, previews, void/reissue & period close',
+      },
+      payments: {
+        title: 'Payments & Customer Ledger',
+        description:
+          'Record Cash/UPI receipts, allocate bills & manage advances',
+      },
+      expenses: {
+        title: 'Shop Expenses',
+        description:
+          'Track procurement, fuel, packaging & dairy operating expenses',
+      },
+      reports: {
+        title: 'Financial Reports & Reconciliation',
+        description:
+          'Outstanding dues aging, cash flow, unbilled deliveries & audit checks',
+      },
+      products: {
+        title: 'Products & Milk Rate Cards',
+        description: 'Configure milk & dairy units and effective-dated rates',
+      },
+      subscriptions: {
+        title: 'Customer Milk Subscriptions',
+        description: 'View and filter recurring morning & evening schedules',
+      },
+      requirements: {
+        title: 'Daily Requirement Forecast',
+        description: 'Expected quantity totals by product, employee & route',
+      },
+      calendar: {
+        title: 'Operations Calendar',
+        description: 'Vacations, skips, overrides, staff leaves & shop holidays',
+      },
+      holidays: {
+        title: 'Shop Holidays & Closures',
+        description: 'Announce full-day or shift closures with impact preview',
+      },
+      routes: {
+        title: 'Delivery Routes & Sequencing',
+        description: 'Create colony routes and order customer stops',
+      },
+      importCsv: {
+        title: 'Import Customers (CSV)',
+        description: 'Upload existing customer register from spreadsheet',
+      },
+      subscription: {
+        title: 'Subscription & Plan Limits',
+        description: 'View plan usage, trial or renewal status',
+      },
+      setup: {
+        title: 'Guided Shop Setup Wizard',
+        description:
+          'Step-by-step setup checklist for profile, products, team & customers',
+      },
+      settings: {
+        title: 'Shop Settings & Billing Rules',
+        description:
+          'WhatsApp number, UPI details, invoice prefixes & due days',
+      },
+    },
+  },
+  comingSoon: {
+    badge: 'Coming Soon · {{phase}}',
+    returnToDashboard: 'Return to Dashboard',
+  },
+} as const;
+
+export default dashboardEn;

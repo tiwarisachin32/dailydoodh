@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
 import type { AuthoritativeCreditSource, PaymentMethod } from '../../../types/api';
@@ -27,6 +28,7 @@ export function CustomerRefundModal({
   creditSources,
   onClose,
 }: CustomerRefundModalProps) {
+  const { t } = useTranslation(['finance', 'common']);
   const queryClient = useQueryClient();
   const [operationId] = useState(() => crypto.randomUUID());
   const availableSources = creditSources.filter(
@@ -85,7 +87,9 @@ export function CustomerRefundModal({
     },
     onError: (err) => {
       setErrorMsg(
-        err instanceof ApiClientError ? err.message : 'Unable to issue refund.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('finance:accounts.refundModal.validation.submitError')
       );
     },
   });
@@ -100,16 +104,18 @@ export function CustomerRefundModal({
     }
     if (parsed.pricePaise > maxRefundablePaise) {
       setErrorMsg(
-        `Refund cannot exceed refundable advance (${formatPaiseToInr(maxRefundablePaise)}).`
+        t('finance:accounts.refundModal.validation.exceedsRefundable', {
+          amount: formatPaiseToInr(maxRefundablePaise),
+        })
       );
       return;
     }
     if (refundMethod === 'CHEQUE' && !referenceNumber.trim()) {
-      setErrorMsg('Cheque number / bank reference is required for CHEQUE refunds.');
+      setErrorMsg(t('finance:accounts.refundModal.validation.chequeRefRequired'));
       return;
     }
     if (reason.trim().length < 3) {
-      setErrorMsg('Please enter a refund reason (at least 3 characters).');
+      setErrorMsg(t('finance:accounts.refundModal.validation.reasonMinLength'));
       return;
     }
     mutation.mutate(parsed.pricePaise);
@@ -129,23 +135,27 @@ export function CustomerRefundModal({
               id="refund-modal-title"
               className="text-base font-semibold text-slate-900"
             >
-              Issue Advance Refund — {customerName}
+              {t('finance:accounts.refundModal.title', { name: customerName })}
             </h2>
             <p className="font-mono text-xs text-emerald-700">
-              Refundable Unapplied Advance: {formatPaiseToInr(maxRefundablePaise)}
+              {t('finance:accounts.refundModal.refundableAdvance', {
+                amount: formatPaiseToInr(maxRefundablePaise),
+              })}
             </p>
             {nonRefundableSources.length > 0 && (
               <p className="text-[11px] text-amber-700 mt-0.5">
-                Promotional / discount credits ({formatPaiseToInr(
-                  nonRefundableSources.reduce((s, c) => s + c.availableAmountPaise, 0)
-                )}) can offset bills only and are not cash-refundable.
+                {t('finance:accounts.refundModal.nonRefundableNote', {
+                  amount: formatPaiseToInr(
+                    nonRefundableSources.reduce((s, c) => s + c.availableAmountPaise, 0)
+                  ),
+                })}
               </p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -162,21 +172,26 @@ export function CustomerRefundModal({
           {availableSources.length > 0 && (
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Credit Source (Optional)
+                {t('finance:accounts.refundModal.fields.creditSource')}
               </label>
               <select
                 value={selectedSourceKey}
                 onChange={(e) => setSelectedSourceKey(e.target.value)}
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
               >
-                <option value="">Auto-select matching unapplied credit</option>
+                <option value="">
+                  {t('finance:accounts.refundModal.fields.autoSelectSource')}
+                </option>
                 {availableSources.map((src) => (
                   <option
                     key={`${src.creditSourceType}:${src.creditSourceId}`}
                     value={`${src.creditSourceType}:${src.creditSourceId}`}
                   >
-                    {src.label} ({src.businessDate}) — Available{' '}
-                    {formatPaiseToInr(src.availableAmountPaise)}
+                    {t('finance:accounts.refundModal.fields.sourceOption', {
+                      label: src.label,
+                      date: src.businessDate,
+                      amount: formatPaiseToInr(src.availableAmountPaise),
+                    })}
                   </option>
                 ))}
               </select>
@@ -186,7 +201,7 @@ export function CustomerRefundModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Refund Amount (₹) *
+                {t('finance:accounts.refundModal.fields.refundAmount')}
               </label>
               <input
                 type="text"
@@ -194,13 +209,13 @@ export function CustomerRefundModal({
                 required
                 value={amountRupees}
                 onChange={(e) => setAmountRupees(e.target.value)}
-                placeholder="e.g., 200"
+                placeholder={t('finance:accounts.refundModal.fields.amountPlaceholder')}
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 font-mono text-sm font-semibold"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Refund Date
+                {t('finance:accounts.refundModal.fields.refundDate')}
               </label>
               <input
                 type="date"
@@ -212,18 +227,20 @@ export function CustomerRefundModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Method
+                {t('finance:accounts.refundModal.fields.method')}
               </label>
               <select
                 value={refundMethod}
                 onChange={(e) => setRefundMethod(e.target.value as PaymentMethod)}
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
               >
-                <option value="CASH">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="BANK_TRANSFER">Bank Transfer</option>
-                <option value="CHEQUE">Cheque</option>
-                <option value="OTHER">Other</option>
+                <option value="CASH">{t('common:paymentMethods.CASH')}</option>
+                <option value="UPI">{t('common:paymentMethods.UPI')}</option>
+                <option value="BANK_TRANSFER">
+                  {t('common:paymentMethods.BANK_TRANSFER')}
+                </option>
+                <option value="CHEQUE">{t('common:paymentMethods.CHEQUE')}</option>
+                <option value="OTHER">{t('common:paymentMethods.OTHER')}</option>
               </select>
             </div>
           </div>
@@ -231,8 +248,8 @@ export function CustomerRefundModal({
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
               {refundMethod === 'CHEQUE'
-                ? 'Cheque Number / Bank Reference *'
-                : 'Reference # (Optional)'}
+                ? t('finance:accounts.refundModal.fields.chequeReferenceLabel')
+                : t('finance:accounts.refundModal.fields.referenceLabel')}
             </label>
             <input
               type="text"
@@ -241,8 +258,8 @@ export function CustomerRefundModal({
               onChange={(e) => setReferenceNumber(e.target.value)}
               placeholder={
                 refundMethod === 'CHEQUE'
-                  ? 'Enter cheque number & bank...'
-                  : 'UPI / Cheque / Cash voucher ref'
+                  ? t('finance:accounts.refundModal.fields.chequeReferencePlaceholder')
+                  : t('finance:accounts.refundModal.fields.referencePlaceholder')
               }
               className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 text-xs"
             />
@@ -250,14 +267,14 @@ export function CustomerRefundModal({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Reason *
+              {t('finance:accounts.refundModal.fields.reasonLabel')}
             </label>
             <textarea
               rows={2}
               required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g., Customer moved out, refunding unused advance"
+              placeholder={t('finance:accounts.refundModal.fields.reasonPlaceholder')}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
             />
           </div>
@@ -268,14 +285,16 @@ export function CustomerRefundModal({
               onClick={onClose}
               className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
               disabled={mutation.isPending || maxRefundablePaise <= 0}
               className="min-h-[42px] rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
             >
-              {mutation.isPending ? 'Issuing Refund...' : 'Issue Refund'}
+              {mutation.isPending
+                ? t('finance:accounts.refundModal.submitting')
+                : t('finance:accounts.refundModal.submit')}
             </button>
           </div>
         </form>

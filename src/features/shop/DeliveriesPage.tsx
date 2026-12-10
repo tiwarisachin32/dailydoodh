@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
@@ -46,34 +47,37 @@ import {
   parseDecimalQuantityToBase,
 } from '../../utils/formatters';
 
-const EXCEPTION_LABELS: Record<DeliveryExceptionReason, string> = {
-  CUSTOMER_UNAVAILABLE: 'Customer unavailable / door locked',
-  CUSTOMER_REQUESTED_SKIP: 'Customer requested skip',
-  CUSTOMER_ON_VACATION: 'Customer on vacation',
-  SHOP_CLOSED: 'Shop closed / holiday',
-  ADDRESS_UNREACHABLE: 'Address unreachable / blocked',
-  PRODUCT_UNAVAILABLE: 'Product out of stock',
-  DELIVERY_FAILED: 'Delivery failed on route',
-  OTHER: 'Other reason',
-};
+const EXCEPTION_CODES: DeliveryExceptionReason[] = [
+  'CUSTOMER_UNAVAILABLE',
+  'CUSTOMER_REQUESTED_SKIP',
+  'CUSTOMER_ON_VACATION',
+  'SHOP_CLOSED',
+  'ADDRESS_UNREACHABLE',
+  'PRODUCT_UNAVAILABLE',
+  'DELIVERY_FAILED',
+  'OTHER',
+];
 
 function getInputUnitOptions(
-  baseUnit: ProductBaseUnit
+  baseUnit: ProductBaseUnit,
+  t: (key: string) => string
 ): Array<{ value: ProductDisplayUnit; label: string }> {
   if (baseUnit === 'ML') {
     return [
-      { value: 'LITRE', label: 'Litres (L)' },
-      { value: 'ML', label: 'Millilitres (ml)' },
+      { value: 'LITRE', label: t('shop:operations.deliveries.units.litre') },
+      { value: 'ML', label: t('shop:operations.deliveries.units.ml') },
     ];
   }
   if (baseUnit === 'GRAM') {
     return [
-      { value: 'KG', label: 'Kilograms (kg)' },
-      { value: 'GRAM', label: 'Grams (g)' },
+      { value: 'KG', label: t('shop:operations.deliveries.units.kg') },
+      { value: 'GRAM', label: t('shop:operations.deliveries.units.gram') },
     ];
   }
-  if (baseUnit === 'PIECE') return [{ value: 'PIECE', label: 'Pieces' }];
-  return [{ value: 'PACKET', label: 'Packets' }];
+  if (baseUnit === 'PIECE') {
+    return [{ value: 'PIECE', label: t('shop:operations.deliveries.units.piece') }];
+  }
+  return [{ value: 'PACKET', label: t('shop:operations.deliveries.units.packet') }];
 }
 
 function formatBaseForUnitInput(
@@ -87,6 +91,7 @@ function formatBaseForUnitInput(
 }
 
 export function DeliveriesPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
   const queryClient = useQueryClient();
@@ -248,15 +253,21 @@ export function DeliveriesPage() {
       setHistoricalReason('');
       setBanner({
         type: 'success',
-        text: `Generated ${res.createdStopsCount} stop(s) and ${res.createdItemsCount} delivery item(s)${
-          res.unresolvedRateItemsCount > 0
-            ? ` (${res.unresolvedRateItemsCount} item(s) have unresolved rates)`
-            : ''
-        }.`,
+        text: t('shop:operations.deliveries.banners.generated', {
+          stops: res.createdStopsCount,
+          items: res.createdItemsCount,
+          unresolvedSuffix:
+            res.unresolvedRateItemsCount > 0
+              ? t('shop:operations.deliveries.banners.generatedUnresolvedSuffix', {
+                  count: res.unresolvedRateItemsCount,
+                })
+              : '',
+        }),
       });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Unable to generate deliveries.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.generateError')),
   });
 
   const reconcileMutation = useMutation({
@@ -267,27 +278,38 @@ export function DeliveriesPage() {
         syncPendingAssignments: true,
         reason:
           selectedDate < todayIst
-            ? 'Shop owner historical sheet reconciliation'
+            ? t('shop:operations.deliveries.banners.historicalReconcileReason')
             : undefined,
       }),
     onSuccess: async (res) => {
       setBanner({
         type: 'success',
-        text: `Reconciled sheet: +${res.addedItemsCount} added, ${res.updatedPendingItemsCount} updated, ${res.cancelledPendingItemsCount} cancelled, ${res.updatedStopAssignmentsCount} stop assignments synced, ${res.preservedCompletedItemsCount} completed preserved.`,
+        text: t('shop:operations.deliveries.banners.reconciled', {
+          added: res.addedItemsCount,
+          updated: res.updatedPendingItemsCount,
+          cancelled: res.cancelledPendingItemsCount,
+          assignments: res.updatedStopAssignmentsCount,
+          preserved: res.preservedCompletedItemsCount,
+        }),
       });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Unable to reconcile deliveries.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.reconcileError')),
   });
 
   const completeStopMutation = useMutation({
     mutationFn: (stop: ShopDeliveryStopRecord) =>
       deliveryApi.completeShopStop(stop._id, { expectedVersion: stop.version }),
     onSuccess: async () => {
-      setBanner({ type: 'success', text: 'Stop marked delivered.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:operations.deliveries.banners.stopDelivered'),
+      });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Unable to mark stop delivered.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.stopDeliverError')),
   });
 
   const completeItemMutation = useMutation({
@@ -305,10 +327,14 @@ export function DeliveriesPage() {
     onSuccess: async () => {
       setAdjustItem(null);
       setAdjustReason('');
-      setBanner({ type: 'success', text: 'Delivery item marked delivered.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:operations.deliveries.banners.itemDelivered'),
+      });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Unable to complete delivery item.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.itemDeliverError')),
   });
 
   const exceptionMutation = useMutation({
@@ -333,10 +359,14 @@ export function DeliveriesPage() {
     onSuccess: async () => {
       setExceptionModal(null);
       setExceptionReason('');
-      setBanner({ type: 'success', text: 'Delivery item status updated.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:operations.deliveries.banners.itemStatusUpdated'),
+      });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Unable to update item status.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.itemStatusError')),
   });
 
   const addExtraMutation = useMutation({
@@ -358,10 +388,14 @@ export function DeliveriesPage() {
     onSuccess: async () => {
       setExtraModalStop(null);
       setExtraNotes('');
-      setBanner({ type: 'success', text: 'Extra product item added.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:operations.deliveries.banners.extraAdded'),
+      });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Unable to add extra item.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.extraAddError')),
   });
 
   const correctItemMutation = useMutation({
@@ -383,10 +417,14 @@ export function DeliveriesPage() {
     onSuccess: async () => {
       setCorrectItem(null);
       setCorrectReason('');
-      setBanner({ type: 'success', text: 'Delivery correction recorded.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:operations.deliveries.banners.correctionSaved'),
+      });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Unable to correct delivery item.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.correctionError')),
   });
 
   const reassignMutation = useMutation({
@@ -406,11 +444,14 @@ export function DeliveriesPage() {
       setSelectedStopIds([]);
       setBanner({
         type: 'success',
-        text: `Updated assignment for ${res.updatedCount} delivery stop(s).`,
+        text: t('shop:operations.deliveries.banners.reassigned', {
+          count: res.updatedCount,
+        }),
       });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Unable to reassign stops.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.reassignError')),
   });
 
   const bulkCompleteMutation = useMutation({
@@ -425,11 +466,15 @@ export function DeliveriesPage() {
       setSelectedStopIds([]);
       setBanner({
         type: 'success',
-        text: `Bulk completed ${res.completedStopsCount} stop(s) (${res.completedItemsCount} items).`,
+        text: t('shop:operations.deliveries.banners.bulkCompleted', {
+          stops: res.completedStopsCount,
+          items: res.completedItemsCount,
+        }),
       });
       await invalidateDeliveries();
     },
-    onError: (err) => handleMutationError(err, 'Bulk completion failed.'),
+    onError: (err) =>
+      handleMutationError(err, t('shop:operations.deliveries.banners.bulkCompleteError')),
   });
 
   const stops = deliveriesQuery.data?.items ?? [];
@@ -567,15 +612,14 @@ export function DeliveriesPage() {
   };
 
   return (
-    <AppShell title="Daily Deliveries">
+    <AppShell title={t('shop:operations.deliveries.pageTitle')}>
       <div className="space-y-5">
         {isReadOnly && (
           <div
             className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950"
             role="alert"
           >
-            Subscription is read-only. You can inspect delivery sheets, but marking
-            or modifying deliveries is disabled until renewal.
+            {t('shop:operations.deliveries.readOnlyBanner')}
           </div>
         )}
 
@@ -593,7 +637,7 @@ export function DeliveriesPage() {
               type="button"
               onClick={() => setBanner(null)}
               className="cursor-pointer"
-              aria-label="Dismiss"
+              aria-label={t('shop:operations.deliveries.dismissAria')}
             >
               <X className="h-4 w-4" />
             </button>
@@ -606,7 +650,7 @@ export function DeliveriesPage() {
             <div className="flex flex-wrap items-center gap-2.5">
               <input
                 type="date"
-                aria-label="Delivery business date"
+                aria-label={t('shop:operations.deliveries.dateAria')}
                 value={selectedDate}
                 onChange={(e) => {
                   setSelectedDate(e.target.value);
@@ -623,7 +667,7 @@ export function DeliveriesPage() {
                   }}
                   className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                 >
-                  Jump to Today ({todayIst})
+                  {t('shop:operations.deliveries.jumpToToday', { date: todayIst })}
                 </button>
               )}
 
@@ -642,7 +686,9 @@ export function DeliveriesPage() {
                         : 'text-slate-700 hover:text-slate-900'
                     }`}
                   >
-                    {s === 'ALL' ? 'All Shifts' : s === 'MORNING' ? 'Morning' : 'Evening'}
+                    {s === 'ALL'
+                      ? t('shop:operations.deliveries.allShifts')
+                      : t(`shop:staff.shifts.${s}`)}
                   </button>
                 ))}
               </div>
@@ -665,8 +711,8 @@ export function DeliveriesPage() {
                   <Sparkles className="h-4 w-4" />
                   <span>
                     {generateMutation.isPending
-                      ? 'Generating...'
-                      : 'Generate Deliveries'}
+                      ? t('shop:operations.deliveries.generating')
+                      : t('shop:operations.deliveries.generateDeliveries')}
                   </span>
                 </button>
 
@@ -679,8 +725,8 @@ export function DeliveriesPage() {
                   <RefreshCw className="h-4 w-4 text-sky-700" />
                   <span>
                     {reconcileMutation.isPending
-                      ? 'Reconciling...'
-                      : 'Reconcile Pending'}
+                      ? t('shop:operations.deliveries.reconciling')
+                      : t('shop:operations.deliveries.reconcilePending')}
                   </span>
                 </button>
               </div>
@@ -689,15 +735,12 @@ export function DeliveriesPage() {
 
           {isFutureDate && (
             <div className="rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-950 flex flex-wrap items-center justify-between gap-2">
-              <span>
-                Future dates cannot be generated into delivery execution records
-                in advance. View expected milk quantities on the forecast screen.
-              </span>
+              <span>{t('shop:operations.deliveries.futureNotice')}</span>
               <Link
                 to="/shop/requirements"
                 className="font-semibold text-teal-800 underline"
               >
-                Open Daily Forecast
+                {t('shop:operations.deliveries.openForecastLink')}
               </Link>
             </div>
           )}
@@ -710,13 +753,13 @@ export function DeliveriesPage() {
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search customer, phone, address..."
+                placeholder={t('shop:operations.deliveries.searchPlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
               />
             </div>
 
             <select
-              aria-label="Filter by delivery employee"
+              aria-label={t('shop:operations.deliveries.filterEmployeeAria')}
               value={employeeFilter}
               onChange={(e) => {
                 setEmployeeFilter(e.target.value);
@@ -724,8 +767,12 @@ export function DeliveriesPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Employees</option>
-              <option value="UNASSIGNED">Unassigned Stops Only</option>
+              <option value="ALL">
+                {t('shop:operations.deliveries.allEmployees')}
+              </option>
+              <option value="UNASSIGNED">
+                {t('shop:operations.deliveries.unassignedStopsOnly')}
+              </option>
               {allEmployees.map((emp) => (
                 <option key={emp._id} value={emp._id}>
                   {emp.employeeCode} · {emp.fullName}
@@ -734,7 +781,7 @@ export function DeliveriesPage() {
             </select>
 
             <select
-              aria-label="Filter by route"
+              aria-label={t('shop:operations.deliveries.filterRouteAria')}
               value={routeFilter}
               onChange={(e) => {
                 setRouteFilter(e.target.value);
@@ -742,8 +789,12 @@ export function DeliveriesPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Routes</option>
-              <option value="UNASSIGNED">No Route</option>
+              <option value="ALL">
+                {t('shop:operations.deliveries.allRoutes')}
+              </option>
+              <option value="UNASSIGNED">
+                {t('shop:operations.deliveries.noRoute')}
+              </option>
               {routes.map((r) => (
                 <option key={r._id} value={r._id}>
                   {r.routeCode} · {r.routeName}
@@ -752,7 +803,7 @@ export function DeliveriesPage() {
             </select>
 
             <select
-              aria-label="Filter by stop status"
+              aria-label={t('shop:operations.deliveries.filterStatusAria')}
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -760,13 +811,21 @@ export function DeliveriesPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Stop Statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="PARTIALLY_COMPLETED">Partially Completed</option>
-              <option value="DELIVERED">Delivered</option>
-              <option value="NOT_DELIVERED">Not Delivered</option>
-              <option value="CANCELLED">Cancelled</option>
-              <option value="COMPLETED_WITH_EXCEPTIONS">With Exceptions</option>
+              <option value="ALL">
+                {t('shop:operations.deliveries.allStopStatuses')}
+              </option>
+              <option value="PENDING">{t('common:status.PENDING')}</option>
+              <option value="PARTIALLY_COMPLETED">
+                {t('common:status.PARTIALLY_COMPLETED')}
+              </option>
+              <option value="DELIVERED">{t('common:status.DELIVERED')}</option>
+              <option value="NOT_DELIVERED">
+                {t('common:status.NOT_DELIVERED')}
+              </option>
+              <option value="CANCELLED">{t('common:status.CANCELLED')}</option>
+              <option value="COMPLETED_WITH_EXCEPTIONS">
+                {t('common:status.COMPLETED_WITH_EXCEPTIONS')}
+              </option>
             </select>
           </div>
         </section>
@@ -776,18 +835,24 @@ export function DeliveriesPage() {
           <section className="space-y-3">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="text-xs text-slate-500">Total Stops</p>
+                <p className="text-xs text-slate-500">
+                  {t('shop:operations.deliveries.kpi.totalStops')}
+                </p>
                 <p className="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums">
                   {summary.stops.total}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
-                  {summary.stops.pending + summary.stops.partiallyCompleted} pending ·{' '}
-                  {summary.stops.delivered} delivered
+                  {t('shop:operations.deliveries.kpi.stopsSummary', {
+                    pending: summary.stops.pending + summary.stops.partiallyCompleted,
+                    delivered: summary.stops.delivered,
+                  })}
                 </p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="text-xs text-slate-500">Delivery Items</p>
+                <p className="text-xs text-slate-500">
+                  {t('shop:operations.deliveries.kpi.deliveryItems')}
+                </p>
                 <p className="mt-1 font-mono text-2xl font-bold text-teal-700 tabular-nums">
                   {summary.items.delivered}
                   <span className="text-sm font-normal text-slate-500">
@@ -796,24 +861,32 @@ export function DeliveriesPage() {
                   </span>
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
-                  {summary.items.notDelivered} missed · {summary.items.cancelled}{' '}
-                  cancelled · {summary.items.extraOrders} extra
+                  {t('shop:operations.deliveries.kpi.itemsSummary', {
+                    missed: summary.items.notDelivered,
+                    cancelled: summary.items.cancelled,
+                    extra: summary.items.extraOrders,
+                  })}
                 </p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="text-xs text-slate-500">Actual Delivered Value</p>
+                <p className="text-xs text-slate-500">
+                  {t('shop:operations.deliveries.kpi.actualDeliveredValue')}
+                </p>
                 <p className="mt-1 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
                   {formatPaiseToInr(summary.actualDeliveredAmountPaiseTotal)}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
-                  Expected:{' '}
-                  {formatPaiseToInr(summary.estimatedAmountPaiseTotal)}
+                  {t('shop:operations.deliveries.kpi.expectedValuePrefix', {
+                    amount: formatPaiseToInr(summary.estimatedAmountPaiseTotal),
+                  })}
                 </p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="text-xs text-slate-500">Attention Needed</p>
+                <p className="text-xs text-slate-500">
+                  {t('shop:operations.deliveries.kpi.attentionNeeded')}
+                </p>
                 <p
                   className={`mt-1 font-mono text-2xl font-bold tabular-nums ${
                     summary.stops.unassignedPending +
@@ -827,8 +900,10 @@ export function DeliveriesPage() {
                     summary.items.unresolvedRates}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
-                  {summary.stops.unassignedPending} unassigned ·{' '}
-                  {summary.items.unresolvedRates} rate missing
+                  {t('shop:operations.deliveries.kpi.attentionSummary', {
+                    unassigned: summary.stops.unassignedPending,
+                    missingRate: summary.items.unresolvedRates,
+                  })}
                 </p>
               </div>
             </div>
@@ -839,8 +914,8 @@ export function DeliveriesPage() {
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
                     <span>
-                      <strong>{summary.stops.unassignedPending}</strong> pending
-                      delivery stop(s) have no assigned delivery employee.
+                      <strong>{summary.stops.unassignedPending}</strong>{' '}
+                      {t('shop:operations.deliveries.unassignedBannerPrefix')}
                     </span>
                   </div>
                   <button
@@ -851,7 +926,7 @@ export function DeliveriesPage() {
                     }}
                     className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-950 hover:bg-amber-100/50 cursor-pointer"
                   >
-                    Filter Unassigned Stops
+                    {t('shop:operations.deliveries.filterUnassignedBtn')}
                   </button>
                 </div>
               )}
@@ -861,11 +936,17 @@ export function DeliveriesPage() {
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="text-slate-500">
                     <tr>
-                      <th className="py-1.5 pr-4 font-semibold">Product</th>
-                      <th className="py-1.5 pr-4 font-semibold">Scheduled</th>
-                      <th className="py-1.5 pr-4 font-semibold">Delivered</th>
+                      <th className="py-1.5 pr-4 font-semibold">
+                        {t('shop:operations.deliveries.productTable.product')}
+                      </th>
+                      <th className="py-1.5 pr-4 font-semibold">
+                        {t('shop:operations.deliveries.productTable.scheduled')}
+                      </th>
+                      <th className="py-1.5 pr-4 font-semibold">
+                        {t('shop:operations.deliveries.productTable.delivered')}
+                      </th>
                       <th className="py-1.5 text-right font-semibold">
-                        Actual Value
+                        {t('shop:operations.deliveries.productTable.actualValue')}
                       </th>
                     </tr>
                   </thead>
@@ -919,11 +1000,18 @@ export function DeliveriesPage() {
                 className="rounded-xl border border-slate-300 px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 {selectedStopIds.length > 0
-                  ? `Clear Selection (${selectedStopIds.length})`
-                  : `Select Pending Stops (${Math.min(50, pendingStopsOnPage.length)})`}
+                  ? t('shop:operations.deliveries.bulk.clearSelection', {
+                      count: selectedStopIds.length,
+                    })
+                  : t('shop:operations.deliveries.bulk.selectPendingStops', {
+                      count: Math.min(50, pendingStopsOnPage.length),
+                    })}
               </button>
               <span className="text-slate-600">
-                Showing {stops.length} of {pagination?.total ?? stops.length} stops
+                {t('shop:operations.deliveries.bulk.showingStops', {
+                  shown: stops.length,
+                  total: pagination?.total ?? stops.length,
+                })}
               </span>
             </div>
 
@@ -936,7 +1024,11 @@ export function DeliveriesPage() {
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                 >
                   <CheckCheck className="h-4 w-4" />
-                  <span>Bulk Mark Delivered ({selectedStopIds.length})</span>
+                  <span>
+                    {t('shop:operations.deliveries.bulk.bulkMarkDelivered', {
+                      count: selectedStopIds.length,
+                    })}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -945,14 +1037,16 @@ export function DeliveriesPage() {
                     setReassignEmpId('');
                     setReassignModal({
                       stopIds: selectedStopIds,
-                      title: `Reassign ${selectedStopIds.length} Selected Stop(s)`,
+                      title: t('shop:operations.deliveries.bulk.reassignTitle', {
+                        count: selectedStopIds.length,
+                      }),
                       currentEmployeeId: '',
                     });
                   }}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                 >
                   <UserCheck className="h-4 w-4 text-sky-700" />
-                  <span>Bulk Reassign</span>
+                  <span>{t('shop:operations.deliveries.bulk.bulkReassign')}</span>
                 </button>
               </div>
             )}
@@ -961,21 +1055,21 @@ export function DeliveriesPage() {
 
         {/* Delivery Stops List */}
         {deliveriesQuery.isLoading && (
-          <LoadingState label="Loading daily delivery sheet" />
+          <LoadingState label={t('shop:operations.deliveries.loadingSheet')} />
         )}
 
         {deliveriesQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {deliveriesQuery.error instanceof Error
               ? deliveriesQuery.error.message
-              : 'Unable to load deliveries.'}
+              : t('shop:operations.deliveries.loadError')}
           </div>
         )}
 
         {deliveriesQuery.data && stops.length === 0 && !isFutureDate && (
           <EmptyState
-            title="No delivery stops generated for this view"
-            description="Click Generate Deliveries to create today's persistent delivery sheet from active customer subscriptions, or adjust your filters."
+            title={t('shop:operations.deliveries.emptyTitle')}
+            description={t('shop:operations.deliveries.emptyDescription')}
           />
         )}
 
@@ -1004,7 +1098,9 @@ export function DeliveriesPage() {
                       {!isReadOnly && (
                         <input
                           type="checkbox"
-                          aria-label={`Select stop for ${stop.customerNameSnapshot}`}
+                          aria-label={t('shop:operations.deliveries.stopCard.selectStopAria', {
+                            name: stop.customerNameSnapshot,
+                          })}
                           checked={isSelected}
                           onChange={() => toggleSelectStop(stop._id)}
                           className="mt-1 h-4 w-4 rounded text-teal-700 cursor-pointer"
@@ -1024,7 +1120,10 @@ export function DeliveriesPage() {
                             {stop.customerNameSnapshot}
                           </Link>
                           <span className="font-mono text-xs text-slate-500">
-                            {stop.customerCode ?? ''} · {stop.deliveryShift}
+                            {stop.customerCode ?? ''} ·{' '}
+                            {t(`shop:staff.shifts.${stop.deliveryShift}`, {
+                              defaultValue: stop.deliveryShift,
+                            })}
                           </span>
                         </div>
 
@@ -1035,7 +1134,7 @@ export function DeliveriesPage() {
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                           <span>
-                            Staff:{' '}
+                            {t('shop:operations.deliveries.stopCard.staffLabel')}{' '}
                             <strong
                               className={
                                 stop.assignedEmployee
@@ -1045,17 +1144,17 @@ export function DeliveriesPage() {
                             >
                               {stop.assignedEmployee
                                 ? `${stop.assignedEmployee.employeeCode} · ${stop.assignedEmployee.fullName}`
-                                : 'Unassigned'}
+                                : t('shop:operations.deliveries.stopCard.unassigned')}
                             </strong>
                           </span>
                           {stop.isTemporaryCoverage && (
                             <span className="font-semibold text-teal-700">
-                              · Temporary coverage
+                              {t('shop:operations.deliveries.stopCard.tempCoverage')}
                             </span>
                           )}
                           {stop.route && (
                             <span>
-                              Route:{' '}
+                              {t('shop:operations.deliveries.stopCard.routeLabel')}{' '}
                               <strong className="text-slate-800">
                                 {stop.route.routeName}
                               </strong>
@@ -1074,7 +1173,9 @@ export function DeliveriesPage() {
 
                         {stop.deliveryInstructionsSnapshot && (
                           <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-1.5 text-xs text-amber-950">
-                            Instructions: {stop.deliveryInstructionsSnapshot}
+                            {t('shop:operations.deliveries.stopCard.instructions', {
+                              text: stop.deliveryInstructionsSnapshot,
+                            })}
                           </p>
                         )}
                       </div>
@@ -1090,7 +1191,9 @@ export function DeliveriesPage() {
                           className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                         >
                           <Check className="h-3.5 w-3.5" />
-                          <span>Mark Stop Delivered</span>
+                          <span>
+                            {t('shop:operations.deliveries.stopCard.markStopDelivered')}
+                          </span>
                         </button>
                       )}
                       {!isReadOnly && (
@@ -1101,7 +1204,7 @@ export function DeliveriesPage() {
                           className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
                           <Plus className="h-3.5 w-3.5" />
-                          <span>Extra Item</span>
+                          <span>{t('shop:operations.deliveries.stopCard.extraItem')}</span>
                         </button>
                       )}
                       {!isReadOnly && canReassign && (
@@ -1112,14 +1215,16 @@ export function DeliveriesPage() {
                             setReassignEmpId(stop.assignedEmployeeId ?? '');
                             setReassignModal({
                               stopIds: [stop._id],
-                              title: `Reassign ${stop.customerNameSnapshot}`,
+                              title: t('shop:operations.deliveries.stopCard.reassignTitleSingle', {
+                                name: stop.customerNameSnapshot,
+                              }),
                               currentEmployeeId: stop.assignedEmployeeId ?? '',
                             });
                           }}
                           className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
                           <UserCheck className="h-3.5 w-3.5" />
-                          <span>Reassign</span>
+                          <span>{t('shop:operations.deliveries.stopCard.reassign')}</span>
                         </button>
                       )}
                       <button
@@ -1128,7 +1233,7 @@ export function DeliveriesPage() {
                         className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                       >
                         <History className="h-3.5 w-3.5" />
-                        <span>History</span>
+                        <span>{t('shop:operations.deliveries.stopCard.history')}</span>
                       </button>
                     </div>
                   </div>
@@ -1152,27 +1257,27 @@ export function DeliveriesPage() {
                               </span>
                               <span className="text-[11px] font-medium text-slate-500">
                                 {item.isPlannedExtra
-                                  ? 'Planned Extra'
+                                  ? t('shop:operations.deliveries.itemRow.plannedExtra')
                                   : item.sourceType === 'EXTRA_ORDER'
-                                  ? 'Extra Order'
-                                  : 'Recurring'}
+                                  ? t('shop:operations.deliveries.itemRow.extraOrder')
+                                  : t('shop:operations.deliveries.itemRow.recurring')}
                               </span>
                               {isLocked && (
                                 <span className="text-[11px] font-semibold text-amber-800">
-                                  · Billing Locked
+                                  {t('shop:operations.deliveries.itemRow.billingLocked')}
                                 </span>
                               )}
                             </div>
 
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-700">
                               <span>
-                                Scheduled:{' '}
+                                {t('shop:operations.deliveries.itemRow.scheduledLabel')}{' '}
                                 {item.isQuantityOverride &&
                                 item.regularScheduledQuantityBase !== null &&
                                 item.regularScheduledQuantityBase !== undefined ? (
                                   <span>
                                     <span className="text-slate-400 mr-1">
-                                      Regular{' '}
+                                      {t('shop:operations.deliveries.itemRow.regularPrefix')}{' '}
                                       {formatQuantityWithUnit(
                                         item.regularScheduledQuantityBase,
                                         item.baseUnitSnapshot,
@@ -1200,7 +1305,7 @@ export function DeliveriesPage() {
                               </span>
                               {item.status === 'DELIVERED' && (
                                 <span className="text-emerald-800">
-                                  Delivered:{' '}
+                                  {t('shop:operations.deliveries.itemRow.deliveredLabel')}{' '}
                                   <strong className="font-mono tabular-nums">
                                     {formatQuantityWithUnit(
                                       item.deliveredQuantityBase,
@@ -1215,14 +1320,18 @@ export function DeliveriesPage() {
                                   to="/shop/products"
                                   className="font-semibold text-red-700 underline"
                                 >
-                                  Rate Unavailable — Configure Rate
+                                  {t('shop:operations.deliveries.itemRow.rateUnavailableLink')}
                                 </Link>
                               ) : (
                                 <span className="font-mono text-slate-600 tabular-nums">
                                   {item.status === 'DELIVERED'
-                                    ? `Actual: ${formatPaiseToInr(item.actualAmountPaise)}`
+                                    ? t('shop:operations.deliveries.itemRow.actualPrefix', {
+                                        amount: formatPaiseToInr(item.actualAmountPaise),
+                                      })
                                     : item.estimatedAmountPaise !== null
-                                    ? `Est: ${formatPaiseToInr(item.estimatedAmountPaise)}`
+                                    ? t('shop:operations.deliveries.itemRow.estPrefix', {
+                                        amount: formatPaiseToInr(item.estimatedAmountPaise),
+                                      })
                                     : ''}
                                 </span>
                               )}
@@ -1234,10 +1343,12 @@ export function DeliveriesPage() {
                               <p className="text-[11px] text-slate-500">
                                 {[
                                   item.status === 'CANCELLED' && item.cancellationSource
-                                    ? `Cancelled: ${formatCancellationSourceLabel(
-                                        item.cancellationSource,
-                                        item.cancelledByExceptionType
-                                      )}`
+                                    ? t('shop:operations.deliveries.itemRow.cancelledPrefix', {
+                                        source: formatCancellationSourceLabel(
+                                          item.cancellationSource,
+                                          item.cancelledByExceptionType
+                                        ),
+                                      })
                                     : null,
                                   item.completionReason,
                                   item.notes,
@@ -1263,7 +1374,7 @@ export function DeliveriesPage() {
                                   }
                                   className="min-h-[36px] rounded-lg bg-teal-700 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                                 >
-                                  Deliver
+                                  {t('shop:operations.deliveries.itemRow.deliver')}
                                 </button>
                                 <button
                                   type="button"
@@ -1271,7 +1382,7 @@ export function DeliveriesPage() {
                                   onClick={() => openAdjustModal(item)}
                                   className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                                 >
-                                  Adjust Qty
+                                  {t('shop:operations.deliveries.itemRow.adjustQty')}
                                 </button>
                                 <button
                                   type="button"
@@ -1286,7 +1397,7 @@ export function DeliveriesPage() {
                                   }}
                                   className="min-h-[36px] rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 cursor-pointer"
                                 >
-                                  Not Delivered
+                                  {t('shop:operations.deliveries.itemRow.notDelivered')}
                                 </button>
                                 <button
                                   type="button"
@@ -1298,7 +1409,7 @@ export function DeliveriesPage() {
                                   }}
                                   className="min-h-[36px] rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                                 >
-                                  Cancel
+                                  {t('shop:operations.deliveries.itemRow.cancel')}
                                 </button>
                               </>
                             )}
@@ -1310,7 +1421,7 @@ export function DeliveriesPage() {
                                 className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                               >
                                 <Edit3 className="h-3.5 w-3.5" />
-                                <span>Correct</span>
+                                <span>{t('shop:operations.deliveries.itemRow.correct')}</span>
                               </button>
                             )}
                           </div>
@@ -1325,7 +1436,10 @@ export function DeliveriesPage() {
             {pagination && pagination.totalPages > 1 && (
               <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs">
                 <span className="text-slate-600">
-                  Page {pagination.page} of {pagination.totalPages}
+                  {t('shop:operations.deliveries.pagination.summary', {
+                    page: pagination.page,
+                    totalPages: pagination.totalPages,
+                  })}
                 </span>
                 <div className="flex gap-2">
                   <button
@@ -1334,7 +1448,7 @@ export function DeliveriesPage() {
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     className="min-h-[36px] rounded-xl border border-slate-300 px-3 py-1 font-semibold disabled:opacity-50 cursor-pointer"
                   >
-                    Previous
+                    {t('shop:operations.deliveries.pagination.previous')}
                   </button>
                   <button
                     type="button"
@@ -1344,7 +1458,7 @@ export function DeliveriesPage() {
                     }
                     className="min-h-[36px] rounded-xl border border-slate-300 px-3 py-1 font-semibold disabled:opacity-50 cursor-pointer"
                   >
-                    Next
+                    {t('shop:operations.deliveries.pagination.next')}
                   </button>
                 </div>
               </div>
@@ -1362,19 +1476,19 @@ export function DeliveriesPage() {
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              Generate Historical Delivery Sheet ({selectedDate})
+              {t('shop:operations.deliveries.modals.historical.title', {
+                date: selectedDate,
+              })}
             </h2>
             <p className="text-xs text-slate-600">
-              You are generating missing delivery stops for a past business date.
-              Please provide an audit reason. Existing completed items will never
-              be overwritten.
+              {t('shop:operations.deliveries.modals.historical.description')}
             </p>
             <input
               type="text"
               required
               value={historicalReason}
               onChange={(e) => setHistoricalReason(e.target.value)}
-              placeholder="e.g. Missed generating yesterday morning sheet"
+              placeholder={t('shop:operations.deliveries.modals.historical.placeholder')}
               className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
             <div className="flex justify-end gap-2">
@@ -1383,7 +1497,7 @@ export function DeliveriesPage() {
                 onClick={() => setHistoricalConfirmOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="button"
@@ -1396,7 +1510,7 @@ export function DeliveriesPage() {
                 }
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
               >
-                Confirm Generate
+                {t('shop:operations.deliveries.modals.historical.confirm')}
               </button>
             </div>
           </div>
@@ -1412,19 +1526,18 @@ export function DeliveriesPage() {
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              Confirm Bulk Delivery Completion
+              {t('shop:operations.deliveries.modals.bulkComplete.title')}
             </h2>
             <p className="text-xs text-slate-600">
-              Mark all pending items across{' '}
-              <strong>{selectedStopIds.length}</strong> selected stop(s) as
-              delivered at their scheduled quantities? Stops with missing product
-              rates will block the batch cleanly without partial updates.
+              {t('shop:operations.deliveries.modals.bulkComplete.descriptionPrefix')}
+              <strong>{selectedStopIds.length}</strong>
+              {t('shop:operations.deliveries.modals.bulkComplete.descriptionSuffix')}
             </p>
             <input
               type="text"
               value={bulkNotes}
               onChange={(e) => setBulkNotes(e.target.value)}
-              placeholder="Optional note for batch audit log"
+              placeholder={t('shop:operations.deliveries.modals.bulkComplete.notesPlaceholder')}
               className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
             <div className="flex justify-end gap-2">
@@ -1433,7 +1546,7 @@ export function DeliveriesPage() {
                 onClick={() => setBulkCompleteConfirmOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="button"
@@ -1442,8 +1555,8 @@ export function DeliveriesPage() {
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
                 {bulkCompleteMutation.isPending
-                  ? 'Completing...'
-                  : 'Confirm Bulk Complete'}
+                  ? t('shop:operations.deliveries.modals.bulkComplete.completing')
+                  : t('shop:operations.deliveries.modals.bulkComplete.confirm')}
               </button>
             </div>
           </div>
@@ -1464,14 +1577,16 @@ export function DeliveriesPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Assign To Delivery Employee
+                  {t('shop:operations.deliveries.modals.reassign.assignToLabel')}
                 </label>
                 <select
                   value={reassignEmpId}
                   onChange={(e) => setReassignEmpId(e.target.value)}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  <option value="">Unassigned</option>
+                  <option value="">
+                    {t('shop:operations.deliveries.modals.reassign.unassignedOption')}
+                  </option>
                   {activeEmployees.map((emp) => (
                     <option key={emp._id} value={emp._id}>
                       {emp.employeeCode} · {emp.fullName}
@@ -1481,13 +1596,13 @@ export function DeliveriesPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Reason (Optional)
+                  {t('shop:operations.deliveries.modals.reassign.reasonLabel')}
                 </label>
                 <input
                   type="text"
                   value={reassignReason}
                   onChange={(e) => setReassignReason(e.target.value)}
-                  placeholder="e.g. Route cover for today"
+                  placeholder={t('shop:operations.deliveries.modals.reassign.reasonPlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -1498,7 +1613,7 @@ export function DeliveriesPage() {
                 onClick={() => setReassignModal(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="button"
@@ -1512,7 +1627,7 @@ export function DeliveriesPage() {
                 }
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Save Assignment
+                {t('shop:operations.deliveries.modals.reassign.saveAssignment')}
               </button>
             </div>
           </div>
@@ -1532,11 +1647,14 @@ export function DeliveriesPage() {
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-900">
-                Add Extra Item — {extraModalStop.customerNameSnapshot}
+                {t('shop:operations.deliveries.modals.extra.title', {
+                  name: extraModalStop.customerNameSnapshot,
+                })}
               </h2>
               <button
                 type="button"
                 onClick={() => setExtraModalStop(null)}
+                aria-label={t('common:actions.close')}
                 className="cursor-pointer text-slate-500"
               >
                 <X className="h-5 w-5" />
@@ -1546,7 +1664,7 @@ export function DeliveriesPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Product
+                  {t('shop:operations.deliveries.modals.extra.productLabel')}
                 </label>
                 <select
                   required
@@ -1574,7 +1692,7 @@ export function DeliveriesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Quantity
+                    {t('shop:operations.deliveries.modals.extra.quantityLabel')}
                   </label>
                   <input
                     type="text"
@@ -1586,7 +1704,7 @@ export function DeliveriesPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Unit
+                    {t('shop:operations.deliveries.modals.extra.unitLabel')}
                   </label>
                   <select
                     value={extraUnit}
@@ -1597,7 +1715,8 @@ export function DeliveriesPage() {
                   >
                     {getInputUnitOptions(
                       activeProducts.find((p) => p._id === extraProductId)
-                        ?.baseUnit ?? 'ML'
+                        ?.baseUnit ?? 'ML',
+                      t
                     ).map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
@@ -1614,18 +1733,20 @@ export function DeliveriesPage() {
                   onChange={(e) => setExtraMarkDelivered(e.target.checked)}
                   className="h-4 w-4 rounded text-teal-700"
                 />
-                <span>Mark extra item as delivered immediately</span>
+                <span>
+                  {t('shop:operations.deliveries.modals.extra.markDeliveredLabel')}
+                </span>
               </label>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Note (Optional)
+                  {t('shop:operations.deliveries.modals.extra.noteLabel')}
                 </label>
                 <input
                   type="text"
                   value={extraNotes}
                   onChange={(e) => setExtraNotes(e.target.value)}
-                  placeholder="e.g. Guest request"
+                  placeholder={t('shop:operations.deliveries.modals.extra.notePlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -1637,14 +1758,16 @@ export function DeliveriesPage() {
                 onClick={() => setExtraModalStop(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={addExtraMutation.isPending}
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                {addExtraMutation.isPending ? 'Adding...' : 'Add Extra Item'}
+                {addExtraMutation.isPending
+                  ? t('shop:operations.deliveries.modals.extra.adding')
+                  : t('shop:operations.deliveries.modals.extra.submit')}
               </button>
             </div>
           </form>
@@ -1663,10 +1786,12 @@ export function DeliveriesPage() {
             className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4"
           >
             <h2 className="text-base font-semibold text-slate-900">
-              Adjust Quantity — {adjustItem.productNameSnapshot}
+              {t('shop:operations.deliveries.modals.adjust.title', {
+                product: adjustItem.productNameSnapshot,
+              })}
             </h2>
             <p className="text-xs text-slate-600">
-              Scheduled:{' '}
+              {t('shop:operations.deliveries.modals.adjust.scheduledPrefix')}{' '}
               <strong className="font-mono">
                 {formatQuantityWithUnit(
                   adjustItem.scheduledQuantityBase,
@@ -1674,12 +1799,12 @@ export function DeliveriesPage() {
                   adjustItem.displayUnitSnapshot
                 )}
               </strong>
-              . Adjusting this delivery will not modify the recurring subscription.
+              {t('shop:operations.deliveries.modals.adjust.descriptionSuffix')}
             </p>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Delivered Quantity
+                  {t('shop:operations.deliveries.modals.adjust.deliveredQtyLabel')}
                 </label>
                 <input
                   type="text"
@@ -1691,7 +1816,7 @@ export function DeliveriesPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Unit
+                  {t('shop:operations.deliveries.modals.adjust.unitLabel')}
                 </label>
                 <select
                   value={adjustUnit}
@@ -1700,7 +1825,7 @@ export function DeliveriesPage() {
                   }
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  {getInputUnitOptions(adjustItem.baseUnitSnapshot).map((opt) => (
+                  {getInputUnitOptions(adjustItem.baseUnitSnapshot, t).map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -1710,7 +1835,7 @@ export function DeliveriesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reason for Adjustment (Required)
+                {t('shop:operations.deliveries.modals.adjust.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -1718,7 +1843,7 @@ export function DeliveriesPage() {
                 minLength={2}
                 value={adjustReason}
                 onChange={(e) => setAdjustReason(e.target.value)}
-                placeholder="e.g. Customer asked for half quantity today"
+                placeholder={t('shop:operations.deliveries.modals.adjust.reasonPlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1728,14 +1853,14 @@ export function DeliveriesPage() {
                 onClick={() => setAdjustItem(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={completeItemMutation.isPending}
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Mark Delivered
+                {t('shop:operations.deliveries.modals.adjust.submit')}
               </button>
             </div>
           </form>
@@ -1764,16 +1889,17 @@ export function DeliveriesPage() {
           >
             <h2 className="text-base font-semibold text-slate-900">
               {exceptionModal.mode === 'NOT_DELIVERED'
-                ? 'Mark Item Not Delivered'
-                : 'Cancel Delivery Item'}
+                ? t('shop:operations.deliveries.modals.exception.titleNotDelivered')
+                : t('shop:operations.deliveries.modals.exception.titleCancel')}
             </h2>
             <p className="text-xs text-slate-600">
-              {exceptionModal.item.productNameSnapshot} — recorded delivered
-              quantity and charge will be ₹0 while preserving scheduled history.
+              {t('shop:operations.deliveries.modals.exception.description', {
+                product: exceptionModal.item.productNameSnapshot,
+              })}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reason Category
+                {t('shop:operations.deliveries.modals.exception.reasonCategoryLabel')}
               </label>
               <select
                 value={exceptionCode}
@@ -1782,19 +1908,19 @@ export function DeliveriesPage() {
                 }
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                {(
-                  Object.keys(EXCEPTION_LABELS) as DeliveryExceptionReason[]
-                ).map((code) => (
+                {EXCEPTION_CODES.map((code) => (
                   <option key={code} value={code}>
-                    {EXCEPTION_LABELS[code]}
+                    {t(`shop:operations.deliveries.exceptions.${code}`)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Details{' '}
-                {exceptionModal.mode === 'CANCEL' ? '(Required)' : '(Optional)'}
+                {t('shop:operations.deliveries.modals.exception.detailsLabel')}{' '}
+                {exceptionModal.mode === 'CANCEL'
+                  ? t('shop:operations.deliveries.modals.exception.requiredSuffix')
+                  : t('shop:operations.deliveries.modals.exception.optionalSuffix')}
               </label>
               <input
                 type="text"
@@ -1802,7 +1928,7 @@ export function DeliveriesPage() {
                 minLength={exceptionModal.mode === 'CANCEL' ? 2 : undefined}
                 value={exceptionReason}
                 onChange={(e) => setExceptionReason(e.target.value)}
-                placeholder="e.g. Customer called to skip today"
+                placeholder={t('shop:operations.deliveries.modals.exception.placeholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1812,14 +1938,14 @@ export function DeliveriesPage() {
                 onClick={() => setExceptionModal(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Close
+                {t('common:actions.close')}
               </button>
               <button
                 type="submit"
                 disabled={exceptionMutation.isPending}
                 className="min-h-[40px] rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Confirm
+                {t('common:actions.confirm')}
               </button>
             </div>
           </form>
@@ -1838,15 +1964,16 @@ export function DeliveriesPage() {
             className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4"
           >
             <h2 className="text-base font-semibold text-slate-900">
-              Correct Delivery — {correctItem.productNameSnapshot}
+              {t('shop:operations.deliveries.modals.correct.title', {
+                product: correctItem.productNameSnapshot,
+              })}
             </h2>
             <p className="text-xs text-slate-600">
-              Corrections are logged in the immutable audit trail and recalculate
-              actual amount using the item&apos;s frozen rate snapshot.
+              {t('shop:operations.deliveries.modals.correct.description')}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Corrected Status
+                {t('shop:operations.deliveries.modals.correct.statusLabel')}
               </label>
               <select
                 value={correctStatus}
@@ -1855,17 +1982,25 @@ export function DeliveriesPage() {
                 }
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                <option value="DELIVERED">Delivered</option>
-                <option value="NOT_DELIVERED">Not Delivered</option>
-                <option value="CANCELLED">Cancelled</option>
-                <option value="PENDING">Restore to Pending</option>
+                <option value="DELIVERED">
+                  {t('shop:operations.deliveries.modals.correct.statusDelivered')}
+                </option>
+                <option value="NOT_DELIVERED">
+                  {t('shop:operations.deliveries.modals.correct.statusNotDelivered')}
+                </option>
+                <option value="CANCELLED">
+                  {t('shop:operations.deliveries.modals.correct.statusCancelled')}
+                </option>
+                <option value="PENDING">
+                  {t('shop:operations.deliveries.modals.correct.statusPending')}
+                </option>
               </select>
             </div>
             {correctStatus === 'DELIVERED' && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Delivered Qty
+                    {t('shop:operations.deliveries.modals.correct.deliveredQtyLabel')}
                   </label>
                   <input
                     type="text"
@@ -1877,7 +2012,7 @@ export function DeliveriesPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Unit
+                    {t('shop:operations.deliveries.modals.correct.unitLabel')}
                   </label>
                   <select
                     value={correctUnit}
@@ -1886,7 +2021,7 @@ export function DeliveriesPage() {
                     }
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                   >
-                    {getInputUnitOptions(correctItem.baseUnitSnapshot).map(
+                    {getInputUnitOptions(correctItem.baseUnitSnapshot, t).map(
                       (opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
@@ -1901,7 +2036,7 @@ export function DeliveriesPage() {
               correctStatus === 'CANCELLED') && (
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Reason Category
+                  {t('shop:operations.deliveries.modals.correct.reasonCategoryLabel')}
                 </label>
                 <select
                   value={correctExceptionCode}
@@ -1912,11 +2047,9 @@ export function DeliveriesPage() {
                   }
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  {(
-                    Object.keys(EXCEPTION_LABELS) as DeliveryExceptionReason[]
-                  ).map((code) => (
+                  {EXCEPTION_CODES.map((code) => (
                     <option key={code} value={code}>
-                      {EXCEPTION_LABELS[code]}
+                      {t(`shop:operations.deliveries.exceptions.${code}`)}
                     </option>
                   ))}
                 </select>
@@ -1924,7 +2057,7 @@ export function DeliveriesPage() {
             )}
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Correction Audit Reason (Required)
+                {t('shop:operations.deliveries.modals.correct.auditReasonLabel')}
               </label>
               <input
                 type="text"
@@ -1932,7 +2065,9 @@ export function DeliveriesPage() {
                 minLength={2}
                 value={correctReason}
                 onChange={(e) => setCorrectReason(e.target.value)}
-                placeholder="e.g. Employee accidentally marked wrong bottle count"
+                placeholder={t(
+                  'shop:operations.deliveries.modals.correct.auditReasonPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1942,14 +2077,14 @@ export function DeliveriesPage() {
                 onClick={() => setCorrectItem(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={correctItemMutation.isPending}
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Save Correction
+                {t('shop:operations.deliveries.modals.correct.submit')}
               </button>
             </div>
           </form>
@@ -1967,19 +2102,23 @@ export function DeliveriesPage() {
             <div className="sticky top-0 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Stop Delivery Audit History
+                  {t('shop:operations.deliveries.modals.history.title')}
                 </h2>
                 {stopHistoryQuery.data && (
                   <p className="text-xs text-slate-500">
                     {stopHistoryQuery.data.customerName} ·{' '}
                     {stopHistoryQuery.data.deliveryDate} (
-                    {stopHistoryQuery.data.deliveryShift})
+                    {t(`shop:staff.shifts.${stopHistoryQuery.data.deliveryShift}`, {
+                      defaultValue: stopHistoryQuery.data.deliveryShift,
+                    })}
+                    )
                   </p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setHistoryStopId(null)}
+                aria-label={t('common:actions.close')}
                 className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -1988,12 +2127,12 @@ export function DeliveriesPage() {
 
             <div className="p-5 space-y-2.5">
               {stopHistoryQuery.isLoading && (
-                <LoadingState label="Loading delivery events" />
+                <LoadingState label={t('shop:operations.deliveries.modals.history.loading')} />
               )}
               {stopHistoryQuery.data &&
                 stopHistoryQuery.data.events.length === 0 && (
                   <p className="text-xs text-slate-500">
-                    No audit events recorded yet.
+                    {t('shop:operations.deliveries.modals.history.empty')}
                   </p>
                 )}
               {stopHistoryQuery.data?.events.map((ev) => (
@@ -2010,10 +2149,19 @@ export function DeliveriesPage() {
                     </span>
                   </div>
                   <p className="text-slate-600">
-                    Actor: {ev.actorName} ({ev.actorRole.replace(/_/g, ' ')})
+                    {t('shop:operations.deliveries.modals.history.actorPrefix', {
+                      name: ev.actorName,
+                      role: t(`common:roles.${ev.actorRole}`, {
+                        defaultValue: ev.actorRole.replace(/_/g, ' '),
+                      }),
+                    })}
                   </p>
                   {ev.reason && (
-                    <p className="text-slate-700">Reason: {ev.reason}</p>
+                    <p className="text-slate-700">
+                      {t('shop:operations.deliveries.modals.history.reasonPrefix', {
+                        reason: ev.reason,
+                      })}
+                    </p>
                   )}
                 </div>
               ))}

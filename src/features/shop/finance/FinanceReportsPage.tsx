@@ -8,6 +8,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
@@ -42,16 +43,16 @@ type ReportTab =
   | 'opening-balances'
   | 'reconciliation';
 
-const TABS: Array<[ReportTab, string]> = [
-  ['billing', 'Billing Summary'],
-  ['outstanding-dues', 'Outstanding Dues'],
-  ['collections', 'Collections'],
-  ['advances', 'Advances'],
-  ['expenses', 'Expenses'],
-  ['cash-movement', 'Cash Movement'],
-  ['unbilled', 'Unbilled Deliveries'],
-  ['opening-balances', 'Opening Balances'],
-  ['reconciliation', 'Reconciliation Check'],
+const TAB_KEYS: ReportTab[] = [
+  'billing',
+  'outstanding-dues',
+  'collections',
+  'advances',
+  'expenses',
+  'cash-movement',
+  'unbilled',
+  'opening-balances',
+  'reconciliation',
 ];
 
 function ReportErrorAlert({
@@ -63,6 +64,7 @@ function ReportErrorAlert({
   fallbackMessage: string;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation(['common']);
   const message =
     error instanceof ApiClientError
       ? error.message
@@ -85,13 +87,14 @@ function ReportErrorAlert({
         className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
       >
         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Retry</span>
+        <span>{t('common:actions.retry')}</span>
       </button>
     </div>
   );
 }
 
 export function FinanceReportsPage() {
+  const { t } = useTranslation(['finance', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = Boolean(subscriptionState?.isReadOnly);
   const queryClient = useQueryClient();
@@ -99,7 +102,7 @@ export function FinanceReportsPage() {
 
   const initialTabParam = searchParams.get('tab') as ReportTab | null;
   const [tab, setTab] = useState<ReportTab>(
-    initialTabParam && TABS.some(([k]) => k === initialTabParam)
+    initialTabParam && TAB_KEYS.includes(initialTabParam)
       ? initialTabParam
       : 'outstanding-dues'
   );
@@ -185,7 +188,10 @@ export function FinanceReportsPage() {
       setMigrationConfirm(false);
       setMigrationFeedback({
         type: 'success',
-        text: `Imported ${res.initializedCount} opening balance(s) into the ledger (${res.skippedCount} skipped).`,
+        text: t('finance:expensesReports.reports.openingBalances.importSuccess', {
+          initialized: res.initializedCount,
+          skipped: res.skippedCount,
+        }),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['opening-balances-preview'] }),
@@ -200,16 +206,16 @@ export function FinanceReportsPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to initialize opening balances.',
+            : t('finance:expensesReports.reports.openingBalances.importError'),
       });
     },
   });
 
   return (
-    <AppShell title="Financial Reports & Reconciliation">
+    <AppShell title={t('finance:expensesReports.reports.pageTitle')}>
       <div className="space-y-6">
         <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-          {TABS.map(([key, label]) => (
+          {TAB_KEYS.map((key) => (
             <button
               key={key}
               type="button"
@@ -220,7 +226,7 @@ export function FinanceReportsPage() {
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
               }`}
             >
-              {label}
+              {t(`finance:expensesReports.reports.tabs.${key}`)}
             </button>
           ))}
         </div>
@@ -230,7 +236,7 @@ export function FinanceReportsPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
-                Monthly Billing Summary
+                {t('finance:expensesReports.reports.billing.heading')}
               </h2>
               <input
                 type="month"
@@ -242,12 +248,14 @@ export function FinanceReportsPage() {
               />
             </div>
 
-            {billingReportQuery.isLoading && <LoadingState label="Loading report" />}
+            {billingReportQuery.isLoading && (
+              <LoadingState label={t('finance:expensesReports.reports.billing.loading')} />
+            )}
 
             {billingReportQuery.isError && (
               <ReportErrorAlert
                 error={billingReportQuery.error}
-                fallbackMessage="Unable to load monthly billing summary."
+                fallbackMessage={t('finance:expensesReports.reports.billing.loadError')}
                 onRetry={() => void billingReportQuery.refetch()}
               />
             )}
@@ -256,19 +264,25 @@ export function FinanceReportsPage() {
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Posted Bills</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.billing.postedBills')}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                       {billingReportQuery.data.summary.postedCount}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Voided Bills</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.billing.voidedBills')}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-700 tabular-nums">
                       {billingReportQuery.data.summary.voidedCount}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Total Billed</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.billing.totalBilled')}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(
                         billingReportQuery.data.summary.totalBilledPaise
@@ -276,7 +290,9 @@ export function FinanceReportsPage() {
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Collected / Applied</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.billing.collectedApplied')}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
                       {formatPaiseToInr(
                         billingReportQuery.data.summary.totalAllocatedPaise
@@ -284,7 +300,9 @@ export function FinanceReportsPage() {
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Remaining Due</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.billing.remainingDue')}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-red-700 tabular-nums">
                       {formatPaiseToInr(
                         billingReportQuery.data.summary.totalRemainingPaise
@@ -295,23 +313,33 @@ export function FinanceReportsPage() {
 
                 {billingReportQuery.data.items.length === 0 ? (
                   <EmptyState
-                    title={`No monthly bills for ${billingReportQuery.data.billingMonth}`}
-                    description="Bills generated for this billing month will appear here."
+                    title={t('finance:expensesReports.reports.billing.emptyTitle', {
+                      month: billingReportQuery.data.billingMonth,
+                    })}
+                    description={t(
+                      'finance:expensesReports.reports.billing.emptyDescription'
+                    )}
                   />
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                       <thead className="bg-slate-50 text-slate-600">
                         <tr>
-                          <th className="px-3 py-2 font-semibold">Bill #</th>
-                          <th className="px-3 py-2 font-semibold">Customer</th>
-                          <th className="px-3 py-2 font-semibold text-right">
-                            Total
+                          <th className="px-3 py-2 font-semibold">
+                            {t('finance:expensesReports.reports.billing.table.billNumber')}
+                          </th>
+                          <th className="px-3 py-2 font-semibold">
+                            {t('finance:expensesReports.reports.billing.table.customer')}
                           </th>
                           <th className="px-3 py-2 font-semibold text-right">
-                            Remaining
+                            {t('finance:expensesReports.reports.billing.table.total')}
                           </th>
-                          <th className="px-3 py-2 font-semibold">Status</th>
+                          <th className="px-3 py-2 font-semibold text-right">
+                            {t('finance:expensesReports.reports.billing.table.remaining')}
+                          </th>
+                          <th className="px-3 py-2 font-semibold">
+                            {t('finance:expensesReports.reports.billing.table.status')}
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -334,7 +362,8 @@ export function FinanceReportsPage() {
                                 </Link>
                               </td>
                               <td className="px-3 py-2">
-                                {inv.customerSnapshot?.fullName ?? 'Customer'}
+                                {inv.customerSnapshot?.fullName ??
+                                  t('finance:expensesReports.reports.customerFallback')}
                               </td>
                               <td className="px-3 py-2 text-right font-mono tabular-nums">
                                 {formatPaiseToInr(inv.invoiceTotalPaise)}
@@ -346,8 +375,16 @@ export function FinanceReportsPage() {
                               </td>
                               <td className="px-3 py-2">
                                 {inv.invoiceStatus === 'VOIDED'
-                                  ? 'Voided'
-                                  : resolvedPaymentStatus.replace(/_/g, ' ')}
+                                  ? t('finance:invoices.invoiceStatus.VOIDED')
+                                  : t(
+                                      `finance:invoices.paymentStatus.${resolvedPaymentStatus}`,
+                                      {
+                                        defaultValue: resolvedPaymentStatus.replace(
+                                          /_/g,
+                                          ' '
+                                        ),
+                                      }
+                                    )}
                               </td>
                             </tr>
                           );
@@ -367,10 +404,10 @@ export function FinanceReportsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Outstanding Dues &amp; Aging
+                  {t('finance:expensesReports.reports.dues.heading')}
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Open customer receivables grouped by due-date age brackets.
+                  {t('finance:expensesReports.reports.dues.subtitle')}
                 </p>
               </div>
               <button
@@ -379,16 +416,18 @@ export function FinanceReportsPage() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 <Download className="h-4 w-4" />
-                <span>Export CSV</span>
+                <span>{t('finance:expensesReports.reports.exportCsv')}</span>
               </button>
             </div>
 
-            {duesQuery.isLoading && <LoadingState label="Loading dues report" />}
+            {duesQuery.isLoading && (
+              <LoadingState label={t('finance:expensesReports.reports.dues.loading')} />
+            )}
 
             {duesQuery.isError && (
               <ReportErrorAlert
                 error={duesQuery.error}
-                fallbackMessage="Unable to load outstanding dues report."
+                fallbackMessage={t('finance:expensesReports.reports.dues.loadError')}
                 onRetry={() => void duesQuery.refetch()}
               />
             )}
@@ -397,37 +436,49 @@ export function FinanceReportsPage() {
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
                   <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Opening Dues</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.dues.aging.openingDues')}
+                    </p>
                     <p className="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(duesQuery.data.aging.openingDuesPaise)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Not Yet Due</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.dues.aging.notYetDue')}
+                    </p>
                     <p className="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(duesQuery.data.aging.notYetDuePaise)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">1–30 Days</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.dues.aging.overdue1to30')}
+                    </p>
                     <p className="mt-1 font-mono text-sm font-bold text-amber-800 tabular-nums">
                       {formatPaiseToInr(duesQuery.data.aging.overdue1to30Paise)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">31–60 Days</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.dues.aging.overdue31to60')}
+                    </p>
                     <p className="mt-1 font-mono text-sm font-bold text-amber-900 tabular-nums">
                       {formatPaiseToInr(duesQuery.data.aging.overdue31to60Paise)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">61–90 Days</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.dues.aging.overdue61to90')}
+                    </p>
                     <p className="mt-1 font-mono text-sm font-bold text-red-700 tabular-nums">
                       {formatPaiseToInr(duesQuery.data.aging.overdue61to90Paise)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">&gt;90 Days</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.dues.aging.overdueOver90')}
+                    </p>
                     <p className="mt-1 font-mono text-sm font-bold text-red-800 tabular-nums">
                       {formatPaiseToInr(duesQuery.data.aging.overdueOver90Paise)}
                     </p>
@@ -438,21 +489,23 @@ export function FinanceReportsPage() {
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2 font-semibold">Customer</th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Opening Due
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:expensesReports.reports.dues.table.customer')}
                         </th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Not Yet Due
+                          {t('finance:expensesReports.reports.dues.table.openingDue')}
                         </th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Overdue
+                          {t('finance:expensesReports.reports.dues.table.notYetDue')}
                         </th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Net Due
+                          {t('finance:expensesReports.reports.dues.table.overdue')}
                         </th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Action
+                          {t('finance:expensesReports.reports.dues.table.netDue')}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          {t('finance:expensesReports.reports.dues.table.action')}
                         </th>
                       </tr>
                     </thead>
@@ -479,7 +532,9 @@ export function FinanceReportsPage() {
                           <td className="px-3 py-2 text-right font-mono tabular-nums text-red-700">
                             {formatPaiseToInr(row.overduePaise)}
                             {row.maxDaysOverdue > 0
-                              ? ` (${row.maxDaysOverdue}d)`
+                              ? ` ${t('finance:expensesReports.reports.dues.daysShort', {
+                                  days: row.maxDaysOverdue,
+                                })}`
                               : ''}
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
@@ -504,7 +559,9 @@ export function FinanceReportsPage() {
                                   className="h-3.5 w-3.5 text-teal-700"
                                   aria-hidden="true"
                                 />
-                                <span>Statement</span>
+                                <span>
+                                  {t('finance:expensesReports.reports.dues.statement')}
+                                </span>
                               </button>
                               {row.netBalancePaise > 0 && (
                                 <button
@@ -513,7 +570,10 @@ export function FinanceReportsPage() {
                                     setWhatsappTarget({
                                       type: 'OUTSTANDING_REMINDER',
                                       customerId: row.customerId,
-                                      titleHint: `Payment Reminder · ${row.fullName}`,
+                                      titleHint: t(
+                                        'finance:expensesReports.reports.dues.reminderHint',
+                                        { name: row.fullName }
+                                      ),
                                     })
                                   }
                                   className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
@@ -522,7 +582,9 @@ export function FinanceReportsPage() {
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                   />
-                                  <span>Remind</span>
+                                  <span>
+                                    {t('finance:expensesReports.reports.dues.remind')}
+                                  </span>
                                 </button>
                               )}
                             </div>
@@ -542,7 +604,7 @@ export function FinanceReportsPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
-                Collections Breakdown
+                {t('finance:expensesReports.reports.collections.heading')}
               </h2>
               <div className="flex flex-wrap gap-2">
                 <input
@@ -561,13 +623,17 @@ export function FinanceReportsPage() {
             </div>
 
             {collectionsQuery.isLoading && (
-              <LoadingState label="Loading collections report" />
+              <LoadingState
+                label={t('finance:expensesReports.reports.collections.loading')}
+              />
             )}
 
             {collectionsQuery.isError && (
               <ReportErrorAlert
                 error={collectionsQuery.error}
-                fallbackMessage="Unable to load collections report."
+                fallbackMessage={t(
+                  'finance:expensesReports.reports.collections.loadError'
+                )}
                 onRetry={() => void collectionsQuery.refetch()}
               />
             )}
@@ -581,7 +647,9 @@ export function FinanceReportsPage() {
                 )}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Total Collected</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.collections.totalCollected')}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
                       {formatPaiseToInr(
                         collectionsQuery.data.summary.totalCollectedPaise
@@ -590,7 +658,7 @@ export function FinanceReportsPage() {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Previous Month / Opening Dues
+                      {t('finance:expensesReports.reports.collections.previousDues')}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(
@@ -600,7 +668,7 @@ export function FinanceReportsPage() {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Current Period Dues
+                      {t('finance:expensesReports.reports.collections.currentDues')}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(
@@ -610,7 +678,9 @@ export function FinanceReportsPage() {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Advance / Unapplied
+                      {t(
+                        'finance:expensesReports.reports.collections.advanceUnapplied'
+                      )}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-sky-700 tabular-nums">
                       {formatPaiseToInr(
@@ -633,7 +703,10 @@ export function FinanceReportsPage() {
                         {formatPaiseToInr(m.amountPaise)}
                       </p>
                       <p className="text-[11px] text-slate-500 tabular-nums">
-                        {m.count} receipts
+                        {t(
+                          'finance:expensesReports.reports.collections.receiptsCount',
+                          { count: m.count }
+                        )}
                       </p>
                     </div>
                   ))}
@@ -649,10 +722,10 @@ export function FinanceReportsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Customer Advance Balances
+                  {t('finance:expensesReports.reports.advances.heading')}
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Customers holding unapplied advance credits available for upcoming bills or refunds.
+                  {t('finance:expensesReports.reports.advances.subtitle')}
                 </p>
               </div>
               <button
@@ -661,18 +734,22 @@ export function FinanceReportsPage() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 <Download className="h-4 w-4" />
-                <span>Export CSV</span>
+                <span>{t('finance:expensesReports.reports.exportCsv')}</span>
               </button>
             </div>
 
             {advancesQuery.isLoading && (
-              <LoadingState label="Loading advances report" />
+              <LoadingState
+                label={t('finance:expensesReports.reports.advances.loading')}
+              />
             )}
 
             {advancesQuery.isError && (
               <ReportErrorAlert
                 error={advancesQuery.error}
-                fallbackMessage="Unable to load customer advances report."
+                fallbackMessage={t(
+                  'finance:expensesReports.reports.advances.loadError'
+                )}
                 onRetry={() => void advancesQuery.refetch()}
               />
             )}
@@ -680,25 +757,35 @@ export function FinanceReportsPage() {
             {advancesQuery.data && (
               <>
                 <div className="rounded-xl bg-slate-50 p-3.5 text-xs">
-                  <span className="text-slate-600">Total Advance Liability: </span>
+                  <span className="text-slate-600">
+                    {t('finance:expensesReports.reports.advances.totalLiability')}{' '}
+                  </span>
                   <span className="font-mono text-base font-bold text-emerald-700 tabular-nums">
                     {formatPaiseToInr(advancesQuery.data.totalAdvanceBalancePaise)}
                   </span>
                   <span className="text-slate-500 ml-2 tabular-nums">
-                    ({advancesQuery.data.customersCount} customers)
+                    {t('finance:expensesReports.reports.advances.customersCount', {
+                      count: advancesQuery.data.customersCount,
+                    })}
                   </span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2 font-semibold">Customer</th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Unapplied Advance
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:expensesReports.reports.advances.table.customer')}
                         </th>
-                        <th className="px-3 py-2 font-semibold">Sources</th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Action
+                          {t(
+                            'finance:expensesReports.reports.advances.table.unappliedAdvance'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:expensesReports.reports.advances.table.sources')}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          {t('finance:expensesReports.reports.advances.table.action')}
                         </th>
                       </tr>
                     </thead>
@@ -723,7 +810,13 @@ export function FinanceReportsPage() {
                             {row.creditSources
                               .map(
                                 (cs) =>
-                                  `${cs.label}${cs.isRefundable === false ? ' [Promo / Non-Refundable]' : ''}: ${formatPaiseToInr(cs.availableAmountPaise)}`
+                                  `${cs.label}${
+                                    cs.isRefundable === false
+                                      ? t(
+                                          'finance:expensesReports.reports.advances.promoTag'
+                                        )
+                                      : ''
+                                  }: ${formatPaiseToInr(cs.availableAmountPaise)}`
                               )
                               .join(' · ')}
                           </td>
@@ -746,7 +839,11 @@ export function FinanceReportsPage() {
                                   className="h-3.5 w-3.5 text-teal-700"
                                   aria-hidden="true"
                                 />
-                                <span>Statement</span>
+                                <span>
+                                  {t(
+                                    'finance:expensesReports.reports.advances.statement'
+                                  )}
+                                </span>
                               </button>
                               {row.unappliedAdvancePaise > 0 && (
                                 <button
@@ -755,7 +852,10 @@ export function FinanceReportsPage() {
                                     setWhatsappTarget({
                                       type: 'ADVANCE_BALANCE',
                                       customerId: row.customerId,
-                                      titleHint: `Advance Update · ${row.fullName}`,
+                                      titleHint: t(
+                                        'finance:expensesReports.reports.advances.advanceHint',
+                                        { name: row.fullName }
+                                      ),
                                     })
                                   }
                                   className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
@@ -764,7 +864,11 @@ export function FinanceReportsPage() {
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                   />
-                                  <span>Notify</span>
+                                  <span>
+                                    {t(
+                                      'finance:expensesReports.reports.advances.notify'
+                                    )}
+                                  </span>
                                 </button>
                               )}
                             </div>
@@ -784,7 +888,7 @@ export function FinanceReportsPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
-                Expenses Summary
+                {t('finance:expensesReports.reports.expensesSummary.heading')}
               </h2>
               <div className="flex flex-wrap gap-2">
                 <input
@@ -803,13 +907,19 @@ export function FinanceReportsPage() {
             </div>
 
             {expensesReportQuery.isLoading && (
-              <LoadingState label="Loading expenses report" />
+              <LoadingState
+                label={t(
+                  'finance:expensesReports.reports.expensesSummary.loading'
+                )}
+              />
             )}
 
             {expensesReportQuery.isError && (
               <ReportErrorAlert
                 error={expensesReportQuery.error}
-                fallbackMessage="Unable to load expenses report."
+                fallbackMessage={t(
+                  'finance:expensesReports.reports.expensesSummary.loadError'
+                )}
                 onRetry={() => void expensesReportQuery.refetch()}
               />
             )}
@@ -817,19 +927,30 @@ export function FinanceReportsPage() {
             {expensesReportQuery.data && (
               <>
                 <div className="rounded-xl bg-slate-50 p-3.5 text-xs">
-                  <span className="text-slate-600">Total Posted Expenses: </span>
+                  <span className="text-slate-600">
+                    {t(
+                      'finance:expensesReports.reports.expensesSummary.totalPosted'
+                    )}{' '}
+                  </span>
                   <span className="font-mono text-base font-bold text-slate-900 tabular-nums">
                     {formatPaiseToInr(
                       expensesReportQuery.data.summary.totalExpensesPaise
                     )}
                   </span>
                   <span className="text-slate-500 ml-2 tabular-nums">
-                    ({expensesReportQuery.data.summary.expensesCount} entries)
+                    {t(
+                      'finance:expensesReports.reports.expensesSummary.entriesCount',
+                      { count: expensesReportQuery.data.summary.expensesCount }
+                    )}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
-                    <h3 className="font-semibold text-slate-900">By Category</h3>
+                    <h3 className="font-semibold text-slate-900">
+                      {t(
+                        'finance:expensesReports.reports.expensesSummary.byCategory'
+                      )}
+                    </h3>
                     {expensesReportQuery.data.byCategory.map((c) => (
                       <div
                         key={c.categoryName}
@@ -846,7 +967,9 @@ export function FinanceReportsPage() {
                   </div>
                   <div className="rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
                     <h3 className="font-semibold text-slate-900">
-                      By Payment Mode
+                      {t(
+                        'finance:expensesReports.reports.expensesSummary.byMethod'
+                      )}
                     </h3>
                     {expensesReportQuery.data.byMethod.map((m) => (
                       <div
@@ -873,7 +996,7 @@ export function FinanceReportsPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
-                Cash &amp; UPI Inflow / Outflow Movement
+                {t('finance:expensesReports.reports.cashMovement.heading')}
               </h2>
               <div className="flex flex-wrap gap-2">
                 <input
@@ -896,19 +1019,23 @@ export function FinanceReportsPage() {
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                 >
                   <Download className="h-4 w-4" />
-                  <span>Export CSV</span>
+                  <span>{t('finance:expensesReports.reports.exportCsv')}</span>
                 </button>
               </div>
             </div>
 
             {cashQuery.isLoading && (
-              <LoadingState label="Loading cash movement" />
+              <LoadingState
+                label={t('finance:expensesReports.reports.cashMovement.loading')}
+              />
             )}
 
             {cashQuery.isError && (
               <ReportErrorAlert
                 error={cashQuery.error}
-                fallbackMessage="Unable to load cash movement report."
+                fallbackMessage={t(
+                  'finance:expensesReports.reports.cashMovement.loadError'
+                )}
                 onRetry={() => void cashQuery.refetch()}
               />
             )}
@@ -922,14 +1049,20 @@ export function FinanceReportsPage() {
                 )}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Total Inflow</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t(
+                        'finance:expensesReports.reports.cashMovement.totalInflow'
+                      )}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
                       {formatPaiseToInr(cashQuery.data.summary.totalInflowPaise)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Expenses Outflow
+                      {t(
+                        'finance:expensesReports.reports.cashMovement.expensesOutflow'
+                      )}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(
@@ -938,7 +1071,11 @@ export function FinanceReportsPage() {
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Refunds Outflow</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t(
+                        'finance:expensesReports.reports.cashMovement.refundsOutflow'
+                      )}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-amber-800 tabular-nums">
                       {formatPaiseToInr(
                         cashQuery.data.summary.totalRefundsOutflowPaise
@@ -947,7 +1084,9 @@ export function FinanceReportsPage() {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Net Recorded Cash Movement (Not Profit)
+                      {t(
+                        'finance:expensesReports.reports.cashMovement.netMovement'
+                      )}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-teal-800 tabular-nums">
                       {formatPaiseToInr(
@@ -962,15 +1101,25 @@ export function FinanceReportsPage() {
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2 font-semibold">Payment Mode</th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Inflow
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.cashMovement.table.paymentMode'
+                          )}
                         </th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Outflow
+                          {t(
+                            'finance:expensesReports.reports.cashMovement.table.inflow'
+                          )}
                         </th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Net
+                          {t(
+                            'finance:expensesReports.reports.cashMovement.table.outflow'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          {t(
+                            'finance:expensesReports.reports.cashMovement.table.net'
+                          )}
                         </th>
                       </tr>
                     </thead>
@@ -1004,7 +1153,7 @@ export function FinanceReportsPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
-                Unbilled Delivered Items
+                {t('finance:expensesReports.reports.unbilled.heading')}
               </h2>
               <div className="flex flex-wrap gap-2">
                 <input
@@ -1023,19 +1172,23 @@ export function FinanceReportsPage() {
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                 >
                   <Download className="h-4 w-4" />
-                  <span>Export CSV</span>
+                  <span>{t('finance:expensesReports.reports.exportCsv')}</span>
                 </button>
               </div>
             </div>
 
             {unbilledQuery.isLoading && (
-              <LoadingState label="Loading unbilled deliveries" />
+              <LoadingState
+                label={t('finance:expensesReports.reports.unbilled.loading')}
+              />
             )}
 
             {unbilledQuery.isError && (
               <ReportErrorAlert
                 error={unbilledQuery.error}
-                fallbackMessage="Unable to load unbilled deliveries report."
+                fallbackMessage={t(
+                  'finance:expensesReports.reports.unbilled.loadError'
+                )}
                 onRetry={() => void unbilledQuery.refetch()}
               />
             )}
@@ -1044,17 +1197,26 @@ export function FinanceReportsPage() {
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Billable Unbilled</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t(
+                        'finance:expensesReports.reports.unbilled.billableUnbilled'
+                      )}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-teal-700 tabular-nums">
                       {formatPaiseToInr(unbilledQuery.data.summary.billablePaise)}
                     </p>
                     <p className="text-[11px] text-slate-500 tabular-nums">
-                      {unbilledQuery.data.summary.billableCount} items
+                      {t(
+                        'finance:expensesReports.reports.unbilled.itemsCount',
+                        { count: unbilledQuery.data.summary.billableCount }
+                      )}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Pre-Cutover Excluded
+                      {t(
+                        'finance:expensesReports.reports.unbilled.preCutoverExcluded'
+                      )}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-700 tabular-nums">
                       {formatPaiseToInr(
@@ -1062,11 +1224,18 @@ export function FinanceReportsPage() {
                       )}
                     </p>
                     <p className="text-[11px] text-slate-500 tabular-nums">
-                      {unbilledQuery.data.summary.preCutoverCount} items
+                      {t(
+                        'finance:expensesReports.reports.unbilled.itemsCount',
+                        { count: unbilledQuery.data.summary.preCutoverCount }
+                      )}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5 col-span-2 sm:col-span-1">
-                    <p className="text-[11px] text-slate-500">Total Unlocked</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t(
+                        'finance:expensesReports.reports.unbilled.totalUnlocked'
+                      )}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(
                         unbilledQuery.data.summary.totalUnbilledPaise
@@ -1079,12 +1248,30 @@ export function FinanceReportsPage() {
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2 font-semibold">Date / Shift</th>
-                        <th className="px-3 py-2 font-semibold">Customer</th>
-                        <th className="px-3 py-2 font-semibold">Product</th>
-                        <th className="px-3 py-2 font-semibold">Cutover</th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.unbilled.table.dateShift'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.unbilled.table.customer'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.unbilled.table.product'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.unbilled.table.cutover'
+                          )}
+                        </th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Amount
+                          {t(
+                            'finance:expensesReports.reports.unbilled.table.amount'
+                          )}
                         </th>
                       </tr>
                     </thead>
@@ -1092,14 +1279,26 @@ export function FinanceReportsPage() {
                       {unbilledQuery.data.items.slice(0, 100).map((it) => (
                         <tr key={it._id}>
                           <td className="px-3 py-2 font-mono">
-                            {it.deliveryDate} · {it.deliveryShift}
+                            {it.deliveryDate} ·{' '}
+                            {t(`common:shifts.${it.deliveryShift}`, {
+                              defaultValue: it.deliveryShift,
+                            })}
                           </td>
                           <td className="px-3 py-2">
-                            {it.customer?.fullName ?? 'Customer'}
+                            {it.customer?.fullName ??
+                              t(
+                                'finance:expensesReports.reports.customerFallback'
+                              )}
                           </td>
                           <td className="px-3 py-2">{it.productNameSnapshot}</td>
                           <td className="px-3 py-2">
-                            {it.isPreCutover ? 'Pre-Cutover' : 'Billable'}
+                            {it.isPreCutover
+                              ? t(
+                                  'finance:expensesReports.reports.unbilled.preCutoverBadge'
+                                )
+                              : t(
+                                  'finance:expensesReports.reports.unbilled.billableBadge'
+                                )}
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
                             {formatPaiseToInr(it.actualAmountPaise)}
@@ -1119,10 +1318,10 @@ export function FinanceReportsPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Opening Balance Review &amp; Safe Ledger Import
+                {t('finance:expensesReports.reports.openingBalances.heading')}
               </h2>
               <p className="text-xs text-slate-600">
-                Explicitly initializes Phase 2 customer opening dues/advances into the Phase 6 ledger while checking for pre-cutover delivery overlap.
+                {t('finance:expensesReports.reports.openingBalances.subtitle')}
               </p>
             </div>
 
@@ -1144,13 +1343,19 @@ export function FinanceReportsPage() {
             )}
 
             {openingPreviewQuery.isLoading && (
-              <LoadingState label="Reviewing opening balances" />
+              <LoadingState
+                label={t(
+                  'finance:expensesReports.reports.openingBalances.loading'
+                )}
+              />
             )}
 
             {openingPreviewQuery.isError && (
               <ReportErrorAlert
                 error={openingPreviewQuery.error}
-                fallbackMessage="Unable to load opening balance review."
+                fallbackMessage={t(
+                  'finance:expensesReports.reports.openingBalances.loadError'
+                )}
                 onRetry={() => void openingPreviewQuery.refetch()}
               />
             )}
@@ -1159,19 +1364,31 @@ export function FinanceReportsPage() {
               <>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-xl bg-slate-50 p-3.5">
-                    <p className="text-[11px] text-slate-500">Pending Dues</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t(
+                        'finance:expensesReports.reports.openingBalances.pendingDues'
+                      )}
+                    </p>
                     <p className="mt-1 font-mono text-lg font-bold text-red-700 tabular-nums">
                       {formatPaiseToInr(
                         openingPreviewQuery.data.summary.totalPendingDuesPaise
                       )}
                     </p>
                     <p className="text-[11px] text-slate-500 tabular-nums">
-                      {openingPreviewQuery.data.summary.pendingDuesCount} customers
+                      {t(
+                        'finance:expensesReports.reports.openingBalances.customersCount',
+                        {
+                          count:
+                            openingPreviewQuery.data.summary.pendingDuesCount,
+                        }
+                      )}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Pending Advances
+                      {t(
+                        'finance:expensesReports.reports.openingBalances.pendingAdvances'
+                      )}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
                       {formatPaiseToInr(
@@ -1179,13 +1396,21 @@ export function FinanceReportsPage() {
                       )}
                     </p>
                     <p className="text-[11px] text-slate-500 tabular-nums">
-                      {openingPreviewQuery.data.summary.pendingAdvancesCount}{' '}
-                      customers
+                      {t(
+                        'finance:expensesReports.reports.openingBalances.customersCount',
+                        {
+                          count:
+                            openingPreviewQuery.data.summary
+                              .pendingAdvancesCount,
+                        }
+                      )}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Already Imported
+                      {t(
+                        'finance:expensesReports.reports.openingBalances.alreadyImported'
+                      )}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                       {openingPreviewQuery.data.summary.alreadyConsumedCount}
@@ -1193,7 +1418,9 @@ export function FinanceReportsPage() {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Pre-Cutover Overlaps
+                      {t(
+                        'finance:expensesReports.reports.openingBalances.preCutoverOverlaps'
+                      )}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-amber-800 tabular-nums">
                       {openingPreviewQuery.data.summary.overlapCount}
@@ -1214,7 +1441,13 @@ export function FinanceReportsPage() {
                           className="mt-0.5 h-4 w-4 accent-teal-700"
                         />
                         <span>
-                          I have reviewed the opening balance list and pre-cutover cutoffs ({openingPreviewQuery.data.cutoverConvention}) and confirm importing pending balances into the ledger.
+                          {t(
+                            'finance:expensesReports.reports.openingBalances.confirmCheckbox',
+                            {
+                              convention:
+                                openingPreviewQuery.data.cutoverConvention,
+                            }
+                          )}
                         </span>
                       </label>
                       <button
@@ -1226,8 +1459,12 @@ export function FinanceReportsPage() {
                         className="min-h-[40px] rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                       >
                         {initializeOpeningMutation.isPending
-                          ? 'Importing...'
-                          : 'Initialize Opening Balances'}
+                          ? t(
+                              'finance:expensesReports.reports.openingBalances.importing'
+                            )
+                          : t(
+                              'finance:expensesReports.reports.openingBalances.initializeButton'
+                            )}
                       </button>
                     </div>
                   )}
@@ -1236,13 +1473,31 @@ export function FinanceReportsPage() {
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2 font-semibold">Customer</th>
-                        <th className="px-3 py-2 font-semibold">Type</th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Amount
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.openingBalances.table.customer'
+                          )}
                         </th>
-                        <th className="px-3 py-2 font-semibold">As Of Date</th>
-                        <th className="px-3 py-2 font-semibold">Status</th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.openingBalances.table.type'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          {t(
+                            'finance:expensesReports.reports.openingBalances.table.amount'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.openingBalances.table.asOfDate'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:expensesReports.reports.openingBalances.table.status'
+                          )}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1259,7 +1514,12 @@ export function FinanceReportsPage() {
                               {item.customerCode}
                             </p>
                           </td>
-                          <td className="px-3 py-2">{item.openingBalanceType}</td>
+                          <td className="px-3 py-2">
+                            {t(
+                              `finance:expensesReports.reports.openingBalances.types.${item.openingBalanceType}`,
+                              { defaultValue: item.openingBalanceType }
+                            )}
+                          </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
                             {formatPaiseToInr(item.openingBalancePaise)}
                           </td>
@@ -1268,10 +1528,27 @@ export function FinanceReportsPage() {
                           </td>
                           <td className="px-3 py-2">
                             {item.openingBalanceConsumed
-                              ? `Imported (${item.ledgerEntryNumber ?? 'Done'})`
+                              ? t(
+                                  'finance:expensesReports.reports.openingBalances.statusImported',
+                                  {
+                                    entry:
+                                      item.ledgerEntryNumber ??
+                                      t(
+                                        'finance:expensesReports.reports.openingBalances.statusDoneFallback'
+                                      ),
+                                  }
+                                )
                               : item.preCutoverUnbilledDeliveriesCount > 0
-                              ? `Pending · ${item.preCutoverUnbilledDeliveriesCount} pre-cutover`
-                              : 'Pending Import'}
+                              ? t(
+                                  'finance:expensesReports.reports.openingBalances.statusPendingOverlap',
+                                  {
+                                    count:
+                                      item.preCutoverUnbilledDeliveriesCount,
+                                  }
+                                )
+                              : t(
+                                  'finance:expensesReports.reports.openingBalances.statusPendingImport'
+                                )}
                           </td>
                         </tr>
                       ))}
@@ -1289,10 +1566,10 @@ export function FinanceReportsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Financial Invariant &amp; Reconciliation Check
+                  {t('finance:expensesReports.reports.reconciliation.heading')}
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Read-only audit comparing customer ledgers, invoices, allocations, refunds, and locked deliveries.
+                  {t('finance:expensesReports.reports.reconciliation.subtitle')}
                 </p>
               </div>
               <button
@@ -1301,18 +1578,28 @@ export function FinanceReportsPage() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 <RefreshCw className="h-4 w-4" />
-                <span>Re-run Check</span>
+                <span>
+                  {t(
+                    'finance:expensesReports.reports.reconciliation.rerunButton'
+                  )}
+                </span>
               </button>
             </div>
 
             {reconciliationQuery.isLoading && (
-              <LoadingState label="Running financial invariant checks" />
+              <LoadingState
+                label={t(
+                  'finance:expensesReports.reports.reconciliation.loading'
+                )}
+              />
             )}
 
             {reconciliationQuery.isError && (
               <ReportErrorAlert
                 error={reconciliationQuery.error}
-                fallbackMessage="Unable to run financial reconciliation check."
+                fallbackMessage={t(
+                  'finance:expensesReports.reports.reconciliation.loadError'
+                )}
                 onRetry={() => void reconciliationQuery.refetch()}
               />
             )}
@@ -1334,16 +1621,34 @@ export function FinanceReportsPage() {
                   <div>
                     <p className="font-semibold">
                       {reconciliationQuery.data.healthy
-                        ? 'All financial invariants passed cleanly.'
-                        : `${reconciliationQuery.data.summary.errorCount} error(s) and ${reconciliationQuery.data.summary.warningCount} warning(s) detected.`}
+                        ? t(
+                            'finance:expensesReports.reports.reconciliation.healthy'
+                          )
+                        : t(
+                            'finance:expensesReports.reports.reconciliation.unhealthy',
+                            {
+                              errors:
+                                reconciliationQuery.data.summary.errorCount,
+                              warnings:
+                                reconciliationQuery.data.summary.warningCount,
+                            }
+                          )}
                     </p>
                     <p className="font-mono text-[11px] mt-0.5">
-                      Checked {reconciliationQuery.data.summary.customersChecked}{' '}
-                      customers · {reconciliationQuery.data.summary.invoicesChecked}{' '}
-                      invoices · {reconciliationQuery.data.summary.paymentsChecked}{' '}
-                      payments ·{' '}
-                      {reconciliationQuery.data.summary.lockedDeliveryItemsChecked}{' '}
-                      locked deliveries
+                      {t(
+                        'finance:expensesReports.reports.reconciliation.checkedSummary',
+                        {
+                          customers:
+                            reconciliationQuery.data.summary.customersChecked,
+                          invoices:
+                            reconciliationQuery.data.summary.invoicesChecked,
+                          payments:
+                            reconciliationQuery.data.summary.paymentsChecked,
+                          deliveries:
+                            reconciliationQuery.data.summary
+                              .lockedDeliveryItemsChecked,
+                        }
+                      )}
                     </p>
                   </div>
                 </div>

@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
@@ -37,6 +38,7 @@ import {
 } from '../../utils/formatters';
 
 export function EmployeeDashboardPage() {
+  const { t } = useTranslation(['employee', 'common']);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [routeFilter, setRouteFilter] = useState('');
@@ -46,8 +48,8 @@ export function EmployeeDashboardPage() {
     useState<EmployeeAssignedCustomer | null>(null);
 
   useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 300);
-    return () => window.clearTimeout(t);
+    const tTimer = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(tTimer);
   }, [searchInput]);
 
   const dashboardQuery = useQuery({
@@ -84,21 +86,28 @@ export function EmployeeDashboardPage() {
     enabled: Boolean(selectedCustomerForSubs?._id),
   });
 
+  const translateShift = (shift?: string) => {
+    if (shift === 'MORNING') return t('employee:dashboard.shiftMorning');
+    if (shift === 'EVENING') return t('employee:dashboard.shiftEvening');
+    if (shift === 'BOTH') return t('employee:dashboard.shiftBoth');
+    return shift ?? '';
+  };
+
   const dash = dashboardQuery.data;
   const customers = customersQuery.data?.items ?? [];
   const req = requirementsQuery.data;
 
   return (
-    <AppShell title="My Route & Customers">
+    <AppShell title={t('employee:dashboard.pageTitle')}>
       {dashboardQuery.isLoading && (
-        <LoadingState label="Loading employee dashboard" />
+        <LoadingState label={t('employee:dashboard.loadingLabel')} />
       )}
 
       {dashboardQuery.isError && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {dashboardQuery.error instanceof Error
             ? dashboardQuery.error.message
-            : 'Unable to load employee dashboard.'}
+            : t('employee:dashboard.loadError')}
         </div>
       )}
 
@@ -112,11 +121,14 @@ export function EmployeeDashboardPage() {
                   {dash.shop.shopName} ({dash.shop.shopCode})
                 </p>
                 <h2 className="mt-1 text-xl font-bold text-slate-900">
-                  Welcome, {dash.employee.name}
+                  {t('employee:dashboard.welcome', { name: dash.employee.name })}
                 </h2>
                 <p className="mt-1 text-xs text-slate-600">
                   {dash.employeeProfile
-                    ? `${dash.employeeProfile.employeeCode} · Preferred Shift: ${dash.employeeProfile.preferredShift}`
+                    ? t('employee:dashboard.preferredShiftLine', {
+                        code: dash.employeeProfile.employeeCode,
+                        shift: translateShift(dash.employeeProfile.preferredShift),
+                      })
                     : formatMobileDisplay(dash.employee.mobile)}
                 </p>
               </div>
@@ -128,24 +140,28 @@ export function EmployeeDashboardPage() {
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="rounded-xl bg-slate-50 p-3.5">
                 <p className="text-[11px] text-slate-500">
-                  Assigned Active Customers
+                  {t('employee:dashboard.assignedActiveCount')}
                 </p>
                 <p className="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums">
                   {dash.assignedActiveCustomerCount}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3.5">
-                <p className="text-[11px] text-slate-500">Paused Customers</p>
+                <p className="text-[11px] text-slate-500">
+                  {t('employee:dashboard.pausedCount')}
+                </p>
                 <p className="mt-1 font-mono text-xl font-bold text-amber-700 tabular-nums">
                   {dash.assignedPausedCustomerCount}
                 </p>
               </div>
               <div className="col-span-2 sm:col-span-1 rounded-xl bg-slate-50 p-3.5">
-                <p className="text-[11px] text-slate-500">Assigned Routes</p>
+                <p className="text-[11px] text-slate-500">
+                  {t('employee:dashboard.assignedRoutes')}
+                </p>
                 <p className="mt-1 text-xs font-semibold text-slate-900">
                   {dash.assignedRoutes.length > 0
                     ? dash.assignedRoutes.map((r) => r.routeName).join(', ')
-                    : 'No specific route'}
+                    : t('employee:dashboard.noSpecificRoute')}
                 </p>
               </div>
             </div>
@@ -161,7 +177,7 @@ export function EmployeeDashboardPage() {
                   <div className="flex items-center gap-2">
                     <CalendarOff className="h-4 w-4 text-amber-700" aria-hidden="true" />
                     <h3 className="text-sm font-semibold text-slate-900">
-                      Your Scheduled Leaves
+                      {t('employee:dashboard.scheduledLeavesTitle')}
                     </h3>
                   </div>
                   <div className="space-y-2">
@@ -196,13 +212,15 @@ export function EmployeeDashboardPage() {
                       <div className="flex items-center gap-2">
                         <UserCheck className="h-4 w-4 text-teal-700" aria-hidden="true" />
                         <h3 className="text-sm font-semibold text-slate-900">
-                          Temporary Route Coverage
+                          {t('employee:dashboard.temporaryCoverageTitle')}
                         </h3>
                       </div>
                       {typeof dash.temporaryAssignmentsTodayCount === 'number' &&
                         dash.temporaryAssignmentsTodayCount > 0 && (
                           <span className="font-mono text-xs font-semibold text-teal-800">
-                            {dash.temporaryAssignmentsTodayCount} active today
+                            {t('employee:dashboard.activeTodayCount', {
+                              count: dash.temporaryAssignmentsTodayCount,
+                            })}
                           </span>
                         )}
                     </div>
@@ -217,7 +235,9 @@ export function EmployeeDashboardPage() {
                               {asg.label}
                             </span>
                             <span className="font-mono text-slate-700 tabular-nums">
-                              {asg.coveredCustomersCount} customer(s)
+                              {t('employee:dashboard.coveredCustomersCount', {
+                                count: asg.coveredCustomersCount,
+                              })}
                             </span>
                           </div>
                           <p className="font-mono text-slate-700 tabular-nums">
@@ -228,10 +248,16 @@ export function EmployeeDashboardPage() {
                           </p>
                           <p className="text-slate-600">
                             {asg.route
-                              ? `Route: ${asg.route.routeName} (${asg.route.locality})`
+                              ? t('employee:dashboard.routeCoverageLine', {
+                                  name: asg.route.routeName,
+                                  locality: asg.route.locality,
+                                })
                               : asg.customer
-                              ? `Customer: ${asg.customer.customerCode} · ${asg.customer.fullName}`
-                              : 'Assigned coverage route'}
+                              ? t('employee:dashboard.customerCoverageLine', {
+                                  code: asg.customer.customerCode,
+                                  name: asg.customer.fullName,
+                                })
+                              : t('employee:dashboard.assignedCoverageRoute')}
                           </p>
                         </div>
                       ))}
@@ -251,12 +277,11 @@ export function EmployeeDashboardPage() {
                     aria-hidden="true"
                   />
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Expected Daily Requirement
+                    {t('employee:dashboard.expectedReqTitle')}
                   </h3>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Expected milk & dairy quantities for your assigned active
-                  customers (planning forecast only).
+                  {t('employee:dashboard.expectedReqSubtitle')}
                 </p>
               </div>
 
@@ -267,7 +292,7 @@ export function EmployeeDashboardPage() {
                 />
                 <input
                   type="date"
-                  aria-label="Select requirement date"
+                  aria-label={t('employee:dashboard.selectReqDateAria')}
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
                   className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm sm:text-xs bg-white"
@@ -276,14 +301,14 @@ export function EmployeeDashboardPage() {
             </div>
 
             {requirementsQuery.isLoading && (
-              <LoadingState label="Loading expected route requirement" />
+              <LoadingState label={t('employee:dashboard.loadingReqLabel')} />
             )}
 
             {requirementsQuery.isError && (
               <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
                 {requirementsQuery.error instanceof Error
                   ? requirementsQuery.error.message
-                  : 'Unable to load daily requirement.'}
+                  : t('employee:dashboard.reqLoadError')}
               </div>
             )}
 
@@ -292,18 +317,22 @@ export function EmployeeDashboardPage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Scheduled Customers ({req.date})
+                      {t('employee:dashboard.scheduledCustomersDate', {
+                        date: req.date,
+                      })}
                     </p>
                     <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                       {req.scheduledCustomersCount}
                     </p>
                     <p className="text-[11px] text-slate-500 tabular-nums">
-                      {req.expectedDeliveryLinesCount} delivery lines
+                      {t('employee:dashboard.deliveryLinesCount', {
+                        count: req.expectedDeliveryLinesCount,
+                      })}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Morning Shift Qty
+                      {t('employee:dashboard.morningShiftQty')}
                     </p>
                     <p className="mt-1 font-mono text-base font-bold text-teal-700 tabular-nums">
                       {formatUnitTotalsSummary(req.morningTotalsByUnit)}
@@ -311,7 +340,7 @@ export function EmployeeDashboardPage() {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="text-[11px] text-slate-500">
-                      Evening Shift Qty
+                      {t('employee:dashboard.eveningShiftQty')}
                     </p>
                     <p className="mt-1 font-mono text-base font-bold text-sky-700 tabular-nums">
                       {formatUnitTotalsSummary(req.eveningTotalsByUnit)}
@@ -324,16 +353,27 @@ export function EmployeeDashboardPage() {
                     req.phase5Summary.quantityOverrideLinesCount > 0 ||
                     req.phase5Summary.plannedExtraLinesCount > 0) && (
                     <p className="rounded-xl border border-teal-200 bg-teal-50/50 px-3 py-2 text-xs text-teal-900">
-                      Includes today&apos;s operational adjustments:{' '}
-                      {req.phase5Summary.temporaryCoverageLinesCount > 0
-                        ? `${req.phase5Summary.temporaryCoverageLinesCount} temporary route coverage line(s)`
-                        : ''}
-                      {req.phase5Summary.quantityOverrideLinesCount > 0
-                        ? ` · ${req.phase5Summary.quantityOverrideLinesCount} qty override(s)`
-                        : ''}
-                      {req.phase5Summary.plannedExtraLinesCount > 0
-                        ? ` · ${req.phase5Summary.plannedExtraLinesCount} planned extra(s)`
-                        : ''}
+                      {t('employee:dashboard.adjustmentsSummaryPrefix')}{' '}
+                      {[
+                        req.phase5Summary.temporaryCoverageLinesCount > 0
+                          ? t('employee:dashboard.tempCoverageLines', {
+                              count:
+                                req.phase5Summary.temporaryCoverageLinesCount,
+                            })
+                          : '',
+                        req.phase5Summary.quantityOverrideLinesCount > 0
+                          ? t('employee:dashboard.qtyOverrideLines', {
+                              count: req.phase5Summary.quantityOverrideLinesCount,
+                            })
+                          : '',
+                        req.phase5Summary.plannedExtraLinesCount > 0
+                          ? t('employee:dashboard.plannedExtraLines', {
+                              count: req.phase5Summary.plannedExtraLinesCount,
+                            })
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </p>
                   )}
 
@@ -342,11 +382,17 @@ export function EmployeeDashboardPage() {
                     <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                       <thead className="bg-slate-50 text-slate-600">
                         <tr>
-                          <th className="px-3 py-2 font-semibold">Product</th>
-                          <th className="px-3 py-2 font-semibold">Morning</th>
-                          <th className="px-3 py-2 font-semibold">Evening</th>
+                          <th className="px-3 py-2 font-semibold">
+                            {t('employee:dashboard.colProduct')}
+                          </th>
+                          <th className="px-3 py-2 font-semibold">
+                            {t('employee:dashboard.colMorning')}
+                          </th>
+                          <th className="px-3 py-2 font-semibold">
+                            {t('employee:dashboard.colEvening')}
+                          </th>
                           <th className="px-3 py-2 font-semibold text-right">
-                            Total Expected
+                            {t('employee:dashboard.colTotalExpected')}
                           </th>
                         </tr>
                       </thead>
@@ -388,7 +434,9 @@ export function EmployeeDashboardPage() {
                   </div>
                 ) : (
                   <p className="text-xs text-slate-500">
-                    No active deliveries scheduled for you on {req.date}.
+                    {t('employee:dashboard.noScheduledDeliveriesDate', {
+                      date: req.date,
+                    })}
                   </p>
                 )}
               </>
@@ -405,20 +453,21 @@ export function EmployeeDashboardPage() {
                     aria-hidden="true"
                   />
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Today&apos;s Delivery Sheet (
-                    {dash.todayDeliverySummary?.date ?? getTodayIstIsoDate()})
+                    {t('employee:dashboard.todaySheetTitle', {
+                      date:
+                        dash.todayDeliverySummary?.date ?? getTodayIstIsoDate(),
+                    })}
                   </h3>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Mark stops delivered, record skips, or view route-ordered stop
-                  details.
+                  {t('employee:dashboard.todaySheetSubtitle')}
                 </p>
               </div>
               <Link
                 to="/employee/deliveries"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
               >
-                <span>Open Daily Sheet</span>
+                <span>{t('employee:dashboard.openDailySheetBtn')}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
@@ -426,25 +475,33 @@ export function EmployeeDashboardPage() {
             {dash.todayDeliverySummary && (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">Assigned Stops</p>
+                  <p className="text-[11px] text-slate-500">
+                    {t('employee:dashboard.assignedStops')}
+                  </p>
                   <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                     {dash.todayDeliverySummary.stops.total}
                   </p>
                 </div>
                 <div className="rounded-xl bg-sky-50/70 p-3">
-                  <p className="text-[11px] text-sky-800">Pending</p>
+                  <p className="text-[11px] text-sky-800">
+                    {t('employee:dashboard.pendingStops')}
+                  </p>
                   <p className="mt-1 font-mono text-lg font-bold text-sky-800 tabular-nums">
                     {dash.todayDeliverySummary.stops.pending}
                   </p>
                 </div>
                 <div className="rounded-xl bg-emerald-50/70 p-3">
-                  <p className="text-[11px] text-emerald-800">Completed</p>
+                  <p className="text-[11px] text-emerald-800">
+                    {t('employee:dashboard.completedStops')}
+                  </p>
                   <p className="mt-1 font-mono text-lg font-bold text-emerald-800 tabular-nums">
                     {dash.todayDeliverySummary.stops.delivered}
                   </p>
                 </div>
                 <div className="rounded-xl bg-amber-50/70 p-3">
-                  <p className="text-[11px] text-amber-800">Exceptions</p>
+                  <p className="text-[11px] text-amber-800">
+                    {t('employee:dashboard.exceptionsStops')}
+                  </p>
                   <p className="mt-1 font-mono text-lg font-bold text-amber-800 tabular-nums">
                     {dash.todayDeliverySummary.stops.exceptions}
                   </p>
@@ -456,7 +513,7 @@ export function EmployeeDashboardPage() {
           {/* Assigned Customers Search & Filters */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
             <h3 className="text-sm font-semibold text-slate-900">
-              My Assigned Customers
+              {t('employee:dashboard.myAssignedCustomersTitle')}
             </h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="relative">
@@ -466,18 +523,20 @@ export function EmployeeDashboardPage() {
                   enterKeyHint="search"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Search name, code, mobile, locality..."
+                  placeholder={t('employee:dashboard.searchCustomersPlaceholder')}
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-base sm:text-sm focus:border-teal-700 focus:outline-none"
                 />
               </div>
 
               <select
-                aria-label="Filter by route"
+                aria-label={t('employee:dashboard.filterRouteAria')}
                 value={routeFilter}
                 onChange={(e) => setRouteFilter(e.target.value)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm sm:text-xs font-medium bg-white"
               >
-                <option value="">All Assigned Routes</option>
+                <option value="">
+                  {t('employee:dashboard.allAssignedRoutes')}
+                </option>
                 {dash.assignedRoutes.map((r) => (
                   <option key={r._id} value={r._id}>
                     {r.routeCode} · {r.routeName}
@@ -486,37 +545,41 @@ export function EmployeeDashboardPage() {
               </select>
 
               <select
-                aria-label="Filter by shift"
+                aria-label={t('employee:dashboard.filterShiftAria')}
                 value={shiftFilter}
                 onChange={(e) =>
                   setShiftFilter(e.target.value as 'ALL' | DeliveryShift)
                 }
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm sm:text-xs font-medium bg-white"
               >
-                <option value="ALL">All Shifts</option>
-                <option value="MORNING">Morning</option>
-                <option value="EVENING">Evening</option>
-                <option value="BOTH">Both</option>
+                <option value="ALL">{t('employee:dashboard.shiftAll')}</option>
+                <option value="MORNING">
+                  {t('employee:dashboard.shiftMorning')}
+                </option>
+                <option value="EVENING">
+                  {t('employee:dashboard.shiftEvening')}
+                </option>
+                <option value="BOTH">{t('employee:dashboard.shiftBoth')}</option>
               </select>
             </div>
           </section>
 
           {customersQuery.isLoading && (
-            <LoadingState label="Loading assigned customers" />
+            <LoadingState label={t('employee:dashboard.loadingCustomersLabel')} />
           )}
 
           {customersQuery.isError && (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
               {customersQuery.error instanceof Error
                 ? customersQuery.error.message
-                : 'Unable to load assigned customers.'}
+                : t('employee:dashboard.customersLoadError')}
             </div>
           )}
 
           {customersQuery.data && customers.length === 0 && (
             <EmptyState
-              title="No assigned customers"
-              description="Customers assigned to you by your milk shop owner will appear here."
+              title={t('employee:dashboard.noCustomersTitle')}
+              description={t('employee:dashboard.noCustomersDesc')}
             />
           )}
 
@@ -528,7 +591,11 @@ export function EmployeeDashboardPage() {
                   c.buildingName,
                   c.addressLine1,
                   c.addressLine2,
-                  c.landmark ? `Near ${c.landmark}` : null,
+                  c.landmark
+                    ? t('employee:dashboard.nearLandmark', {
+                        landmark: c.landmark,
+                      })
+                    : null,
                   c.locality,
                   `${c.city}, ${c.state}`,
                   c.postalCode,
@@ -565,7 +632,7 @@ export function EmployeeDashboardPage() {
                             </h4>
                           </div>
                           <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
-                            {c.customerCode} · {c.preferredShift}
+                            {c.customerCode} · {translateShift(c.preferredShift)}
                             {c.route ? ` · ${c.route.routeName}` : ''}
                           </p>
                         </div>
@@ -586,7 +653,9 @@ export function EmployeeDashboardPage() {
                               className="flex flex-wrap items-center justify-between gap-1.5"
                             >
                               <span className="font-medium text-slate-900">
-                                {sub.product?.name ?? 'Milk'}:{' '}
+                                {sub.product?.name ??
+                                  t('employee:dashboard.milkFallback')}
+                                :{' '}
                                 <span className="font-mono font-bold">
                                   {sub.quantityBase && sub.product
                                     ? formatQuantityWithUnit(
@@ -598,7 +667,7 @@ export function EmployeeDashboardPage() {
                                 </span>
                               </span>
                               <span className="text-[11px] text-slate-600">
-                                {sub.deliveryShift} ·{' '}
+                                {translateShift(sub.deliveryShift)} ·{' '}
                                 {sub.frequency
                                   ? formatFrequencyLabel(
                                       sub.frequency,
@@ -606,7 +675,10 @@ export function EmployeeDashboardPage() {
                                       sub.intervalDays
                                     )
                                   : ''}{' '}
-                                · {sub.status}
+                                ·{' '}
+                                {t(`common:status.${sub.status}`, {
+                                  defaultValue: sub.status,
+                                })}
                               </span>
                             </div>
                           ))}
@@ -615,7 +687,8 @@ export function EmployeeDashboardPage() {
 
                       {c.deliveryInstructions && (
                         <p className="rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2 text-xs text-amber-950">
-                          Note: {c.deliveryInstructions}
+                          {t('employee:dashboard.notePrefix')}{' '}
+                          {c.deliveryInstructions}
                         </p>
                       )}
 
@@ -623,7 +696,7 @@ export function EmployeeDashboardPage() {
                         c.openingBalanceType !== 'NONE' &&
                         c.openingBalancePaise !== undefined && (
                           <p className="font-mono text-xs font-semibold text-slate-800">
-                            Opening Balance:{' '}
+                            {t('employee:dashboard.openingBalanceLabel')}{' '}
                             {formatPaiseToInr(c.openingBalancePaise)} (
                             {c.openingBalanceType})
                           </p>
@@ -637,7 +710,7 @@ export function EmployeeDashboardPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <Repeat className="h-3.5 w-3.5 text-teal-700" />
-                        <span>View Subscriptions</span>
+                        <span>{t('employee:dashboard.viewSubscriptionsBtn')}</span>
                       </button>
 
                       {telHref && (
@@ -646,7 +719,7 @@ export function EmployeeDashboardPage() {
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                         >
                           <Phone className="h-3.5 w-3.5" />
-                          <span>Call</span>
+                          <span>{t('common:actions.call')}</span>
                         </a>
                       )}
                       {waHref && (
@@ -657,7 +730,7 @@ export function EmployeeDashboardPage() {
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800"
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
-                          <span>WhatsApp</span>
+                          <span>{t('common:actions.whatsapp')}</span>
                         </a>
                       )}
                       {mapHref && (
@@ -668,7 +741,7 @@ export function EmployeeDashboardPage() {
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-800"
                         >
                           <Navigation className="h-3.5 w-3.5" />
-                          <span>Directions</span>
+                          <span>{t('common:actions.directions')}</span>
                         </a>
                       )}
                     </div>
@@ -695,16 +768,19 @@ export function EmployeeDashboardPage() {
                   id="emp-cust-subs-title"
                   className="text-base font-semibold text-slate-900"
                 >
-                  {selectedCustomerForSubs.fullName} — Subscriptions
+                  {t('employee:dashboard.subsModalTitle', {
+                    name: selectedCustomerForSubs.fullName,
+                  })}
                 </h2>
                 <p className="font-mono text-xs text-slate-500">
-                  {selectedCustomerForSubs.customerCode} · Schedule View Only
+                  {selectedCustomerForSubs.customerCode} ·{' '}
+                  {t('employee:dashboard.scheduleViewOnly')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedCustomerForSubs(null)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -713,21 +789,21 @@ export function EmployeeDashboardPage() {
 
             <div className="p-5 space-y-3">
               {customerSubsQuery.isLoading && (
-                <LoadingState label="Loading customer schedules" />
+                <LoadingState label={t('employee:dashboard.loadingSchedulesLabel')} />
               )}
 
               {customerSubsQuery.isError && (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
                   {customerSubsQuery.error instanceof Error
                     ? customerSubsQuery.error.message
-                    : 'Unable to load subscriptions.'}
+                    : t('employee:dashboard.subsLoadError')}
                 </div>
               )}
 
               {customerSubsQuery.data &&
                 customerSubsQuery.data.items.length === 0 && (
                   <p className="text-xs text-slate-500">
-                    No recurring subscriptions configured for this customer.
+                    {t('employee:dashboard.noRecurringSubs')}
                   </p>
                 )}
 
@@ -739,12 +815,14 @@ export function EmployeeDashboardPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-900">
-                        {sub.product?.name ?? 'Product'} · {sub.deliveryShift}
+                        {sub.product?.name ??
+                          t('employee:dashboard.productFallback')}{' '}
+                        · {translateShift(sub.deliveryShift)}
                       </span>
                       <StatusText status={sub.status} />
                     </div>
                     <p className="text-slate-800">
-                      Quantity:{' '}
+                      {t('employee:dashboard.quantityLabel')}{' '}
                       <span className="font-mono font-bold">
                         {sub.quantityBase && sub.product
                           ? formatQuantityWithUnit(
@@ -754,7 +832,7 @@ export function EmployeeDashboardPage() {
                             )
                           : '—'}
                       </span>{' '}
-                      · Frequency:{' '}
+                      · {t('employee:dashboard.frequencyLabel')}{' '}
                       {sub.frequency
                         ? formatFrequencyLabel(
                             sub.frequency,
@@ -764,10 +842,14 @@ export function EmployeeDashboardPage() {
                         : '—'}
                     </p>
                     <p className="font-mono text-[11px] text-slate-500">
-                      {sub.subscriptionCode} · Effective from{' '}
-                      {sub.effectiveFromDate ?? '—'}
+                      {sub.subscriptionCode} ·{' '}
+                      {t('employee:dashboard.effectiveFromLabel', {
+                        date: sub.effectiveFromDate ?? '—',
+                      })}
                       {sub.effectiveToDateExclusive
-                        ? ` until before ${sub.effectiveToDateExclusive}`
+                        ? ` ${t('employee:dashboard.untilBeforeLabel', {
+                            date: sub.effectiveToDateExclusive,
+                          })}`
                         : ''}
                     </p>
                   </div>

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -47,34 +48,37 @@ import {
   parseNonNegativeRupeesToPaise,
 } from '../../utils/formatters';
 
-const EXCEPTION_LABELS: Record<DeliveryExceptionReason, string> = {
-  CUSTOMER_UNAVAILABLE: 'Customer unavailable / door locked',
-  CUSTOMER_REQUESTED_SKIP: 'Customer requested skip',
-  CUSTOMER_ON_VACATION: 'Customer on vacation',
-  SHOP_CLOSED: 'Shop closed / holiday',
-  ADDRESS_UNREACHABLE: 'Address unreachable / blocked',
-  PRODUCT_UNAVAILABLE: 'Product out of stock',
-  DELIVERY_FAILED: 'Delivery failed on route',
-  OTHER: 'Other reason',
-};
+const EXCEPTION_CODES: DeliveryExceptionReason[] = [
+  'CUSTOMER_UNAVAILABLE',
+  'CUSTOMER_REQUESTED_SKIP',
+  'CUSTOMER_ON_VACATION',
+  'SHOP_CLOSED',
+  'ADDRESS_UNREACHABLE',
+  'PRODUCT_UNAVAILABLE',
+  'DELIVERY_FAILED',
+  'OTHER',
+];
 
 function getInputUnitOptions(
-  baseUnit: ProductBaseUnit
+  baseUnit: ProductBaseUnit,
+  t: (key: string) => string
 ): Array<{ value: ProductDisplayUnit; label: string }> {
   if (baseUnit === 'ML') {
     return [
-      { value: 'LITRE', label: 'Litres (L)' },
-      { value: 'ML', label: 'Millilitres (ml)' },
+      { value: 'LITRE', label: t('employee:deliveries.inputUnits.LITRE') },
+      { value: 'ML', label: t('employee:deliveries.inputUnits.ML') },
     ];
   }
   if (baseUnit === 'GRAM') {
     return [
-      { value: 'KG', label: 'Kilograms (kg)' },
-      { value: 'GRAM', label: 'Grams (g)' },
+      { value: 'KG', label: t('employee:deliveries.inputUnits.KG') },
+      { value: 'GRAM', label: t('employee:deliveries.inputUnits.GRAM') },
     ];
   }
-  if (baseUnit === 'PIECE') return [{ value: 'PIECE', label: 'Pieces' }];
-  return [{ value: 'PACKET', label: 'Packets' }];
+  if (baseUnit === 'PIECE') {
+    return [{ value: 'PIECE', label: t('employee:deliveries.inputUnits.PIECE') }];
+  }
+  return [{ value: 'PACKET', label: t('employee:deliveries.inputUnits.PACKET') }];
 }
 
 function formatBaseForUnitInput(
@@ -88,6 +92,7 @@ function formatBaseForUnitInput(
 }
 
 export function EmployeeDeliveriesPage() {
+  const { t } = useTranslation(['employee', 'common']);
   const queryClient = useQueryClient();
   const todayIst = getTodayIstIsoDate();
 
@@ -251,13 +256,18 @@ export function EmployeeDeliveriesPage() {
       setCollectFormError(null);
       setBanner({
         type: 'success',
-        text: `Payment ${res.payment.paymentNumber} (${formatPaiseToInr(res.payment.amountPaise)}) recorded.`,
+        text: t('employee:deliveries.feedback.paymentRecorded', {
+          number: res.payment.paymentNumber,
+          amount: formatPaiseToInr(res.payment.amountPaise),
+        }),
       });
       await invalidateAll();
     },
     onError: (err) => {
       setCollectFormError(
-        err instanceof ApiClientError ? err.message : 'Unable to collect payment.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('employee:deliveries.feedback.collectError')
       );
     },
   });
@@ -277,11 +287,15 @@ export function EmployeeDeliveriesPage() {
     onSuccess: async (res) => {
       setBanner({
         type: 'success',
-        text: `Sheet ready: ${res.createdStopsCount} new stop(s) prepared (${res.existingItemsSkippedCount} already present).`,
+        text: t('employee:deliveries.feedback.sheetPrepared', {
+          created: res.createdStopsCount,
+          skipped: res.existingItemsSkippedCount,
+        }),
       });
       await invalidateAll();
     },
-    onError: (err) => handleMutationError(err, 'Unable to prepare today sheet.'),
+    onError: (err) =>
+      handleMutationError(err, t('employee:deliveries.feedback.prepareError')),
   });
 
   const completeStopMutation = useMutation({
@@ -290,10 +304,14 @@ export function EmployeeDeliveriesPage() {
         expectedVersion: stop.version,
       }),
     onSuccess: async () => {
-      setBanner({ type: 'success', text: 'Stop marked delivered.' });
+      setBanner({
+        type: 'success',
+        text: t('employee:deliveries.feedback.stopDelivered'),
+      });
       await invalidateAll();
     },
-    onError: (err) => handleMutationError(err, 'Unable to mark stop delivered.'),
+    onError: (err) =>
+      handleMutationError(err, t('employee:deliveries.feedback.stopDeliverError')),
   });
 
   const completeItemMutation = useMutation({
@@ -311,10 +329,14 @@ export function EmployeeDeliveriesPage() {
     onSuccess: async () => {
       setAdjustItem(null);
       setAdjustReason('');
-      setBanner({ type: 'success', text: 'Item delivery updated.' });
+      setBanner({
+        type: 'success',
+        text: t('employee:deliveries.feedback.itemUpdated'),
+      });
       await invalidateAll();
     },
-    onError: (err) => handleMutationError(err, 'Unable to mark item delivered.'),
+    onError: (err) =>
+      handleMutationError(err, t('employee:deliveries.feedback.itemDeliverError')),
   });
 
   const notDeliveredMutation = useMutation({
@@ -332,10 +354,14 @@ export function EmployeeDeliveriesPage() {
     onSuccess: async () => {
       setExceptionModal(null);
       setExceptionReason('');
-      setBanner({ type: 'success', text: 'Item marked not delivered.' });
+      setBanner({
+        type: 'success',
+        text: t('employee:deliveries.feedback.itemNotDelivered'),
+      });
       await invalidateAll();
     },
-    onError: (err) => handleMutationError(err, 'Unable to update item.'),
+    onError: (err) =>
+      handleMutationError(err, t('employee:deliveries.feedback.itemUpdateError')),
   });
 
   const cancelItemMutation = useMutation({
@@ -353,10 +379,14 @@ export function EmployeeDeliveriesPage() {
     onSuccess: async () => {
       setExceptionModal(null);
       setExceptionReason('');
-      setBanner({ type: 'success', text: 'Item skipped/cancelled for today.' });
+      setBanner({
+        type: 'success',
+        text: t('employee:deliveries.feedback.itemCancelled'),
+      });
       await invalidateAll();
     },
-    onError: (err) => handleMutationError(err, 'Unable to cancel delivery item.'),
+    onError: (err) =>
+      handleMutationError(err, t('employee:deliveries.feedback.itemCancelError')),
   });
 
   const addExtraMutation = useMutation({
@@ -378,10 +408,14 @@ export function EmployeeDeliveriesPage() {
     onSuccess: async () => {
       setExtraModalStop(null);
       setExtraNotes('');
-      setBanner({ type: 'success', text: 'Extra item added to stop.' });
+      setBanner({
+        type: 'success',
+        text: t('employee:deliveries.feedback.extraAdded'),
+      });
       await invalidateAll();
     },
-    onError: (err) => handleMutationError(err, 'Unable to add extra item.'),
+    onError: (err) =>
+      handleMutationError(err, t('employee:deliveries.feedback.extraAddError')),
   });
 
   const undoItemMutation = useMutation({
@@ -390,10 +424,14 @@ export function EmployeeDeliveriesPage() {
         expectedVersion: item.version,
       }),
     onSuccess: async () => {
-      setBanner({ type: 'success', text: 'Item reverted to pending.' });
+      setBanner({
+        type: 'success',
+        text: t('employee:deliveries.feedback.itemReverted'),
+      });
       await invalidateAll();
     },
-    onError: (err) => handleMutationError(err, 'Unable to undo delivery.'),
+    onError: (err) =>
+      handleMutationError(err, t('employee:deliveries.feedback.undoError')),
   });
 
   const bulkCompleteMutation = useMutation({
@@ -405,11 +443,15 @@ export function EmployeeDeliveriesPage() {
       setSelectedStopIds([]);
       setBanner({
         type: 'success',
-        text: `Bulk completed ${res.completedStopsCount} stop(s) (${res.completedItemsCount} items).`,
+        text: t('employee:deliveries.feedback.bulkCompleted', {
+          stops: res.completedStopsCount,
+          items: res.completedItemsCount,
+        }),
       });
       await invalidateAll();
     },
-    onError: (err) => handleMutationError(err, 'Unable to bulk complete stops.'),
+    onError: (err) =>
+      handleMutationError(err, t('employee:deliveries.feedback.bulkCompleteError')),
   });
 
   const isAnySubmitting =
@@ -448,7 +490,7 @@ export function EmployeeDeliveriesPage() {
     if (adjustReason.trim().length < 2) {
       setBanner({
         type: 'error',
-        text: 'Enter a short reason for changing delivered quantity.',
+        text: t('employee:deliveries.feedback.adjustReasonRequired'),
       });
       return;
     }
@@ -506,7 +548,10 @@ export function EmployeeDeliveriesPage() {
     if (!exceptionModal) return;
     if (exceptionModal.mode === 'CANCEL') {
       if (exceptionReason.trim().length < 2) {
-        setBanner({ type: 'error', text: 'Please enter a cancellation reason.' });
+        setBanner({
+          type: 'error',
+          text: t('employee:deliveries.feedback.cancelReasonRequired'),
+        });
         return;
       }
       cancelItemMutation.mutate({
@@ -551,7 +596,7 @@ export function EmployeeDeliveriesPage() {
   };
 
   return (
-    <AppShell title="Daily Delivery Sheet">
+    <AppShell title={t('employee:deliveries.pageTitle')}>
       <div className="space-y-5">
         {banner && (
           <div
@@ -566,7 +611,7 @@ export function EmployeeDeliveriesPage() {
             <button
               type="button"
               onClick={() => setBanner(null)}
-              aria-label="Dismiss notification"
+              aria-label={t('employee:deliveries.dismissNotificationAria')}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-black/5 cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -581,12 +626,10 @@ export function EmployeeDeliveriesPage() {
           >
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" />
             <div>
-              <p className="font-semibold">Read-Only Mode</p>
-              <p className="mt-0.5">
-                Shop subscription is currently restricted. You can view your
-                delivery sheet, but updates are disabled until renewed by the shop
-                owner.
+              <p className="font-semibold">
+                {t('employee:deliveries.readOnlyTitle')}
               </p>
+              <p className="mt-0.5">{t('employee:deliveries.readOnlyDesc')}</p>
             </div>
           </div>
         )}
@@ -596,10 +639,12 @@ export function EmployeeDeliveriesPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="font-mono text-xs font-semibold text-teal-700">
-                TODAY · {deliveriesQuery.data?.date ?? todayIst}
+                {t('employee:deliveries.todayHeader', {
+                  date: deliveriesQuery.data?.date ?? todayIst,
+                })}
               </p>
               <h2 className="mt-0.5 text-lg font-bold text-slate-900">
-                {dash?.employee.name ?? 'My Route Sheet'}
+                {dash?.employee.name ?? t('employee:deliveries.fallbackHeading')}
               </h2>
               {dash?.shop && (
                 <p className="text-xs text-slate-600">
@@ -615,7 +660,7 @@ export function EmployeeDeliveriesPage() {
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 <RefreshCw className="h-4 w-4" />
-                <span>Refresh</span>
+                <span>{t('employee:deliveries.refreshBtn')}</span>
               </button>
               <button
                 type="button"
@@ -626,8 +671,8 @@ export function EmployeeDeliveriesPage() {
                 <Sparkles className="h-4 w-4" />
                 <span>
                   {prepareMutation.isPending
-                    ? 'Preparing...'
-                    : "Prepare Today's Sheet"}
+                    ? t('employee:deliveries.preparingBtn')
+                    : t('employee:deliveries.prepareSheetBtn')}
                 </span>
               </button>
             </div>
@@ -650,10 +695,10 @@ export function EmployeeDeliveriesPage() {
                 }`}
               >
                 {shift === 'ALL'
-                  ? 'All Shifts'
+                  ? t('employee:dashboard.shiftAll')
                   : shift === 'MORNING'
-                  ? 'Morning'
-                  : 'Evening'}
+                  ? t('employee:dashboard.shiftMorning')
+                  : t('employee:dashboard.shiftEvening')}
               </button>
             ))}
           </div>
@@ -671,10 +716,14 @@ export function EmployeeDeliveriesPage() {
                   <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-slate-800">
-                        Route Completion
+                        {t('employee:deliveries.routeCompletion')}
                       </span>
                       <span className="font-mono font-semibold text-teal-800 tabular-nums">
-                        {handled} / {total} stops ({pct}%)
+                        {t('employee:deliveries.stopsProgress', {
+                          handled,
+                          total,
+                          pct,
+                        })}
                       </span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
@@ -688,25 +737,33 @@ export function EmployeeDeliveriesPage() {
               })()}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">Total Stops</p>
+                  <p className="text-[11px] text-slate-500">
+                    {t('employee:deliveries.totalStops')}
+                  </p>
                   <p className="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums">
                     {summary.stops.total}
                   </p>
                 </div>
                 <div className="rounded-xl bg-sky-50/70 p-3">
-                  <p className="text-[11px] text-sky-800">Pending Stops</p>
+                  <p className="text-[11px] text-sky-800">
+                    {t('employee:deliveries.pendingStops')}
+                  </p>
                   <p className="mt-1 font-mono text-xl font-bold text-sky-800 tabular-nums">
                     {summary.stops.pending}
                   </p>
                 </div>
                 <div className="rounded-xl bg-emerald-50/70 p-3">
-                  <p className="text-[11px] text-emerald-800">Completed</p>
+                  <p className="text-[11px] text-emerald-800">
+                    {t('employee:deliveries.completedStops')}
+                  </p>
                   <p className="mt-1 font-mono text-xl font-bold text-emerald-800 tabular-nums">
                     {summary.stops.delivered}
                   </p>
                 </div>
                 <div className="rounded-xl bg-amber-50/70 p-3">
-                  <p className="text-[11px] text-amber-800">Exceptions</p>
+                  <p className="text-[11px] text-amber-800">
+                    {t('employee:deliveries.exceptionsStops')}
+                  </p>
                   <p className="mt-1 font-mono text-xl font-bold text-amber-800 tabular-nums">
                     {summary.stops.exceptions}
                   </p>
@@ -716,7 +773,7 @@ export function EmployeeDeliveriesPage() {
               {summary.productTotals.length > 0 && (
                 <div className="rounded-xl border border-slate-200 p-3 space-y-2">
                   <p className="text-xs font-semibold text-slate-700">
-                    Load & Delivered Quantities
+                    {t('employee:deliveries.loadAndDeliveredTitle')}
                   </p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {summary.productTotals.map((pt) => (
@@ -754,9 +811,9 @@ export function EmployeeDeliveriesPage() {
           <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1">
             {(
               [
-                { value: 'PENDING', label: 'Pending' },
-                { value: 'COMPLETED', label: 'Completed' },
-                { value: 'ALL', label: 'All Stops' },
+                { value: 'PENDING', label: t('employee:deliveries.filterPending') },
+                { value: 'COMPLETED', label: t('employee:deliveries.filterCompleted') },
+                { value: 'ALL', label: t('employee:deliveries.filterAllStops') },
               ] as const
             ).map((opt) => (
               <button
@@ -785,14 +842,14 @@ export function EmployeeDeliveriesPage() {
                 enterKeyHint="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search customer, code, mobile, address..."
+                placeholder={t('employee:deliveries.searchPlaceholder')}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 pl-9 pr-11 py-2 text-base sm:text-sm focus:border-teal-700 focus:outline-none"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => setSearchInput('')}
-                  aria-label="Clear customer search"
+                  aria-label={t('employee:deliveries.clearSearchAria')}
                   className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
@@ -801,7 +858,7 @@ export function EmployeeDeliveriesPage() {
             </div>
 
             <select
-              aria-label="Filter by route"
+              aria-label={t('employee:dashboard.filterRouteAria')}
               value={routeFilter}
               onChange={(e) => {
                 setRouteFilter(e.target.value);
@@ -809,7 +866,7 @@ export function EmployeeDeliveriesPage() {
               }}
               className="min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm sm:text-xs font-medium bg-white"
             >
-              <option value="ALL">All Assigned Routes</option>
+              <option value="ALL">{t('employee:dashboard.allAssignedRoutes')}</option>
               {dash?.assignedRoutes.map((r) => (
                 <option key={r._id} value={r._id}>
                   {r.routeCode} · {r.routeName}
@@ -833,7 +890,9 @@ export function EmployeeDeliveriesPage() {
                     className="h-5 w-5 rounded border-slate-300 text-teal-700"
                   />
                   <span>
-                    Select pending stops ({selectedStopIds.length} selected)
+                    {t('employee:deliveries.selectPendingStops', {
+                      count: selectedStopIds.length,
+                    })}
                   </span>
                 </label>
 
@@ -845,7 +904,11 @@ export function EmployeeDeliveriesPage() {
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                   >
                     <CheckCheck className="h-4 w-4" />
-                    <span>Bulk Mark Delivered ({selectedStopIds.length})</span>
+                    <span>
+                      {t('employee:deliveries.bulkMarkDeliveredBtn', {
+                        count: selectedStopIds.length,
+                      })}
+                    </span>
                   </button>
                 )}
               </div>
@@ -854,24 +917,24 @@ export function EmployeeDeliveriesPage() {
 
         {/* Stop List */}
         {deliveriesQuery.isLoading && (
-          <LoadingState label="Loading your daily stops" />
+          <LoadingState label={t('employee:deliveries.loadingStopsLabel')} />
         )}
 
         {deliveriesQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {deliveriesQuery.error instanceof Error
               ? deliveriesQuery.error.message
-              : 'Unable to load deliveries.'}
+              : t('employee:deliveries.loadDeliveriesError')}
           </div>
         )}
 
         {deliveriesQuery.data && stops.length === 0 && (
           <EmptyState
-            title="No delivery stops shown"
+            title={t('employee:deliveries.emptyTitle')}
             description={
               statusFilter === 'PENDING'
-                ? 'Tap "Prepare Today\'s Sheet" to load today\'s scheduled stops, or switch to "All Stops".'
-                : 'No delivery stops match your current filter.'
+                ? t('employee:deliveries.emptyPendingDesc')
+                : t('employee:deliveries.emptyFilteredDesc')
             }
           />
         )}
@@ -906,7 +969,9 @@ export function EmployeeDeliveriesPage() {
                       {isSelectable && (
                         <input
                           type="checkbox"
-                          aria-label={`Select ${stop.customerNameSnapshot}`}
+                          aria-label={t('employee:deliveries.selectCustomerAria', {
+                            name: stop.customerNameSnapshot,
+                          })}
                           checked={selectedStopIds.includes(stop._id)}
                           onChange={() => toggleSelectStop(stop._id)}
                           className="mt-1 h-5 w-5 rounded border-slate-300 text-teal-700 cursor-pointer"
@@ -923,15 +988,19 @@ export function EmployeeDeliveriesPage() {
                             {stop.customerNameSnapshot}
                           </h3>
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                            {stop.deliveryShift}
+                            {stop.deliveryShift === 'MORNING'
+                              ? t('employee:dashboard.shiftMorning')
+                              : stop.deliveryShift === 'EVENING'
+                              ? t('employee:dashboard.shiftEvening')
+                              : t('employee:dashboard.shiftBoth')}
                           </span>
                         </div>
                         <p className="mt-0.5 font-mono text-xs text-slate-500">
-                          {stop.customerCode ?? 'Customer'}
+                          {stop.customerCode ?? t('employee:deliveries.customerFallback')}
                           {stop.route ? ` · ${stop.route.routeName}` : ''}
                           {stop.isTemporaryCoverage && (
                             <span className="ml-1.5 font-sans font-semibold text-teal-700">
-                              · Temporary route coverage
+                              {t('employee:deliveries.tempRouteCoverageTag')}
                             </span>
                           )}
                         </p>
@@ -949,13 +1018,13 @@ export function EmployeeDeliveriesPage() {
                     </p>
                     {stop.deliveryInstructionsSnapshot && (
                       <p className="rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-amber-950">
-                        Note: {stop.deliveryInstructionsSnapshot}
+                        {t('employee:deliveries.notePrefix')}{' '}
+                        {stop.deliveryInstructionsSnapshot}
                       </p>
                     )}
                     {stop.hasUnresolvedRate && (
                       <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-red-800 font-medium">
-                        Product rate missing — ask shop owner to configure rate
-                        before marking delivered.
+                        {t('employee:deliveries.rateMissingAlert')}
                       </p>
                     )}
                   </div>
@@ -968,7 +1037,7 @@ export function EmployeeDeliveriesPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                       >
                         <Phone className="h-4 w-4 text-teal-700" />
-                        <span>Call</span>
+                        <span>{t('employee:deliveries.callBtn')}</span>
                       </a>
                     )}
                     {mapHref && (
@@ -979,7 +1048,7 @@ export function EmployeeDeliveriesPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-900"
                       >
                         <Navigation className="h-4 w-4" />
-                        <span>Maps</span>
+                        <span>{t('employee:deliveries.mapsBtn')}</span>
                       </a>
                     )}
 
@@ -995,7 +1064,7 @@ export function EmployeeDeliveriesPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <Wallet className="h-4 w-4 text-sky-700" />
-                        <span>Balance</span>
+                        <span>{t('employee:deliveries.balanceBtn')}</span>
                       </button>
                     )}
 
@@ -1018,7 +1087,7 @@ export function EmployeeDeliveriesPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
                       >
                         <Banknote className="h-4 w-4" />
-                        <span>Collect</span>
+                        <span>{t('employee:deliveries.collectBtn')}</span>
                       </button>
                     )}
 
@@ -1030,7 +1099,7 @@ export function EmployeeDeliveriesPage() {
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                       >
                         <Plus className="h-4 w-4 text-teal-700" />
-                        <span>Extra Item</span>
+                        <span>{t('employee:deliveries.extraItemBtn')}</span>
                       </button>
                     )}
 
@@ -1044,8 +1113,8 @@ export function EmployeeDeliveriesPage() {
                         <Check className="h-4 w-4" />
                         <span>
                           {completeStopMutation.isPending
-                            ? 'Saving...'
-                            : 'Mark Delivered'}
+                            ? t('employee:deliveries.savingBtn')
+                            : t('employee:deliveries.markDeliveredBtn')}
                         </span>
                       </button>
                     )}
@@ -1066,12 +1135,12 @@ export function EmployeeDeliveriesPage() {
                               </span>
                               {item.isPlannedExtra ? (
                                 <span className="rounded-md bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-teal-900">
-                                  Planned Extra
+                                  {t('employee:deliveries.plannedExtraBadge')}
                                 </span>
                               ) : (
                                 item.sourceType === 'EXTRA_ORDER' && (
                                   <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-900">
-                                    Extra
+                                    {t('employee:deliveries.extraBadge')}
                                   </span>
                                 )
                               )}
@@ -1082,7 +1151,7 @@ export function EmployeeDeliveriesPage() {
                               item.regularScheduledQuantityBase !== undefined ? (
                                 <>
                                   <span className="text-slate-500">
-                                    Regular{' '}
+                                    {t('employee:deliveries.regularQtyLabel')}{' '}
                                     {formatQuantityWithUnit(
                                       item.regularScheduledQuantityBase,
                                       item.baseUnitSnapshot,
@@ -1091,7 +1160,7 @@ export function EmployeeDeliveriesPage() {
                                   </span>{' '}
                                   ·{' '}
                                   <span className="font-bold text-sky-800">
-                                    Today{' '}
+                                    {t('employee:deliveries.todayQtyLabel')}{' '}
                                     {formatQuantityWithUnit(
                                       item.scheduledQuantityBase,
                                       item.baseUnitSnapshot,
@@ -1101,7 +1170,7 @@ export function EmployeeDeliveriesPage() {
                                 </>
                               ) : (
                                 <>
-                                  Scheduled:{' '}
+                                  {t('employee:deliveries.scheduledQtyLabel')}{' '}
                                   <span className="font-semibold">
                                     {formatQuantityWithUnit(
                                       item.scheduledQuantityBase,
@@ -1113,7 +1182,8 @@ export function EmployeeDeliveriesPage() {
                               )}
                               {item.status === 'DELIVERED' && (
                                 <>
-                                  {' · '}Delivered:{' '}
+                                  {' · '}
+                                  {t('employee:deliveries.deliveredQtyLabel')}{' '}
                                   <span className="font-bold text-emerald-800">
                                     {formatQuantityWithUnit(
                                       item.deliveredQuantityBase,
@@ -1126,12 +1196,13 @@ export function EmployeeDeliveriesPage() {
                             </p>
                             {item.completionReason && (
                               <p className="mt-1 text-[11px] text-slate-600">
-                                Reason: {item.completionReason}
+                                {t('employee:deliveries.reasonPrefix')}{' '}
+                                {item.completionReason}
                               </p>
                             )}
                             {item.rateUnavailable && (
                               <p className="mt-1 text-[11px] font-medium text-red-700">
-                                Rate missing — owner update required
+                                {t('employee:deliveries.itemRateMissing')}
                               </p>
                             )}
                           </div>
@@ -1153,7 +1224,7 @@ export function EmployeeDeliveriesPage() {
                                 className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
                               >
                                 <Check className="h-3.5 w-3.5" />
-                                <span>Deliver</span>
+                                <span>{t('employee:deliveries.deliverBtn')}</span>
                               </button>
                             )}
 
@@ -1167,7 +1238,7 @@ export function EmployeeDeliveriesPage() {
                                   className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                                 >
                                   <Edit3 className="h-3.5 w-3.5" />
-                                  <span>Adjust Qty</span>
+                                  <span>{t('employee:deliveries.adjustQtyBtn')}</span>
                                 </button>
                               )}
 
@@ -1186,7 +1257,7 @@ export function EmployeeDeliveriesPage() {
                                   }}
                                   className="inline-flex min-h-[44px] items-center rounded-xl border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
                                 >
-                                  Not Delivered
+                                  {t('employee:deliveries.notDeliveredBtn')}
                                 </button>
                               )}
 
@@ -1201,7 +1272,7 @@ export function EmployeeDeliveriesPage() {
                                 }}
                                 className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
                               >
-                                Skip / Cancel
+                                {t('employee:deliveries.skipCancelBtn')}
                               </button>
                             )}
 
@@ -1213,7 +1284,7 @@ export function EmployeeDeliveriesPage() {
                                 className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
-                                <span>Undo</span>
+                                <span>{t('employee:deliveries.undoBtn')}</span>
                               </button>
                             )}
                           </div>
@@ -1228,8 +1299,11 @@ export function EmployeeDeliveriesPage() {
             {pagination && pagination.totalPages > 1 && (
               <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs">
                 <span className="text-slate-600 tabular-nums">
-                  Page {pagination.page} of {pagination.totalPages} ({pagination.total}{' '}
-                  stops)
+                  {t('employee:deliveries.pageSummary', {
+                    page: pagination.page,
+                    totalPages: pagination.totalPages,
+                    total: pagination.total,
+                  })}
                 </span>
                 <div className="flex gap-2">
                   <button
@@ -1238,7 +1312,7 @@ export function EmployeeDeliveriesPage() {
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     className="min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-1.5 font-semibold disabled:opacity-40 cursor-pointer"
                   >
-                    Previous
+                    {t('employee:deliveries.previous')}
                   </button>
                   <button
                     type="button"
@@ -1246,7 +1320,7 @@ export function EmployeeDeliveriesPage() {
                     onClick={() => setPage((p) => p + 1)}
                     className="min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-1.5 font-semibold disabled:opacity-40 cursor-pointer"
                   >
-                    Next
+                    {t('employee:deliveries.next')}
                   </button>
                 </div>
               </div>
@@ -1259,10 +1333,12 @@ export function EmployeeDeliveriesPage() {
           deliveriesQuery.data.skippedSummary.length > 0 && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
               <h3 className="text-sm font-semibold text-slate-900">
-                Skipped Today ({deliveriesQuery.data.skippedSummary.length})
+                {t('employee:deliveries.skippedTodayTitle', {
+                  count: deliveriesQuery.data.skippedSummary.length,
+                })}
               </h3>
               <p className="text-xs text-slate-600">
-                Scheduled skips, vacations, or holidays for today&apos;s route (no action required).
+                {t('employee:deliveries.skippedTodayDesc')}
               </p>
               <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/50">
                 {deliveriesQuery.data.skippedSummary.map((sk, idx) => (
@@ -1278,7 +1354,12 @@ export function EmployeeDeliveriesPage() {
                         {sk.customerName}
                       </p>
                       <p className="text-slate-600">
-                        {sk.productName} · {sk.deliveryShift}
+                        {sk.productName} ·{' '}
+                        {sk.deliveryShift === 'MORNING'
+                          ? t('employee:dashboard.shiftMorning')
+                          : sk.deliveryShift === 'EVENING'
+                          ? t('employee:dashboard.shiftEvening')
+                          : t('employee:dashboard.shiftBoth')}
                       </p>
                     </div>
                     <span className="font-medium text-amber-800">
@@ -1295,10 +1376,10 @@ export function EmployeeDeliveriesPage() {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  My Collected Payments
+                  {t('employee:deliveries.myCollectedTitle')}
                 </h3>
                 <p className="text-xs text-slate-600">
-                  Receipts collected by you from assigned customers.
+                  {t('employee:deliveries.myCollectedSubtitle')}
                 </p>
               </div>
               <button
@@ -1306,17 +1387,19 @@ export function EmployeeDeliveriesPage() {
                 onClick={() => setMyCollectedOpen((v) => !v)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
-                {myCollectedOpen ? 'Hide' : 'View Collected'}
+                {myCollectedOpen
+                  ? t('employee:deliveries.hideBtn')
+                  : t('employee:deliveries.viewCollectedBtn')}
               </button>
             </div>
             {myCollectedOpen && myCollectedQuery.isLoading && (
-              <LoadingState label="Loading your collections" />
+              <LoadingState label={t('employee:deliveries.loadingCollectionsLabel')} />
             )}
             {myCollectedOpen &&
               myCollectedQuery.data &&
               myCollectedQuery.data.length === 0 && (
                 <p className="text-xs text-slate-500">
-                  No customer payments collected by you yet.
+                  {t('employee:deliveries.noCollectionsYet')}
                 </p>
               )}
             {myCollectedOpen &&
@@ -1333,11 +1416,15 @@ export function EmployeeDeliveriesPage() {
                           <span className="font-mono mr-1.5">
                             {p.paymentNumber}
                           </span>
-                          {p.customer?.fullName ?? 'Customer'}
+                          {p.customer?.fullName ??
+                            t('employee:deliveries.customerFallback')}
                         </p>
                         <p className="text-slate-600">
-                          {p.paymentDate} · {formatPaymentMethodLabel(p.paymentMethod)} ·{' '}
-                          {p.paymentStatus}
+                          {p.paymentDate} · {formatPaymentMethodLabel(p.paymentMethod)}{' '}
+                          ·{' '}
+                          {t(`common:status.${p.paymentStatus}`, {
+                            defaultValue: p.paymentStatus,
+                          })}
                         </p>
                       </div>
                       <span className="font-mono font-bold text-emerald-700 tabular-nums">
@@ -1368,19 +1455,20 @@ export function EmployeeDeliveriesPage() {
                 id="emp-adjust-title"
                 className="text-base font-semibold text-slate-900"
               >
-                Adjust Delivered Quantity
+                {t('employee:deliveries.adjustModal.title')}
               </h3>
               <button
                 type="button"
                 onClick={() => setAdjustItem(null)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              {adjustItem.productNameSnapshot} · Scheduled{' '}
+              {adjustItem.productNameSnapshot} ·{' '}
+              {t('employee:deliveries.adjustModal.scheduledLine')}{' '}
               <span className="font-mono font-semibold">
                 {formatQuantityWithUnit(
                   adjustItem.scheduledQuantityBase,
@@ -1392,7 +1480,7 @@ export function EmployeeDeliveriesPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Delivered Qty
+                  {t('employee:deliveries.adjustModal.deliveredQtyLabel')}
                 </label>
                 <input
                   type="text"
@@ -1405,7 +1493,7 @@ export function EmployeeDeliveriesPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Unit
+                  {t('employee:deliveries.adjustModal.unitLabel')}
                 </label>
                 <select
                   value={adjustUnit}
@@ -1414,7 +1502,7 @@ export function EmployeeDeliveriesPage() {
                   }
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  {getInputUnitOptions(adjustItem.baseUnitSnapshot).map((opt) => (
+                  {getInputUnitOptions(adjustItem.baseUnitSnapshot, t).map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -1424,7 +1512,7 @@ export function EmployeeDeliveriesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reason *
+                {t('employee:deliveries.adjustModal.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -1433,7 +1521,7 @@ export function EmployeeDeliveriesPage() {
                 maxLength={240}
                 value={adjustReason}
                 onChange={(e) => setAdjustReason(e.target.value)}
-                placeholder="e.g., Customer asked for extra half litre today"
+                placeholder={t('employee:deliveries.adjustModal.reasonPlaceholder')}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1443,14 +1531,16 @@ export function EmployeeDeliveriesPage() {
                 onClick={() => setAdjustItem(null)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={completeItemMutation.isPending}
                 className="min-h-[44px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
               >
-                {completeItemMutation.isPending ? 'Saving...' : 'Save Delivered Qty'}
+                {completeItemMutation.isPending
+                  ? t('common:actions.saving')
+                  : t('employee:deliveries.adjustModal.saveBtn')}
               </button>
             </div>
           </form>
@@ -1475,20 +1565,21 @@ export function EmployeeDeliveriesPage() {
                 className="text-base font-semibold text-slate-900"
               >
                 {exceptionModal.mode === 'CANCEL'
-                  ? 'Skip / Cancel Item for Today'
-                  : 'Mark Item Not Delivered'}
+                  ? t('employee:deliveries.exceptionModal.cancelTitle')
+                  : t('employee:deliveries.exceptionModal.notDeliveredTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setExceptionModal(null)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              {exceptionModal.item.productNameSnapshot} · Scheduled{' '}
+              {exceptionModal.item.productNameSnapshot} ·{' '}
+              {t('employee:deliveries.exceptionModal.scheduledPrefix')}{' '}
               {formatQuantityWithUnit(
                 exceptionModal.item.scheduledQuantityBase,
                 exceptionModal.item.baseUnitSnapshot,
@@ -1497,7 +1588,7 @@ export function EmployeeDeliveriesPage() {
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reason Category
+                {t('employee:deliveries.exceptionModal.categoryLabel')}
               </label>
               <select
                 value={exceptionCode}
@@ -1506,18 +1597,19 @@ export function EmployeeDeliveriesPage() {
                 }
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                {(Object.keys(EXCEPTION_LABELS) as DeliveryExceptionReason[]).map(
-                  (code) => (
-                    <option key={code} value={code}>
-                      {EXCEPTION_LABELS[code]}
-                    </option>
-                  )
-                )}
+                {EXCEPTION_CODES.map((code) => (
+                  <option key={code} value={code}>
+                    {t(`employee:deliveries.exceptionReasons.${code}`)}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Details {exceptionModal.mode === 'CANCEL' ? '*' : '(optional)'}
+                {t('employee:deliveries.exceptionModal.detailsLabel')}{' '}
+                {exceptionModal.mode === 'CANCEL'
+                  ? '*'
+                  : t('employee:deliveries.exceptionModal.detailsOptional')}
               </label>
               <input
                 type="text"
@@ -1526,7 +1618,9 @@ export function EmployeeDeliveriesPage() {
                 maxLength={240}
                 value={exceptionReason}
                 onChange={(e) => setExceptionReason(e.target.value)}
-                placeholder="e.g., Customer out of town today"
+                placeholder={t(
+                  'employee:deliveries.exceptionModal.detailsPlaceholder'
+                )}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1536,7 +1630,7 @@ export function EmployeeDeliveriesPage() {
                 onClick={() => setExceptionModal(null)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Back
+                {t('common:actions.back')}
               </button>
               <button
                 type="submit"
@@ -1546,8 +1640,8 @@ export function EmployeeDeliveriesPage() {
                 className="min-h-[44px] rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50 cursor-pointer"
               >
                 {exceptionModal.mode === 'CANCEL'
-                  ? 'Confirm Skip/Cancel'
-                  : 'Confirm Not Delivered'}
+                  ? t('employee:deliveries.exceptionModal.confirmCancel')
+                  : t('employee:deliveries.exceptionModal.confirmNotDelivered')}
               </button>
             </div>
           </form>
@@ -1571,24 +1665,25 @@ export function EmployeeDeliveriesPage() {
                 id="emp-extra-title"
                 className="text-base font-semibold text-slate-900"
               >
-                Add Extra Item — {extraModalStop.customerNameSnapshot}
+                {t('employee:deliveries.extraModal.title', {
+                  name: extraModalStop.customerNameSnapshot,
+                })}
               </h3>
               <button
                 type="button"
                 onClick={() => setExtraModalStop(null)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              Adds a one-time extra item for today only without changing recurring
-              subscriptions.
+              {t('employee:deliveries.extraModal.subtitle')}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Product
+                {t('employee:deliveries.extraModal.productLabel')}
               </label>
               <select
                 required
@@ -1596,7 +1691,9 @@ export function EmployeeDeliveriesPage() {
                 onChange={(e) => handleExtraProductChange(e.target.value)}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                <option value="">Select product...</option>
+                <option value="">
+                  {t('employee:deliveries.extraModal.selectProductOption')}
+                </option>
                 {products.map((p: EmployeeProductOption) => (
                   <option key={p._id} value={p._id}>
                     {p.name} ({p.productCode})
@@ -1613,7 +1710,7 @@ export function EmployeeDeliveriesPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Quantity
+                      {t('employee:deliveries.extraModal.quantityLabel')}
                     </label>
                     <input
                       type="text"
@@ -1626,7 +1723,7 @@ export function EmployeeDeliveriesPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Unit
+                      {t('employee:deliveries.extraModal.unitLabel')}
                     </label>
                     <select
                       value={extraUnit}
@@ -1635,7 +1732,7 @@ export function EmployeeDeliveriesPage() {
                       }
                       className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                     >
-                      {getInputUnitOptions(baseUnit).map((opt) => (
+                      {getInputUnitOptions(baseUnit, t).map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
@@ -1653,19 +1750,19 @@ export function EmployeeDeliveriesPage() {
                   onChange={(e) => setExtraMarkDelivered(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-teal-700"
                 />
-                <span>Mark as delivered immediately</span>
+                <span>{t('employee:deliveries.extraModal.markDeliveredNow')}</span>
               </label>
             )}
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Notes (optional)
+                {t('employee:deliveries.extraModal.notesLabel')}
               </label>
               <input
                 type="text"
                 maxLength={300}
                 value={extraNotes}
                 onChange={(e) => setExtraNotes(e.target.value)}
-                placeholder="e.g., Extra paneer requested at door"
+                placeholder={t('employee:deliveries.extraModal.notesPlaceholder')}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1675,14 +1772,16 @@ export function EmployeeDeliveriesPage() {
                 onClick={() => setExtraModalStop(null)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={addExtraMutation.isPending || !extraProductId}
                 className="min-h-[44px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
               >
-                {addExtraMutation.isPending ? 'Adding...' : 'Add Extra Item'}
+                {addExtraMutation.isPending
+                  ? t('employee:deliveries.extraModal.addingBtn')
+                  : t('employee:deliveries.extraModal.submitBtn')}
               </button>
             </div>
           </form>
@@ -1705,35 +1804,35 @@ export function EmployeeDeliveriesPage() {
                   id="emp-bulk-title"
                   className="text-base font-semibold text-slate-900"
                 >
-                  Confirm Bulk Mark Delivered
+                  {t('employee:deliveries.bulkModal.title')}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setBulkConfirmOpen(false)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <p className="text-xs text-slate-700">
-              You are about to mark all pending items across{' '}
+              {t('employee:deliveries.bulkModal.bodyPrefix')}{' '}
               <span className="font-mono font-bold">
                 {selectedStopIds.length}
               </span>{' '}
-              selected stop(s) as delivered with their scheduled quantities.
+              {t('employee:deliveries.bulkModal.bodySuffix')}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Optional Note
+                {t('employee:deliveries.bulkModal.noteLabel')}
               </label>
               <input
                 type="text"
                 maxLength={300}
                 value={bulkNotes}
                 onChange={(e) => setBulkNotes(e.target.value)}
-                placeholder="e.g., Morning route completed"
+                placeholder={t('employee:deliveries.bulkModal.notePlaceholder')}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1743,7 +1842,7 @@ export function EmployeeDeliveriesPage() {
                 onClick={() => setBulkConfirmOpen(false)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="button"
@@ -1757,8 +1856,8 @@ export function EmployeeDeliveriesPage() {
                 className="min-h-[44px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
               >
                 {bulkCompleteMutation.isPending
-                  ? 'Completing...'
-                  : 'Confirm Bulk Complete'}
+                  ? t('employee:deliveries.bulkModal.completingBtn')
+                  : t('employee:deliveries.bulkModal.confirmBtn')}
               </button>
             </div>
           </div>
@@ -1774,25 +1873,29 @@ export function EmployeeDeliveriesPage() {
           <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 p-5 pb-safe space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Customer Balance — {balanceCustomer.customerName}
+                {t('employee:deliveries.balanceModal.title', {
+                  name: balanceCustomer.customerName,
+                })}
               </h3>
               <button
                 type="button"
                 onClick={() => setBalanceCustomer(null)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             {customerBalanceQuery.isLoading && (
-              <LoadingState label="Checking customer balance" />
+              <LoadingState
+                label={t('employee:deliveries.balanceModal.checkingLabel')}
+              />
             )}
             {customerBalanceQuery.isError && (
               <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
                 {customerBalanceQuery.error instanceof Error
                   ? customerBalanceQuery.error.message
-                  : 'Unable to fetch customer balance.'}
+                  : t('employee:deliveries.balanceModal.fetchError')}
               </div>
             )}
             {customerBalanceQuery.data && (() => {
@@ -1801,7 +1904,9 @@ export function EmployeeDeliveriesPage() {
               return (
                 <div className="space-y-3 text-xs">
                   <div className="rounded-xl bg-slate-50 p-4">
-                    <p className="text-slate-500">Net Account Balance</p>
+                    <p className="text-slate-500">
+                      {t('employee:deliveries.balanceModal.netAccountBalance')}
+                    </p>
                     <p
                       className={`mt-1 font-mono text-xl font-bold tabular-nums ${
                         signed.tone === 'due'
@@ -1816,13 +1921,17 @@ export function EmployeeDeliveriesPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="rounded-xl border border-slate-200 p-3">
-                      <p className="text-slate-500">Open Bills Due</p>
+                      <p className="text-slate-500">
+                        {t('employee:deliveries.balanceModal.openBillsDue')}
+                      </p>
                       <p className="mt-1 font-mono font-semibold tabular-nums">
                         {formatPaiseToInr(bal.outstandingInvoicesPaise)}
                       </p>
                     </div>
                     <div className="rounded-xl border border-slate-200 p-3">
-                      <p className="text-slate-500">Opening Dues</p>
+                      <p className="text-slate-500">
+                        {t('employee:deliveries.balanceModal.openingDues')}
+                      </p>
                       <p className="mt-1 font-mono font-semibold tabular-nums">
                         {formatPaiseToInr(bal.openingDuesRemainingPaise)}
                       </p>
@@ -1850,14 +1959,14 @@ export function EmployeeDeliveriesPage() {
               if (!parsed.ok || parsed.paise < 1) {
                 setCollectFormError(
                   parsed.ok
-                    ? 'Payment amount must be greater than ₹0.'
+                    ? t('employee:deliveries.feedback.paymentGreaterZero')
                     : parsed.error
                 );
                 return;
               }
               if (collectMethod === 'CHEQUE' && !collectRef.trim()) {
                 setCollectFormError(
-                  'Cheque number / bank reference is required for CHEQUE payments.'
+                  t('employee:deliveries.feedback.chequeRefRequired')
                 );
                 return;
               }
@@ -1874,12 +1983,14 @@ export function EmployeeDeliveriesPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Collect Payment — {collectTarget.customerName}
+                {t('employee:deliveries.collectModal.title', {
+                  name: collectTarget.customerName,
+                })}
               </h3>
               <button
                 type="button"
                 onClick={() => setCollectTarget(null)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -1893,7 +2004,7 @@ export function EmployeeDeliveriesPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Amount (₹) *
+                  {t('employee:deliveries.collectModal.amountLabel')}
                 </label>
                 <input
                   type="text"
@@ -1901,13 +2012,15 @@ export function EmployeeDeliveriesPage() {
                   required
                   value={collectAmountRupees}
                   onChange={(e) => setCollectAmountRupees(e.target.value)}
-                  placeholder="e.g. 500"
+                  placeholder={t(
+                    'employee:deliveries.collectModal.amountPlaceholder'
+                  )}
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 font-mono text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Mode *
+                  {t('employee:deliveries.collectModal.modeLabel')}
                 </label>
                 <select
                   value={collectMethod}
@@ -1916,19 +2029,23 @@ export function EmployeeDeliveriesPage() {
                   }
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
                 >
-                  <option value="CASH">Cash</option>
-                  <option value="UPI">UPI</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
-                  <option value="CHEQUE">Cheque (Cleared)</option>
-                  <option value="OTHER">Other</option>
+                  <option value="CASH">{t('common:paymentMethods.CASH')}</option>
+                  <option value="UPI">{t('common:paymentMethods.UPI')}</option>
+                  <option value="BANK_TRANSFER">
+                    {t('common:paymentMethods.BANK_TRANSFER')}
+                  </option>
+                  <option value="CHEQUE">
+                    {t('employee:deliveries.collectModal.chequeOption')}
+                  </option>
+                  <option value="OTHER">{t('common:paymentMethods.OTHER')}</option>
                 </select>
               </div>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 {collectMethod === 'CHEQUE'
-                  ? 'Cleared Cheque Number / Bank Reference *'
-                  : 'Reference / UPI Ref (optional)'}
+                  ? t('employee:deliveries.collectModal.chequeRefLabel')
+                  : t('employee:deliveries.collectModal.upiRefLabel')}
               </label>
               <input
                 type="text"
@@ -1938,20 +2055,20 @@ export function EmployeeDeliveriesPage() {
                 onChange={(e) => setCollectRef(e.target.value)}
                 placeholder={
                   collectMethod === 'CHEQUE'
-                    ? 'Enter cleared cheque number & bank...'
-                    : 'e.g. UPI transaction ref'
+                    ? t('employee:deliveries.collectModal.chequeRefPlaceholder')
+                    : t('employee:deliveries.collectModal.upiRefPlaceholder')
                 }
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
               />
               {collectMethod === 'CHEQUE' && (
                 <p className="mt-1 text-[11px] text-amber-800">
-                  Cleared-cheque-only: record cheque payments only after bank clearance.
+                  {t('employee:deliveries.collectModal.chequeHint')}
                 </p>
               )}
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Notes (optional)
+                {t('employee:deliveries.collectModal.notesLabel')}
               </label>
               <input
                 type="text"
@@ -1967,7 +2084,7 @@ export function EmployeeDeliveriesPage() {
                 onClick={() => setCollectTarget(null)}
                 className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
@@ -1975,8 +2092,8 @@ export function EmployeeDeliveriesPage() {
                 className="min-h-[44px] rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
               >
                 {collectPaymentMutation.isPending
-                  ? 'Saving...'
-                  : 'Record Payment'}
+                  ? t('common:actions.saving')
+                  : t('employee:deliveries.collectModal.recordPaymentBtn')}
               </button>
             </div>
           </form>

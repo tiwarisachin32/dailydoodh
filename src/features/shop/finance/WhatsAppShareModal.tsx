@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LoadingState } from '../../../components/LoadingState';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
@@ -55,6 +56,7 @@ export function WhatsAppShareModal({
   target,
   onClose,
 }: WhatsAppShareModalProps) {
+  const { t } = useTranslation(['finance', 'common']);
   const prepareQuery = useQuery({
     queryKey: [
       'whatsapp-share-prepare',
@@ -121,13 +123,13 @@ export function WhatsAppShareModal({
       } else {
         setActionNotice({
           type: 'error',
-          text: 'Clipboard access is unavailable in this browser. Select and copy the message text manually.',
+          text: t('finance:shared.whatsappModal.notices.clipboardUnavailable'),
         });
       }
     } catch {
       setActionNotice({
         type: 'error',
-        text: 'Unable to copy automatically. Select and copy the message text manually.',
+        text: t('finance:shared.whatsappModal.notices.copyFailed'),
       });
     }
   };
@@ -146,7 +148,9 @@ export function WhatsAppShareModal({
       financeApi.triggerPdfBlobDownload(blob, filename);
       setActionNotice({
         type: 'info',
-        text: `Downloaded ${filename}. You can now attach it manually inside WhatsApp.`,
+        text: t('finance:shared.whatsappModal.notices.downloadedManualAttach', {
+          filename,
+        }),
       });
     } catch (err) {
       setActionNotice({
@@ -154,7 +158,7 @@ export function WhatsAppShareModal({
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to download the PDF document.',
+            : t('finance:shared.whatsappModal.notices.pdfDownloadError'),
       });
     } finally {
       setIsDownloadingPdf(false);
@@ -185,7 +189,7 @@ export function WhatsAppShareModal({
       } else {
         setActionNotice({
           type: 'info',
-          text: 'Your browser does not support direct PDF file sharing. Download the PDF below and attach it manually in WhatsApp.',
+          text: t('finance:shared.whatsappModal.notices.directShareUnsupported'),
         });
       }
     } catch (err) {
@@ -198,7 +202,7 @@ export function WhatsAppShareModal({
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Direct PDF sharing is unavailable on this device/browser. Please download the PDF and attach it manually in WhatsApp.',
+            : t('finance:shared.whatsappModal.notices.directShareUnavailable'),
       });
     } finally {
       setIsSharingFile(false);
@@ -214,7 +218,7 @@ export function WhatsAppShareModal({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/55 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={target.titleHint ?? 'Share via WhatsApp'}
+      aria-label={target.titleHint ?? t('finance:shared.whatsappModal.titleFallback')}
     >
       <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden">
         {/* Header */}
@@ -225,17 +229,19 @@ export function WhatsAppShareModal({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-semibold text-slate-900 truncate">
-                {share?.document.title ?? target.titleHint ?? 'Share via WhatsApp'}
+                {share?.document.title ??
+                  target.titleHint ??
+                  t('finance:shared.whatsappModal.titleFallback')}
               </h3>
               <p className="text-xs text-slate-500 truncate">
-                Preview message before opening WhatsApp
+                {t('finance:shared.whatsappModal.subtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close WhatsApp share modal"
+            aria-label={t('finance:shared.whatsappModal.closeAria')}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/70 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -245,7 +251,7 @@ export function WhatsAppShareModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {prepareQuery.isLoading && (
-            <LoadingState label="Preparing authoritative balances and message preview" />
+            <LoadingState label={t('finance:shared.whatsappModal.loading')} />
           )}
 
           {prepareQuery.isError && (
@@ -253,11 +259,13 @@ export function WhatsAppShareModal({
               <div className="flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-red-700" />
                 <div className="space-y-1">
-                  <p className="font-semibold">Unable to prepare WhatsApp share</p>
+                  <p className="font-semibold">
+                    {t('finance:shared.whatsappModal.loadErrorTitle')}
+                  </p>
                   <p>
                     {prepareQuery.error instanceof Error
                       ? prepareQuery.error.message
-                      : 'Please try again.'}
+                      : t('finance:shared.whatsappModal.loadErrorFallback')}
                   </p>
                 </div>
               </div>
@@ -267,7 +275,7 @@ export function WhatsAppShareModal({
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>Retry</span>
+                <span>{t('common:actions.retry')}</span>
               </button>
             </div>
           )}
@@ -288,16 +296,20 @@ export function WhatsAppShareModal({
                   <div className="text-right">
                     <p className="inline-flex items-center gap-1 font-mono font-semibold text-slate-800">
                       <Phone className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-                      <span>{share.phone.raw || 'No phone saved'}</span>
+                      <span>
+                        {share.phone.raw || t('finance:shared.whatsappModal.noPhoneSaved')}
+                      </span>
                     </p>
                     <p className="text-[11px] text-slate-500">
                       {share.phone.valid
-                        ? `wa.me/${share.phone.internationalNumber} (${
-                            share.phone.sourceField === 'whatsappNumber'
-                              ? 'WhatsApp #'
-                              : 'Mobile #'
-                          })`
-                        : 'Invalid or missing phone'}
+                        ? t('finance:shared.whatsappModal.phoneMeta', {
+                            number: share.phone.internationalNumber,
+                            source:
+                              share.phone.sourceField === 'whatsappNumber'
+                                ? t('finance:shared.whatsappModal.sourceWhatsapp')
+                                : t('finance:shared.whatsappModal.sourceMobile'),
+                          })
+                        : t('finance:shared.whatsappModal.invalidPhone')}
                     </p>
                   </div>
                 </div>
@@ -307,8 +319,8 @@ export function WhatsAppShareModal({
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                     <span>
                       {share.phone.error ??
-                        'Customer phone number is invalid for WhatsApp sharing.'}{' '}
-                      Update the customer profile mobile/WhatsApp number first.
+                        t('finance:shared.whatsappModal.phoneErrorDefault')}{' '}
+                      {t('finance:shared.whatsappModal.phoneUpdateHint')}
                     </span>
                   </div>
                 )}
@@ -318,7 +330,9 @@ export function WhatsAppShareModal({
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                 {share.amountsSummary.originalInvoiceAmountPaise !== null && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-[11px] text-slate-500">Original Bill Amount</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:shared.whatsappModal.cards.originalBillAmount')}
+                    </p>
                     <p className="mt-1 font-mono font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(
                         share.amountsSummary.originalInvoiceAmountPaise
@@ -329,7 +343,9 @@ export function WhatsAppShareModal({
 
                 {share.amountsSummary.invoiceRemainingAmountPaise !== null && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-[11px] text-slate-500">Remaining on Bill</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:shared.whatsappModal.cards.remainingOnBill')}
+                    </p>
                     <p className="mt-1 font-mono font-bold text-slate-900 tabular-nums">
                       {formatPaiseToInr(
                         share.amountsSummary.invoiceRemainingAmountPaise
@@ -340,7 +356,9 @@ export function WhatsAppShareModal({
 
                 {share.amountsSummary.paymentAmountPaise !== null && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-[11px] text-slate-500">Payment Received</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:shared.whatsappModal.cards.paymentReceived')}
+                    </p>
                     <p className="mt-1 font-mono font-bold text-emerald-700 tabular-nums">
                       {formatPaiseToInr(share.amountsSummary.paymentAmountPaise)}
                     </p>
@@ -349,7 +367,9 @@ export function WhatsAppShareModal({
 
                 {share.amountsSummary.refundAmountPaise !== null && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-[11px] text-slate-500">Refund Amount</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:shared.whatsappModal.cards.refundAmount')}
+                    </p>
                     <p className="mt-1 font-mono font-bold text-amber-800 tabular-nums">
                       {formatPaiseToInr(share.amountsSummary.refundAmountPaise)}
                     </p>
@@ -358,7 +378,9 @@ export function WhatsAppShareModal({
 
                 {share.amountsSummary.statementOpeningBalancePaise != null && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-[11px] text-slate-500">Period Opening</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:shared.whatsappModal.cards.periodOpening')}
+                    </p>
                     <p className="mt-1 font-mono font-bold text-slate-900 tabular-nums">
                       {
                         formatSignedPaiseAccountLabel(
@@ -371,7 +393,9 @@ export function WhatsAppShareModal({
 
                 {share.amountsSummary.statementClosingBalancePaise != null && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-[11px] text-slate-500">Period Closing</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:shared.whatsappModal.cards.periodClosing')}
+                    </p>
                     <p className="mt-1 font-mono font-bold text-slate-900 tabular-nums">
                       {
                         formatSignedPaiseAccountLabel(
@@ -385,7 +409,7 @@ export function WhatsAppShareModal({
                 {netLabel && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3">
                     <p className="text-[11px] text-slate-500">
-                      Current Customer Balance
+                      {t('finance:shared.whatsappModal.cards.currentCustomerBalance')}
                     </p>
                     <p
                       className={`mt-1 font-mono font-bold tabular-nums ${
@@ -403,7 +427,9 @@ export function WhatsAppShareModal({
 
                 {share.amountsSummary.unappliedAdvancePaise > 0 && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-[11px] text-slate-500">Available Advance</p>
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:shared.whatsappModal.cards.availableAdvance')}
+                    </p>
                     <p className="mt-1 font-mono font-bold text-emerald-700 tabular-nums">
                       {formatPaiseToInr(
                         share.amountsSummary.unappliedAdvancePaise
@@ -420,7 +446,7 @@ export function WhatsAppShareModal({
                     htmlFor="whatsapp-share-message-preview"
                     className="block text-xs font-semibold text-slate-800"
                   >
-                    Message Preview (editable before opening WhatsApp)
+                    {t('finance:shared.whatsappModal.messagePreviewLabel')}
                   </label>
                   <button
                     type="button"
@@ -428,7 +454,7 @@ export function WhatsAppShareModal({
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                    <span>Reset Message</span>
+                    <span>{t('finance:shared.whatsappModal.resetMessage')}</span>
                   </button>
                 </div>
                 <textarea
@@ -450,10 +476,10 @@ export function WhatsAppShareModal({
                       aria-hidden="true"
                     />
                     <p>
-                      WhatsApp deep links open with your message pre-filled, but cannot attach PDF files automatically.{' '}
+                      {t('finance:shared.whatsappModal.pdfGuidanceBase')}{' '}
                       {supportsWebShareFiles
-                        ? 'Use Share PDF via Device on supported mobile/desktop browsers, or download the PDF and attach it manually in WhatsApp.'
-                        : 'Download the PDF first and attach it manually inside the WhatsApp chat.'}
+                        ? t('finance:shared.whatsappModal.pdfGuidanceWebShare')
+                        : t('finance:shared.whatsappModal.pdfGuidanceManual')}
                     </p>
                   </div>
 
@@ -466,7 +492,9 @@ export function WhatsAppShareModal({
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
                       <span>
-                        {isDownloadingPdf ? 'Downloading PDF...' : 'Download PDF'}
+                        {isDownloadingPdf
+                          ? t('finance:shared.whatsappModal.downloadingPdf')
+                          : t('finance:shared.whatsappModal.downloadPdf')}
                       </span>
                     </button>
 
@@ -480,8 +508,8 @@ export function WhatsAppShareModal({
                         <Share2 className="h-4 w-4" aria-hidden="true" />
                         <span>
                           {isSharingFile
-                            ? 'Preparing PDF...'
-                            : 'Share PDF via Device'}
+                            ? t('finance:shared.whatsappModal.preparingPdf')
+                            : t('finance:shared.whatsappModal.sharePdfViaDevice')}
                         </span>
                       </button>
                     )}
@@ -512,7 +540,7 @@ export function WhatsAppShareModal({
             onClick={onClose}
             className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
-            Close
+            {t('common:actions.close')}
           </button>
 
           {share && (
@@ -526,12 +554,12 @@ export function WhatsAppShareModal({
                 {copied ? (
                   <>
                     <Check className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                    <span>Copied</span>
+                    <span>{t('finance:shared.whatsappModal.copied')}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-4 w-4" aria-hidden="true" />
-                    <span>Copy Message</span>
+                    <span>{t('finance:shared.whatsappModal.copyMessage')}</span>
                   </>
                 )}
               </button>
@@ -544,7 +572,7 @@ export function WhatsAppShareModal({
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>Open WhatsApp</span>
+                  <span>{t('finance:shared.whatsappModal.openWhatsApp')}</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               ) : (
@@ -554,7 +582,7 @@ export function WhatsAppShareModal({
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-300 px-4 text-xs font-semibold text-slate-600 cursor-not-allowed"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>Open WhatsApp</span>
+                  <span>{t('finance:shared.whatsappModal.openWhatsApp')}</span>
                 </button>
               )}
             </div>

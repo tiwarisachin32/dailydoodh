@@ -1,18 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
 import { customerApi } from '../../services/customerApi';
 import type { CustomerRecord } from '../../types/api';
 import { getTodayIstIsoDate } from '../../utils/formatters';
 
 const DEACTIVATION_REASONS = [
-  'Relocated',
-  'Stopped purchasing milk',
-  'Changed milk supplier',
-  'Service discontinued',
-  'Other',
-];
+  { key: 'relocated', apiValue: 'Relocated' },
+  { key: 'stoppedMilk', apiValue: 'Stopped purchasing milk' },
+  { key: 'changedSupplier', apiValue: 'Changed milk supplier' },
+  { key: 'discontinued', apiValue: 'Service discontinued' },
+  { key: 'other', apiValue: 'Other' },
+] as const;
 
 interface CustomerDeactivateModalProps {
   customer: CustomerRecord;
@@ -25,8 +26,11 @@ export function CustomerDeactivateModal({
   onClose,
   onSuccess,
 }: CustomerDeactivateModalProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
-  const [selectedReason, setSelectedReason] = useState(DEACTIVATION_REASONS[0]);
+  const [selectedReasonKey, setSelectedReasonKey] = useState<string>(
+    DEACTIVATION_REASONS[0].key
+  );
   const [customReason, setCustomReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -34,10 +38,13 @@ export function CustomerDeactivateModal({
 
   const mutation = useMutation({
     mutationFn: async () => {
+      const matched = DEACTIVATION_REASONS.find(
+        (r) => r.key === selectedReasonKey
+      );
       const reason =
-        selectedReason === 'Other'
+        selectedReasonKey === 'other'
           ? customReason.trim() || 'Other'
-          : selectedReason;
+          : matched?.apiValue ?? 'Other';
       return customerApi.updateStatus(customer._id, {
         status: 'INACTIVE',
         reason,
@@ -63,7 +70,7 @@ export function CustomerDeactivateModal({
       setErrorMsg(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to deactivate customer.'
+          : t('shop:customers.deactivate.error')
       );
     },
   });
@@ -87,12 +94,12 @@ export function CustomerDeactivateModal({
             id="deactivate-customer-title"
             className="text-base font-semibold text-slate-900"
           >
-            Deactivate Customer
+            {t('shop:customers.deactivate.title')}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -108,11 +115,11 @@ export function CustomerDeactivateModal({
               </span>
             </p>
             <p className="text-xs text-slate-600">
-              Current Status:{' '}
+              {t('shop:customers.deactivate.currentStatus')}{' '}
               <span className="font-semibold text-slate-900">
-                {customer.status}
-              </span>{' '}
-              · Effective Date (IST):{' '}
+                {t(`common:status.${customer.status}`)}
+              </span>
+              {t('shop:customers.deactivate.effectiveDate')}{' '}
               <span className="font-mono font-semibold text-slate-900">
                 {effectiveDate}
               </span>
@@ -123,16 +130,12 @@ export function CustomerDeactivateModal({
             <div className="flex items-start gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
               <p className="font-semibold">
-                Future milk deliveries will stop immediately for this customer.
+                {t('shop:customers.deactivate.warningTitle')}
               </p>
             </div>
             <div className="flex items-start gap-2 text-emerald-900">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" />
-              <p>
-                All historical records, assignment history, and opening balances
-                will remain preserved, and 1 customer subscription slot will be
-                released.
-              </p>
+              <p>{t('shop:customers.deactivate.preserveInfo')}</p>
             </div>
           </div>
 
@@ -141,36 +144,38 @@ export function CustomerDeactivateModal({
               htmlFor="deactivate-reason"
               className="block text-xs font-medium text-slate-700 mb-1"
             >
-              Reason for Deactivation
+              {t('shop:customers.deactivate.reasonLabel')}
             </label>
             <select
               id="deactivate-reason"
-              value={selectedReason}
-              onChange={(e) => setSelectedReason(e.target.value)}
+              value={selectedReasonKey}
+              onChange={(e) => setSelectedReasonKey(e.target.value)}
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
             >
               {DEACTIVATION_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
+                <option key={r.key} value={r.key}>
+                  {t(`shop:customers.deactivate.reasons.${r.key}`)}
                 </option>
               ))}
             </select>
           </div>
 
-          {selectedReason === 'Other' && (
+          {selectedReasonKey === 'other' && (
             <div>
               <label
                 htmlFor="deactivate-custom-reason"
                 className="block text-xs font-medium text-slate-700 mb-1"
               >
-                Optional Details
+                {t('shop:customers.deactivate.optionalDetailsLabel')}
               </label>
               <input
                 id="deactivate-custom-reason"
                 type="text"
                 value={customReason}
                 onChange={(e) => setCustomReason(e.target.value)}
-                placeholder="Enter reason"
+                placeholder={t(
+                  'shop:customers.deactivate.optionalDetailsPlaceholder'
+                )}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -191,14 +196,16 @@ export function CustomerDeactivateModal({
               onClick={onClose}
               className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
               className="min-h-[44px] rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60 cursor-pointer"
             >
-              {mutation.isPending ? 'Deactivating...' : 'Confirm Deactivate'}
+              {mutation.isPending
+                ? t('shop:customers.deactivate.deactivating')
+                : t('shop:customers.deactivate.confirmDeactivate')}
             </button>
           </div>
         </form>

@@ -133,4 +133,9 @@ export const env = {
     3,
     Math.max(1, parsePositiveInt(process.env.BULK_DOWNLOAD_CONCURRENCY_PER_SHOP, 1))
   ),
+  bulkDownloadConcurrencyGlobal: Math.min(
+    6,
+    Math.max(1, parsePositiveInt(process.env.BULK_DOWNLOAD_CONCURRENCY_GLOBAL, 2))
+  ),
 };
+

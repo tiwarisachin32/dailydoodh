@@ -11,6 +11,7 @@ import {
   UserMinus,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -30,7 +31,10 @@ import {
   getTodayIstIsoDate,
 } from '../../utils/formatters';
 
-function getEventBadgeStyle(eventType: OperationsCalendarEventType): {
+function getEventBadgeStyle(
+  eventType: OperationsCalendarEventType,
+  t: (key: string) => string
+): {
   label: string;
   classes: string;
   Icon: typeof Palmtree;
@@ -38,43 +42,43 @@ function getEventBadgeStyle(eventType: OperationsCalendarEventType): {
   switch (eventType) {
     case 'VACATION':
       return {
-        label: 'Vacation',
+        label: t('shop:operations.calendar.eventTypes.VACATION'),
         classes: 'border-amber-200 bg-amber-50 text-amber-900',
         Icon: Palmtree,
       };
     case 'SKIP_DELIVERY':
       return {
-        label: 'Skip',
+        label: t('shop:operations.calendar.eventTypes.SKIP_DELIVERY'),
         classes: 'border-slate-300 bg-slate-100 text-slate-800',
         Icon: CalendarOff,
       };
     case 'QUANTITY_OVERRIDE':
       return {
-        label: 'Qty Override',
+        label: t('shop:operations.calendar.eventTypes.QUANTITY_OVERRIDE'),
         classes: 'border-sky-200 bg-sky-50 text-sky-900',
         Icon: SlidersHorizontal,
       };
     case 'EXTRA_REQUIREMENT':
       return {
-        label: 'Planned Extra',
+        label: t('shop:operations.calendar.eventTypes.EXTRA_REQUIREMENT'),
         classes: 'border-emerald-200 bg-emerald-50 text-emerald-900',
         Icon: Plus,
       };
     case 'EMPLOYEE_LEAVE':
       return {
-        label: 'Staff Leave',
+        label: t('shop:operations.calendar.eventTypes.EMPLOYEE_LEAVE'),
         classes: 'border-red-200 bg-red-50 text-red-900',
         Icon: UserMinus,
       };
     case 'TEMPORARY_COVERAGE':
       return {
-        label: 'Temp Coverage',
+        label: t('shop:operations.calendar.eventTypes.TEMPORARY_COVERAGE'),
         classes: 'border-teal-200 bg-teal-50 text-teal-900',
         Icon: UserCheck,
       };
     case 'SHOP_HOLIDAY':
       return {
-        label: 'Shop Holiday',
+        label: t('shop:operations.calendar.eventTypes.SHOP_HOLIDAY'),
         classes: 'border-amber-300 bg-amber-100 text-amber-950',
         Icon: CalendarOff,
       };
@@ -87,7 +91,18 @@ function shiftMonth(month: string, delta: number): string {
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+const GRID_WEEKDAYS: Array<'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN'> = [
+  'MON',
+  'TUE',
+  'WED',
+  'THU',
+  'FRI',
+  'SAT',
+  'SUN',
+];
+
 export function OperationsCalendarPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const todayIst = getTodayIstIsoDate();
   const [viewMode, setViewMode] = useState<'MONTH' | 'WEEK'>('MONTH');
   const [month, setMonth] = useState(getCurrentIstMonth());
@@ -195,7 +210,7 @@ export function OperationsCalendarPage() {
   };
 
   return (
-    <AppShell title="Operations Calendar">
+    <AppShell title={t('shop:operations.calendar.pageTitle')}>
       <div className="space-y-5">
         {/* Controls */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
@@ -204,12 +219,11 @@ export function OperationsCalendarPage() {
               <div className="flex items-center gap-2">
                 <CalendarDays className="h-4 w-4 text-teal-700" aria-hidden="true" />
                 <h2 className="text-base font-semibold text-slate-900">
-                  Unified Operations Calendar
+                  {t('shop:operations.calendar.headerTitle')}
                 </h2>
               </div>
               <p className="mt-0.5 text-xs text-slate-600">
-                Customer vacations, skips, quantity overrides, planned extras, employee leaves,
-                temporary coverage, and shop holidays in one schedule view.
+                {t('shop:operations.calendar.headerSubtitle')}
               </p>
             </div>
 
@@ -224,7 +238,7 @@ export function OperationsCalendarPage() {
                       : 'text-slate-600'
                   }`}
                 >
-                  Monthly
+                  {t('shop:operations.calendar.monthly')}
                 </button>
                 <button
                   type="button"
@@ -235,7 +249,7 @@ export function OperationsCalendarPage() {
                       : 'text-slate-600'
                   }`}
                 >
-                  Weekly
+                  {t('shop:operations.calendar.weekly')}
                 </button>
               </div>
 
@@ -243,7 +257,7 @@ export function OperationsCalendarPage() {
                 <button
                   type="button"
                   onClick={navigatePrev}
-                  aria-label="Previous period"
+                  aria-label={t('shop:operations.calendar.prevPeriodAria')}
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -253,12 +267,12 @@ export function OperationsCalendarPage() {
                   onClick={navigateToday}
                   className="min-h-[36px] rounded-xl border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                 >
-                  Today
+                  {t('shop:operations.calendar.today')}
                 </button>
                 <button
                   type="button"
                   onClick={navigateNext}
-                  aria-label="Next period"
+                  aria-label={t('shop:operations.calendar.nextPeriodAria')}
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -268,7 +282,7 @@ export function OperationsCalendarPage() {
               {viewMode === 'MONTH' && (
                 <input
                   type="month"
-                  aria-label="Select month"
+                  aria-label={t('shop:operations.calendar.selectMonthAria')}
                   value={month}
                   onChange={(e) => {
                     setMonth(e.target.value);
@@ -282,30 +296,48 @@ export function OperationsCalendarPage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <select
-              aria-label="Filter calendar by event type"
+              aria-label={t('shop:operations.calendar.filterEventTypeAria')}
               value={eventTypeFilter}
               onChange={(e) =>
                 setEventTypeFilter(e.target.value as 'ALL' | OperationsCalendarEventType)
               }
               className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
             >
-              <option value="ALL">All Operational Events</option>
-              <option value="VACATION">Customer Vacations</option>
-              <option value="SKIP_DELIVERY">Customer Skips</option>
-              <option value="QUANTITY_OVERRIDE">Quantity Overrides</option>
-              <option value="EXTRA_REQUIREMENT">Planned Extras</option>
-              <option value="EMPLOYEE_LEAVE">Employee Leaves</option>
-              <option value="TEMPORARY_COVERAGE">Temporary Coverage</option>
-              <option value="SHOP_HOLIDAY">Shop Holidays</option>
+              <option value="ALL">
+                {t('shop:operations.calendar.allEvents')}
+              </option>
+              <option value="VACATION">
+                {t('shop:operations.calendar.filterOptions.VACATION')}
+              </option>
+              <option value="SKIP_DELIVERY">
+                {t('shop:operations.calendar.filterOptions.SKIP_DELIVERY')}
+              </option>
+              <option value="QUANTITY_OVERRIDE">
+                {t('shop:operations.calendar.filterOptions.QUANTITY_OVERRIDE')}
+              </option>
+              <option value="EXTRA_REQUIREMENT">
+                {t('shop:operations.calendar.filterOptions.EXTRA_REQUIREMENT')}
+              </option>
+              <option value="EMPLOYEE_LEAVE">
+                {t('shop:operations.calendar.filterOptions.EMPLOYEE_LEAVE')}
+              </option>
+              <option value="TEMPORARY_COVERAGE">
+                {t('shop:operations.calendar.filterOptions.TEMPORARY_COVERAGE')}
+              </option>
+              <option value="SHOP_HOLIDAY">
+                {t('shop:operations.calendar.filterOptions.SHOP_HOLIDAY')}
+              </option>
             </select>
 
             <select
-              aria-label="Filter calendar by employee"
+              aria-label={t('shop:operations.calendar.filterEmployeeAria')}
               value={employeeIdFilter}
               onChange={(e) => setEmployeeIdFilter(e.target.value)}
               className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
             >
-              <option value="">All Employees</option>
+              <option value="">
+                {t('shop:operations.calendar.allEmployees')}
+              </option>
               {(employeesQuery.data?.items ?? []).map((emp) => (
                 <option key={emp._id} value={emp._id}>
                   {emp.employeeCode} · {emp.fullName}
@@ -314,12 +346,12 @@ export function OperationsCalendarPage() {
             </select>
 
             <select
-              aria-label="Filter calendar by route"
+              aria-label={t('shop:operations.calendar.filterRouteAria')}
               value={routeIdFilter}
               onChange={(e) => setRouteIdFilter(e.target.value)}
               className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
             >
-              <option value="">All Routes</option>
+              <option value="">{t('shop:operations.calendar.allRoutes')}</option>
               {(routesQuery.data ?? []).map((rt) => (
                 <option key={rt._id} value={rt._id}>
                   {rt.routeCode} · {rt.routeName}
@@ -329,13 +361,15 @@ export function OperationsCalendarPage() {
           </div>
         </section>
 
-        {calendarQuery.isLoading && <LoadingState label="Loading operations calendar" />}
+        {calendarQuery.isLoading && (
+          <LoadingState label={t('shop:operations.calendar.loading')} />
+        )}
 
         {calendarQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {calendarQuery.error instanceof Error
               ? calendarQuery.error.message
-              : 'Unable to load operations calendar.'}
+              : t('shop:operations.calendar.loadError')}
           </div>
         )}
 
@@ -347,14 +381,18 @@ export function OperationsCalendarPage() {
                 <span className="font-mono font-semibold">
                   {calendarQuery.data.startDate} → {calendarQuery.data.endDate}
                 </span>
-                <span>{calendarQuery.data.events.length} scheduled item(s)</span>
+                <span>
+                  {t('shop:operations.calendar.scheduledItemsCount', {
+                    count: calendarQuery.data.events.length,
+                  })}
+                </span>
               </div>
 
               {viewMode === 'MONTH' && (
                 <div className="hidden md:grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-slate-500">
-                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+                  {GRID_WEEKDAYS.map((d) => (
                     <div key={d} className="py-1">
-                      {d}
+                      {t(`common:weekdaysShort.${d}`)}
                     </div>
                   ))}
                 </div>
@@ -393,13 +431,15 @@ export function OperationsCalendarPage() {
                           {day.date.slice(8)}
                         </span>
                         <span className="text-[10px] font-medium text-slate-500">
-                          {day.weekday.slice(0, 3)}
+                          {t(
+                            `common:weekdaysShort.${day.weekday.slice(0, 3) as 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN'}`
+                          )}
                         </span>
                       </div>
 
                       <div className="space-y-1">
                         {day.events.slice(0, 3).map((ev) => {
-                          const meta = getEventBadgeStyle(ev.eventType);
+                          const meta = getEventBadgeStyle(ev.eventType, t);
                           const Icon = meta.Icon;
                           return (
                             <div
@@ -414,7 +454,9 @@ export function OperationsCalendarPage() {
                         })}
                         {day.events.length > 3 && (
                           <p className="text-[10px] font-semibold text-teal-700">
-                            +{day.events.length - 3} more
+                            {t('shop:operations.calendar.moreCount', {
+                              count: day.events.length - 3,
+                            })}
                           </p>
                         )}
                       </div>
@@ -429,33 +471,41 @@ export function OperationsCalendarPage() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="font-mono text-xs font-semibold text-teal-700">
-                    SELECTED DATE · {selectedDate}
+                    {t('shop:operations.calendar.drawer.selectedDateLabel', {
+                      date: selectedDate,
+                    })}
                   </p>
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Day Operational Summary
+                    {t('shop:operations.calendar.drawer.title')}
                   </h3>
                 </div>
                 <Link
                   to="/shop/deliveries"
                   className="text-xs font-semibold text-teal-700 hover:underline whitespace-nowrap"
                 >
-                  Open Deliveries →
+                  {t('shop:operations.calendar.drawer.openDeliveriesLink')}
                 </Link>
               </div>
 
-              {summaryQuery.isLoading && <LoadingState label="Loading day summary" />}
+              {summaryQuery.isLoading && (
+                <LoadingState label={t('shop:operations.calendar.drawer.loading')} />
+              )}
 
               {summaryQuery.data && (
                 <>
                   <div className="grid grid-cols-2 gap-2.5 text-xs">
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[11px] text-slate-500">Expected Total</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('shop:operations.calendar.drawer.expectedTotal')}
+                      </p>
                       <p className="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
                         {formatUnitTotalsSummary(summaryQuery.data.forecast.totalsByUnit)}
                       </p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-[11px] text-slate-500">Customers / Lines</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('shop:operations.calendar.drawer.customersLines')}
+                      </p>
                       <p className="mt-1 font-mono text-sm font-bold text-teal-800 tabular-nums">
                         {summaryQuery.data.forecast.scheduledCustomersCount} /{' '}
                         {summaryQuery.data.forecast.expectedDeliveryLinesCount}
@@ -465,33 +515,50 @@ export function OperationsCalendarPage() {
 
                   {summaryQuery.data.forecast.phase5Summary && (
                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs space-y-1">
-                      <p className="font-semibold text-slate-800">Phase 5 Adjustments</p>
-                      <p className="font-mono text-[11px] text-slate-700 tabular-nums">
-                        Suppressed: {summaryQuery.data.forecast.phase5Summary.suppressedOccurrencesCount}{' '}
-                        · Qty Overrides:{' '}
-                        {summaryQuery.data.forecast.phase5Summary.quantityOverrideLinesCount} ·
-                        Extras: {summaryQuery.data.forecast.phase5Summary.plannedExtraLinesCount}
+                      <p className="font-semibold text-slate-800">
+                        {t('shop:operations.calendar.drawer.phase5Title')}
                       </p>
                       <p className="font-mono text-[11px] text-slate-700 tabular-nums">
-                        Staff on Leave: {summaryQuery.data.forecast.phase5Summary.employeesOnLeaveCount}{' '}
-                        · Temp Coverage:{' '}
-                        {summaryQuery.data.forecast.phase5Summary.temporaryCoverageLinesCount}
+                        {t('shop:operations.calendar.drawer.phase5Line1', {
+                          suppressed:
+                            summaryQuery.data.forecast.phase5Summary
+                              .suppressedOccurrencesCount,
+                          overrides:
+                            summaryQuery.data.forecast.phase5Summary
+                              .quantityOverrideLinesCount,
+                          extras:
+                            summaryQuery.data.forecast.phase5Summary
+                              .plannedExtraLinesCount,
+                        })}
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-700 tabular-nums">
+                        {t('shop:operations.calendar.drawer.phase5Line2', {
+                          leave:
+                            summaryQuery.data.forecast.phase5Summary
+                              .employeesOnLeaveCount,
+                          coverage:
+                            summaryQuery.data.forecast.phase5Summary
+                              .temporaryCoverageLinesCount,
+                        })}
                       </p>
                     </div>
                   )}
 
                   <div className="space-y-2">
                     <p className="text-xs font-semibold text-slate-800">
-                      Events on {selectedDate} ({summaryQuery.data.events.length})
+                      {t('shop:operations.calendar.drawer.eventsTitle', {
+                        date: selectedDate,
+                        count: summaryQuery.data.events.length,
+                      })}
                     </p>
                     {summaryQuery.data.events.length === 0 ? (
                       <p className="text-xs text-slate-500">
-                        No operational exceptions, leaves, or holidays on this date.
+                        {t('shop:operations.calendar.drawer.noEvents')}
                       </p>
                     ) : (
                       <div className="space-y-2 max-h-[360px] overflow-y-auto">
                         {summaryQuery.data.events.map((ev) => {
-                          const meta = getEventBadgeStyle(ev.eventType);
+                          const meta = getEventBadgeStyle(ev.eventType, t);
                           const Icon = meta.Icon;
                           return (
                             <Link

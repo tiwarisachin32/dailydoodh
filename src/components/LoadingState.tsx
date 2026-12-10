@@ -1,6 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import { DailyDoodhLogo } from './DailyDoodhLogo';
 
-export function LoadingState({ label = 'Loading...' }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const { t } = useTranslation('common');
+  const displayLabel = label ?? t('actions.loading');
+
   return (
     <div
       className="rounded-2xl border border-slate-200 bg-white p-6"
@@ -9,7 +13,7 @@ export function LoadingState({ label = 'Loading...' }: { label?: string }) {
     >
       <div className="mb-4 flex items-center gap-2.5">
         <DailyDoodhLogo variant="icon" size="sm" alt="DailyDoodh" />
-        <span className="text-xs font-medium text-[#193E52]">{label}</span>
+        <span className="text-xs font-medium text-[#193E52]">{displayLabel}</span>
       </div>
       <div className="space-y-3 animate-pulse">
         <div className="h-5 w-44 rounded bg-slate-200" />

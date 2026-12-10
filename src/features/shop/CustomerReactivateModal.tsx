@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
 import { customerApi } from '../../services/customerApi';
 import { customerSubscriptionApi } from '../../services/customerSubscriptionApi';
@@ -33,6 +34,7 @@ export function CustomerReactivateModal({
   onClose,
   onSuccess,
 }: CustomerReactivateModalProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
   const [mobile, setMobile] = useState(customer.mobile);
   const [whatsappNumber, setWhatsappNumber] = useState(
@@ -44,7 +46,9 @@ export function CustomerReactivateModal({
     customer.assignedEmployeeId ?? ''
   );
   const [routeId, setRouteId] = useState(customer.routeId ?? '');
-  const [reason, setReason] = useState('Customer resumed milk service');
+  const [reason, setReason] = useState(() =>
+    t('shop:customers.reactivate.defaultReason')
+  );
   const [subscriptionRestartDecision, setSubscriptionRestartDecision] = useState<
     'CONFIRM_RESTART' | 'PAUSE_ON_REACTIVATE' | ''
   >('');
@@ -68,7 +72,7 @@ export function CustomerReactivateModal({
     mutationFn: () => {
       if (requiresDecision && !subscriptionRestartDecision) {
         throw new Error(
-          'Select whether active subscriptions should restart from today or be paused on reactivation.'
+          t('shop:customers.reactivate.validationDecisionRequired')
         );
       }
       return customerApi.updateStatus(customer._id, {
@@ -118,7 +122,7 @@ export function CustomerReactivateModal({
       setErrorMsg(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to reactivate customer.'
+          : t('shop:customers.reactivate.error')
       );
     },
   });
@@ -145,17 +149,19 @@ export function CustomerReactivateModal({
                 id="reactivate-customer-title"
                 className="text-base font-semibold text-slate-900"
               >
-                Reactivate {customer.customerCode}
+                {t('shop:customers.reactivate.title', {
+                  code: customer.customerCode,
+                })}
               </h2>
               <p className="text-xs text-slate-500">
-                Preserves original customer ID, history & opening balance
+                {t('shop:customers.reactivate.subtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -175,15 +181,18 @@ export function CustomerReactivateModal({
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                   <p>
-                    No customer slots available ({usage.activeOrPausedCustomers}{' '}
-                    / {usage.customerLimit} used). Upgrade your subscription or
-                    deactivate another customer before reactivating.
+                    {t('shop:customers.reactivate.noSlotsAvailable', {
+                      used: usage.activeOrPausedCustomers,
+                      limit: usage.customerLimit,
+                    })}
                   </p>
                 </div>
               ) : (
                 <p>
-                  Reactivating uses 1 customer slot ({usage.remainingCustomerSlots}{' '}
-                  of {usage.customerLimit} slots remaining).
+                  {t('shop:customers.reactivate.slotUsageNotice', {
+                    remaining: usage.remainingCustomerSlots,
+                    limit: usage.customerLimit,
+                  })}
                 </p>
               )}
             </div>
@@ -191,10 +200,13 @@ export function CustomerReactivateModal({
 
           {customer.openingBalanceType !== 'NONE' && (
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700">
-              Preserved Opening Balance:{' '}
+              {t('shop:customers.reactivate.preservedOpeningBalance')}{' '}
               <span className="font-mono font-semibold text-slate-900">
                 {formatPaiseToInr(customer.openingBalancePaise)} (
-                {customer.openingBalanceType})
+                {t(
+                  `shop:customers.balanceType.${customer.openingBalanceType}`
+                )}
+                )
               </span>
             </div>
           )}
@@ -203,14 +215,18 @@ export function CustomerReactivateModal({
           {existingSubs.length > 0 && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5 text-xs">
               <p className="font-semibold text-slate-900">
-                Existing Subscriptions ({activeSubs.length} active ·{' '}
-                {pausedSubs.length} paused · {stoppedSubs.length} stopped)
+                {t('shop:customers.reactivate.existingSubscriptionsTitle', {
+                  active: activeSubs.length,
+                  paused: pausedSubs.length,
+                  stopped: stoppedSubs.length,
+                })}
               </p>
               <ul className="space-y-1 text-slate-700">
                 {existingSubs.map((s) => (
                   <li key={s._id} className="flex justify-between gap-2">
                     <span>
-                      {s.product?.name ?? s.subscriptionCode} ({s.deliveryShift}) ·{' '}
+                      {s.product?.name ?? s.subscriptionCode} (
+                      {t(`shop:customers.shifts.${s.deliveryShift}`)}) ·{' '}
                       {s.currentRevision && s.product
                         ? formatQuantityWithUnit(
                             s.currentRevision.quantityBase,
@@ -227,23 +243,25 @@ export function CustomerReactivateModal({
                           )
                         : ''}
                     </span>
-                    <span className="font-mono font-semibold">{s.status}</span>
+                    <span className="font-mono font-semibold">
+                      {t(`common:status.${s.status}`)}
+                    </span>
                   </li>
                 ))}
               </ul>
 
               {stoppedSubs.length > 0 && (
                 <p className="text-[11px] text-slate-500">
-                  Stopped subscriptions remain permanently stopped and will not
-                  auto-restart.
+                  {t('shop:customers.reactivate.stoppedNotice')}
                 </p>
               )}
 
               {requiresDecision && (
                 <div className="space-y-2 border-t border-slate-200 pt-2.5">
                   <p className="font-semibold text-amber-900">
-                    Confirm action for {activeSubs.length} active subscription
-                    {activeSubs.length === 1 ? '' : 's'} *
+                    {t('shop:customers.reactivate.decisionPrompt', {
+                      count: activeSubs.length,
+                    })}
                   </p>
                   <label className="flex items-start gap-2 rounded-lg border border-slate-300 bg-white p-2.5 cursor-pointer">
                     <input
@@ -260,11 +278,10 @@ export function CustomerReactivateModal({
                     />
                     <span>
                       <strong className="block text-slate-900">
-                        Confirm Restart Milk Delivery from Today
+                        {t('shop:customers.reactivate.confirmRestartTitle')}
                       </strong>
                       <span className="text-[11px] text-slate-600">
-                        Active subscriptions resume in daily requirements from
-                        today (past inactive days stay unscheduled).
+                        {t('shop:customers.reactivate.confirmRestartHint')}
                       </span>
                     </span>
                   </label>
@@ -283,11 +300,10 @@ export function CustomerReactivateModal({
                     />
                     <span>
                       <strong className="block text-slate-900">
-                        Pause Active Subscriptions on Reactivation
+                        {t('shop:customers.reactivate.pauseOnReactivateTitle')}
                       </strong>
                       <span className="text-[11px] text-slate-600">
-                        Reactivate customer profile only and pause all active
-                        subscriptions so no milk is scheduled yet.
+                        {t('shop:customers.reactivate.pauseOnReactivateHint')}
                       </span>
                     </span>
                   </label>
@@ -299,7 +315,7 @@ export function CustomerReactivateModal({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Mobile Number *
+                {t('shop:customers.reactivate.mobileLabel')}
               </label>
               <input
                 type="tel"
@@ -311,7 +327,7 @@ export function CustomerReactivateModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                WhatsApp Number
+                {t('shop:customers.reactivate.whatsappLabel')}
               </label>
               <input
                 type="tel"
@@ -324,7 +340,7 @@ export function CustomerReactivateModal({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Current Delivery Address *
+              {t('shop:customers.reactivate.addressLabel')}
             </label>
             <textarea
               rows={2}
@@ -338,7 +354,7 @@ export function CustomerReactivateModal({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Locality
+                {t('shop:customers.reactivate.localityLabel')}
               </label>
               <input
                 type="text"
@@ -349,14 +365,16 @@ export function CustomerReactivateModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Assign Active Employee
+                {t('shop:customers.reactivate.assignEmployeeLabel')}
               </label>
               <select
                 value={assignedEmployeeId}
                 onChange={(e) => setAssignedEmployeeId(e.target.value)}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                <option value="">Unassigned</option>
+                <option value="">
+                  {t('shop:customers.reactivate.unassigned')}
+                </option>
                 {activeEmployees.map((emp) => (
                   <option key={emp._id} value={emp._id}>
                     {emp.employeeCode} · {emp.fullName}
@@ -366,14 +384,16 @@ export function CustomerReactivateModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Delivery Route
+                {t('shop:customers.reactivate.deliveryRouteLabel')}
               </label>
               <select
                 value={routeId}
                 onChange={(e) => setRouteId(e.target.value)}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                <option value="">No Route</option>
+                <option value="">
+                  {t('shop:customers.reactivate.noRoute')}
+                </option>
                 {activeRoutes.map((r) => (
                   <option key={r._id} value={r._id}>
                     {r.routeCode} · {r.routeName}
@@ -383,7 +403,7 @@ export function CustomerReactivateModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reactivation Note
+                {t('shop:customers.reactivate.noteLabel')}
               </label>
               <input
                 type="text"
@@ -409,7 +429,7 @@ export function CustomerReactivateModal({
               onClick={onClose}
               className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
@@ -421,7 +441,9 @@ export function CustomerReactivateModal({
               }
               className="min-h-[44px] rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
             >
-              {mutation.isPending ? 'Reactivating...' : 'Reactivate Customer'}
+              {mutation.isPending
+                ? t('shop:customers.reactivate.reactivating')
+                : t('shop:customers.reactivate.reactivateButton')}
             </button>
           </div>
         </form>

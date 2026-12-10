@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ShoppingBag, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
 import { productApi } from '../../services/productApi';
 import type {
@@ -22,13 +23,13 @@ interface ProductFormModalProps {
   onClose: () => void;
 }
 
-const CATEGORY_OPTIONS: Array<{ value: ProductCategory; label: string }> = [
-  { value: 'MILK', label: 'Milk' },
-  { value: 'CURD', label: 'Curd / Dahi' },
-  { value: 'PANEER', label: 'Paneer' },
-  { value: 'GHEE', label: 'Ghee' },
-  { value: 'BUTTERMILK', label: 'Buttermilk / Chaas' },
-  { value: 'OTHER', label: 'Other Dairy' },
+const CATEGORY_VALUES: ProductCategory[] = [
+  'MILK',
+  'CURD',
+  'PANEER',
+  'GHEE',
+  'BUTTERMILK',
+  'OTHER',
 ];
 
 const DISPLAY_UNITS_BY_BASE: Record<ProductBaseUnit, ProductDisplayUnit[]> = {
@@ -56,6 +57,7 @@ export function ProductFormModal({
   hasHistory = false,
   onClose,
 }: ProductFormModalProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
   const isEdit = Boolean(product);
   const baseUnitLocked = isEdit && hasHistory;
@@ -120,11 +122,19 @@ export function ProductFormModal({
     mutationFn: async () => {
       const minParsed = parseDecimalQuantityToBase(minQtyInput, displayUnit);
       if (!minParsed.ok) {
-        throw new Error(`Minimum quantity: ${minParsed.error}`);
+        throw new Error(
+          t('shop:catalog.products.form.minQtyErrorPrefix', {
+            error: minParsed.error,
+          })
+        );
       }
       const stepParsed = parseDecimalQuantityToBase(stepQtyInput, displayUnit);
       if (!stepParsed.ok) {
-        throw new Error(`Quantity increment: ${stepParsed.error}`);
+        throw new Error(
+          t('shop:catalog.products.form.stepQtyErrorPrefix', {
+            error: stepParsed.error,
+          })
+        );
       }
 
       if (isEdit && product) {
@@ -145,7 +155,11 @@ export function ProductFormModal({
       if (initialPriceInput.trim()) {
         const parsedRate = parseRupeesInputToPaise(initialPriceInput);
         if (!parsedRate.ok) {
-          throw new Error(`Initial rate: ${parsedRate.error}`);
+          throw new Error(
+            t('shop:catalog.products.form.initialRateErrorPrefix', {
+              error: parsedRate.error,
+            })
+          );
         }
         initialPricePaise = parsedRate.pricePaise;
       }
@@ -181,7 +195,7 @@ export function ProductFormModal({
       } else if (err instanceof Error) {
         setErrorMsg(err.message);
       } else {
-        setErrorMsg('Unable to save product.');
+        setErrorMsg(t('shop:catalog.products.form.saveError'));
       }
     },
   });
@@ -208,17 +222,21 @@ export function ProductFormModal({
                 id="product-form-title"
                 className="text-base font-semibold text-slate-900"
               >
-                {isEdit ? `Edit ${product?.productCode}` : 'Add Dairy Product'}
+                {isEdit
+                  ? t('shop:catalog.products.form.editTitle', {
+                      code: product?.productCode ?? '',
+                    })
+                  : t('shop:catalog.products.form.addTitle')}
               </h2>
               <p className="text-xs text-slate-500">
-                Quantities are stored in exact integer base units
+                {t('shop:catalog.products.form.subtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -229,7 +247,7 @@ export function ProductFormModal({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Product Name *
+                {t('shop:catalog.products.form.nameLabel')}
               </label>
               <input
                 type="text"
@@ -238,23 +256,23 @@ export function ProductFormModal({
                 maxLength={120}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Cow Milk, Buffalo Milk, Fresh Paneer"
+                placeholder={t('shop:catalog.products.form.namePlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Category *
+                {t('shop:catalog.products.form.categoryLabel')}
               </label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ProductCategory)}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                {CATEGORY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                {CATEGORY_VALUES.map((val) => (
+                  <option key={val} value={val}>
+                    {t(`shop:catalog.products.formCategories.${val}`)}
                   </option>
                 ))}
               </select>
@@ -262,7 +280,7 @@ export function ProductFormModal({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Base Measurement Unit *
+                {t('shop:catalog.products.form.baseUnitLabel')}
               </label>
               <select
                 value={baseUnit}
@@ -272,21 +290,29 @@ export function ProductFormModal({
                 }
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500"
               >
-                <option value="ML">Liquid (Millilitres / Litre)</option>
-                <option value="GRAM">Weight (Grams / Kg)</option>
-                <option value="PACKET">Count (Packet)</option>
-                <option value="PIECE">Count (Piece)</option>
+                <option value="ML">
+                  {t('shop:catalog.products.baseUnits.ML')}
+                </option>
+                <option value="GRAM">
+                  {t('shop:catalog.products.baseUnits.GRAM')}
+                </option>
+                <option value="PACKET">
+                  {t('shop:catalog.products.baseUnits.PACKET')}
+                </option>
+                <option value="PIECE">
+                  {t('shop:catalog.products.baseUnits.PIECE')}
+                </option>
               </select>
               {baseUnitLocked && (
                 <p className="mt-1 text-[11px] text-amber-700">
-                  Locked after price or subscription history exists.
+                  {t('shop:catalog.products.form.baseUnitLocked')}
                 </p>
               )}
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Display Unit *
+                {t('shop:catalog.products.form.displayUnitLabel')}
               </label>
               <select
                 value={displayUnit}
@@ -297,7 +323,7 @@ export function ProductFormModal({
               >
                 {DISPLAY_UNITS_BY_BASE[baseUnit].map((u) => (
                   <option key={u} value={u}>
-                    {u}
+                    {t(`shop:catalog.products.displayUnits.${u}`)}
                   </option>
                 ))}
               </select>
@@ -305,16 +331,20 @@ export function ProductFormModal({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Pricing Unit
+                {t('shop:catalog.products.form.pricingUnitLabel')}
               </label>
               <div className="min-h-[42px] flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700">
-                Per {formatPricingUnitLabel(baseUnit)}
+                {t('shop:catalog.products.form.perUnit', {
+                  unit: formatPricingUnitLabel(baseUnit),
+                })}
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Minimum Quantity ({displayUnit}) *
+                {t('shop:catalog.products.form.minQuantityLabel', {
+                  unit: t(`shop:catalog.products.displayUnits.${displayUnit}`),
+                })}
               </label>
               <input
                 type="text"
@@ -322,14 +352,20 @@ export function ProductFormModal({
                 required
                 value={minQtyInput}
                 onChange={(e) => setMinQtyInput(e.target.value)}
-                placeholder={displayUnit === 'LITRE' ? 'e.g., 0.5' : 'e.g., 250'}
+                placeholder={
+                  displayUnit === 'LITRE'
+                    ? t('shop:catalog.products.form.placeholderLitre')
+                    : t('shop:catalog.products.form.placeholderOther')
+                }
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Quantity Increment ({displayUnit}) *
+                {t('shop:catalog.products.form.stepQuantityLabel', {
+                  unit: t(`shop:catalog.products.displayUnits.${displayUnit}`),
+                })}
               </label>
               <input
                 type="text"
@@ -337,7 +373,11 @@ export function ProductFormModal({
                 required
                 value={stepQtyInput}
                 onChange={(e) => setStepQtyInput(e.target.value)}
-                placeholder={displayUnit === 'LITRE' ? 'e.g., 0.25' : 'e.g., 250'}
+                placeholder={
+                  displayUnit === 'LITRE'
+                    ? t('shop:catalog.products.form.placeholderStepLitre')
+                    : t('shop:catalog.products.form.placeholderOther')
+                }
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
               />
             </div>
@@ -345,14 +385,16 @@ export function ProductFormModal({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Description (Optional)
+              {t('shop:catalog.products.form.descriptionLabel')}
             </label>
             <textarea
               rows={2}
               maxLength={300}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g., Farm-fresh pure cow milk delivered chilled"
+              placeholder={t(
+                'shop:catalog.products.form.descriptionPlaceholder'
+              )}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
@@ -360,25 +402,29 @@ export function ProductFormModal({
           {!isEdit && (
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
               <p className="text-xs font-semibold text-slate-900">
-                Optional Initial Standard Rate (₹ per {formatPricingUnitLabel(baseUnit)})
+                {t('shop:catalog.products.form.initialRateTitle', {
+                  unit: formatPricingUnitLabel(baseUnit),
+                })}
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Rate (₹)
+                    {t('shop:catalog.products.form.rateInrLabel')}
                   </label>
                   <input
                     type="text"
                     inputMode="decimal"
                     value={initialPriceInput}
                     onChange={(e) => setInitialPriceInput(e.target.value)}
-                    placeholder="e.g., 60"
+                    placeholder={t(
+                      'shop:catalog.products.form.rateInrPlaceholder'
+                    )}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                    Effective From
+                    {t('shop:catalog.products.form.effectiveFromLabel')}
                   </label>
                   <input
                     type="date"
@@ -394,7 +440,9 @@ export function ProductFormModal({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              {isEdit ? 'Update Reason (Optional)' : 'Rate Note (Optional)'}
+              {isEdit
+                ? t('shop:catalog.products.form.updateReasonLabel')
+                : t('shop:catalog.products.form.rateNoteLabel')}
             </label>
             <input
               type="text"
@@ -403,8 +451,8 @@ export function ProductFormModal({
               onChange={(e) => setChangeReason(e.target.value)}
               placeholder={
                 isEdit
-                  ? 'e.g., Adjusted minimum order step'
-                  : 'e.g., Opening standard dairy rate'
+                  ? t('shop:catalog.products.form.updateReasonPlaceholder')
+                  : t('shop:catalog.products.form.rateNotePlaceholder')
               }
               className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
@@ -425,7 +473,7 @@ export function ProductFormModal({
               onClick={onClose}
               className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
@@ -433,10 +481,10 @@ export function ProductFormModal({
               className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
             >
               {mutation.isPending
-                ? 'Saving...'
+                ? t('common:actions.saving')
                 : isEdit
-                ? 'Save Changes'
-                : 'Create Product'}
+                ? t('shop:catalog.products.form.saveChanges')
+                : t('shop:catalog.products.form.createProduct')}
             </button>
           </div>
         </form>

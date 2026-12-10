@@ -1,10 +1,12 @@
 import { CheckCircle2, CloudLightning, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { usePwaUpdates } from '../hooks/usePwaUpdates';
 import { subscribeColdStartStatus } from '../services/apiClient';
 
 export function AppStatusBanners() {
+  const { t } = useTranslation('pwa');
   const { isOnline, justReconnected } = useOnlineStatus();
   const {
     updateAvailable,
@@ -35,8 +37,8 @@ export function AppStatusBanners() {
             aria-hidden="true"
           />
           <p className="min-w-0 leading-snug">
-            <strong className="font-semibold">You are offline.</strong>{' '}
-            Delivery updates, payments, and bills require an active internet connection and will not save while offline.
+            <strong className="font-semibold">{t('banners.offlineLead')}</strong>{' '}
+            {t('banners.offlineDetail')}
           </p>
         </div>
       )}
@@ -50,9 +52,7 @@ export function AppStatusBanners() {
             className="h-4 w-4 shrink-0 text-emerald-700"
             aria-hidden="true"
           />
-          <p className="font-medium">
-            Back online — your connection has been restored.
-          </p>
+          <p className="font-medium">{t('banners.backOnline')}</p>
         </div>
       )}
 
@@ -66,8 +66,10 @@ export function AppStatusBanners() {
             aria-hidden="true"
           />
           <p className="min-w-0">
-            <strong className="font-semibold">Connecting to DailyDoodh…</strong>{' '}
-            The server is waking up; this can take a few seconds.
+            <strong className="font-semibold">
+              {t('banners.connectingLead')}
+            </strong>{' '}
+            {t('banners.connectingDetail')}
           </p>
         </div>
       )}
@@ -83,11 +85,11 @@ export function AppStatusBanners() {
               aria-hidden="true"
             />
             <div className="min-w-0">
-              <p className="font-semibold">App update ready</p>
+              <p className="font-semibold">{t('banners.updateReadyTitle')}</p>
               <p className="text-xs text-teal-800">
                 {updateDeferred
-                  ? 'Waiting for active save to finish before reloading.'
-                  : 'Reload when convenient to get the latest DailyDoodh version.'}
+                  ? t('banners.updateDeferred')
+                  : t('banners.updateReadyDetail')}
               </p>
             </div>
           </div>
@@ -104,15 +106,15 @@ export function AppStatusBanners() {
                 aria-hidden="true"
               />
               {updateDeferred
-                ? 'Saving in progress...'
+                ? t('banners.savingInProgress')
                 : applyingUpdate
-                ? 'Updating...'
-                : 'Reload to Update'}
+                ? t('banners.updating')
+                : t('banners.reloadToUpdate')}
             </button>
             <button
               type="button"
               onClick={dismissUpdate}
-              aria-label="Dismiss update notification"
+              aria-label={t('banners.dismissUpdateAria')}
               className="flex h-11 w-11 items-center justify-center rounded-xl border border-teal-200 bg-white text-teal-800 hover:bg-teal-100 cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />

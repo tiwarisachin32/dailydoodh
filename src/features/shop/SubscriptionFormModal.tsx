@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Calendar, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiClientError } from '../../services/apiClient';
 import { customerSubscriptionApi } from '../../services/customerSubscriptionApi';
@@ -40,14 +41,17 @@ interface SubscriptionFormModalProps {
   onClose: () => void;
 }
 
-const WEEKDAY_OPTIONS: Array<{ value: WeekdayName; short: string }> = [
-  { value: 'MONDAY', short: 'Mon' },
-  { value: 'TUESDAY', short: 'Tue' },
-  { value: 'WEDNESDAY', short: 'Wed' },
-  { value: 'THURSDAY', short: 'Thu' },
-  { value: 'FRIDAY', short: 'Fri' },
-  { value: 'SATURDAY', short: 'Sat' },
-  { value: 'SUNDAY', short: 'Sun' },
+const WEEKDAY_OPTIONS: Array<{
+  value: WeekdayName;
+  shortKey: 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
+}> = [
+  { value: 'MONDAY', shortKey: 'MON' },
+  { value: 'TUESDAY', shortKey: 'TUE' },
+  { value: 'WEDNESDAY', shortKey: 'WED' },
+  { value: 'THURSDAY', shortKey: 'THU' },
+  { value: 'FRIDAY', shortKey: 'FRI' },
+  { value: 'SATURDAY', shortKey: 'SAT' },
+  { value: 'SUNDAY', shortKey: 'SUN' },
 ];
 
 export function SubscriptionFormModal({
@@ -61,6 +65,7 @@ export function SubscriptionFormModal({
   subscription,
   onClose,
 }: SubscriptionFormModalProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const isEdit = Boolean(subscription);
   const queryClient = useQueryClient();
   const todayIst = getTodayIstIsoDate();
@@ -138,8 +143,10 @@ export function SubscriptionFormModal({
     currentRev?.recurrenceAnchorDate ?? todayIst
   );
   const [notes, setNotes] = useState(currentRev?.notes ?? '');
-  const [changeReason, setChangeReason] = useState(
-    isEdit ? 'Updated recurring subscription schedule' : 'Initial milk subscription'
+  const [changeReason, setChangeReason] = useState(() =>
+    isEdit
+      ? t('shop:subscriptions.formModal.defaultReasons.edit')
+      : t('shop:subscriptions.formModal.defaultReasons.create')
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -179,7 +186,10 @@ export function SubscriptionFormModal({
 
   const parsedQty = useMemo(() => {
     if (!selectedProduct) {
-      return { ok: false as const, error: 'Select an active product.' };
+      return {
+        ok: false as const,
+        error: t('shop:subscriptions.formModal.validation.selectActiveProduct'),
+      };
     }
     const parsed = parseDecimalQuantityToBase(
       quantityInput,
@@ -189,11 +199,13 @@ export function SubscriptionFormModal({
     if (parsed.quantityBase < selectedProduct.minimumQuantityBase) {
       return {
         ok: false as const,
-        error: `Quantity must be at least ${formatQuantityWithUnit(
-          selectedProduct.minimumQuantityBase,
-          selectedProduct.baseUnit,
-          selectedProduct.displayUnit
-        )}.`,
+        error: t('shop:subscriptions.formModal.validation.minQuantity', {
+          min: formatQuantityWithUnit(
+            selectedProduct.minimumQuantityBase,
+            selectedProduct.baseUnit,
+            selectedProduct.displayUnit
+          ),
+        }),
       };
     }
     if (
@@ -203,19 +215,22 @@ export function SubscriptionFormModal({
     ) {
       return {
         ok: false as const,
-        error: `Quantity must increase in steps of ${formatQuantityWithUnit(
-          selectedProduct.quantityStepBase,
-          selectedProduct.baseUnit,
-          selectedProduct.displayUnit
-        )} from ${formatQuantityWithUnit(
-          selectedProduct.minimumQuantityBase,
-          selectedProduct.baseUnit,
-          selectedProduct.displayUnit
-        )}.`,
+        error: t('shop:subscriptions.formModal.validation.stepQuantity', {
+          step: formatQuantityWithUnit(
+            selectedProduct.quantityStepBase,
+            selectedProduct.baseUnit,
+            selectedProduct.displayUnit
+          ),
+          min: formatQuantityWithUnit(
+            selectedProduct.minimumQuantityBase,
+            selectedProduct.baseUnit,
+            selectedProduct.displayUnit
+          ),
+        }),
       };
     }
     return parsed;
-  }, [quantityInput, selectedProduct]);
+  }, [quantityInput, selectedProduct, t]);
 
   const parsedFixedPrice = useMemo(() => {
     if (pricingMode !== 'CUSTOMER_FIXED_RATE') {
@@ -267,7 +282,9 @@ export function SubscriptionFormModal({
   const mutation = useMutation({
     mutationFn: async () => {
       if (!selectedProduct) {
-        throw new Error('Select an active product.');
+        throw new Error(
+          t('shop:subscriptions.formModal.validation.selectActiveProduct')
+        );
       }
       if (!parsedQty.ok) {
         throw new Error(parsedQty.error);
@@ -276,27 +293,35 @@ export function SubscriptionFormModal({
         throw new Error(parsedFixedPrice.error);
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate.trim())) {
-        throw new Error('Select a valid start/effective date.');
+        throw new Error(
+          t('shop:subscriptions.formModal.validation.validStartDate')
+        );
       }
       const trimmedEnd = endDateExclusive.trim();
       if (trimmedEnd) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedEnd)) {
-          throw new Error('End date must be a valid date.');
+          throw new Error(
+            t('shop:subscriptions.formModal.validation.validEndDate')
+          );
         }
         if (trimmedEnd <= effectiveDate.trim()) {
           throw new Error(
-            'End date must be strictly after the start/effective date.'
+            t('shop:subscriptions.formModal.validation.endDateAfterStart')
           );
         }
       }
       if (frequency === 'SELECTED_WEEKDAYS' && selectedWeekdays.length === 0) {
-        throw new Error('Select at least one weekday.');
+        throw new Error(
+          t('shop:subscriptions.formModal.validation.selectWeekday')
+        );
       }
       if (
         frequency === 'EVERY_N_DAYS' &&
         (!intervalDays || intervalDays < 2 || intervalDays > 90)
       ) {
-        throw new Error('Interval days must be between 2 and 90.');
+        throw new Error(
+          t('shop:subscriptions.formModal.validation.intervalDaysRange')
+        );
       }
 
       if (isEdit && subscription) {
@@ -316,7 +341,9 @@ export function SubscriptionFormModal({
               ? parsedFixedPrice.pricePaise
               : null,
           notes: notes.trim() || null,
-          changeReason: changeReason.trim() || 'Subscription updated',
+          changeReason:
+            changeReason.trim() ||
+            t('shop:subscriptions.formModal.defaultReasons.submitEditFallback'),
           expectedVersion: subscription.version,
         });
       }
@@ -338,7 +365,9 @@ export function SubscriptionFormModal({
         startDate: effectiveDate.trim(),
         endDateExclusive: trimmedEnd || null,
         notes: notes.trim() || null,
-        changeReason: changeReason.trim() || 'Subscription created',
+        changeReason:
+          changeReason.trim() ||
+          t('shop:subscriptions.formModal.defaultReasons.submitCreateFallback'),
       });
     },
     onSuccess: async () => {
@@ -366,7 +395,7 @@ export function SubscriptionFormModal({
       setErrorMsg(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to save subscription.'
+          : t('shop:subscriptions.formModal.saveError')
       );
     },
   });
@@ -418,17 +447,25 @@ export function SubscriptionFormModal({
               className="text-base font-semibold text-slate-900"
             >
               {isEdit
-                ? `Edit ${subscription?.subscriptionCode} Schedule`
-                : 'Add Recurring Subscription'}
+                ? t('shop:subscriptions.formModal.titleEdit', {
+                    code: subscription?.subscriptionCode ?? '',
+                  })
+                : t('shop:subscriptions.formModal.titleCreate')}
             </h2>
             <p className="text-xs text-slate-500">
-              {customerName} · {isEdit ? 'Creates a new effective-dated revision' : 'One shift per schedule line'}
+              {isEdit
+                ? t('shop:subscriptions.formModal.subtitleEdit', {
+                    name: customerName,
+                  })
+                : t('shop:subscriptions.formModal.subtitleCreate', {
+                    name: customerName,
+                  })}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -438,7 +475,7 @@ export function SubscriptionFormModal({
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {productsLoading && selectableProducts.length === 0 && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-              Loading shop dairy products...
+              {t('shop:subscriptions.formModal.loadingProductsBanner')}
             </div>
           )}
 
@@ -447,14 +484,18 @@ export function SubscriptionFormModal({
               className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 flex flex-wrap items-center justify-between gap-2"
               role="alert"
             >
-              <span>Unable to load shop products: {productsError}</span>
+              <span>
+                {t('shop:subscriptions.formModal.productsLoadErrorPrefix', {
+                  error: productsError,
+                })}
+              </span>
               {onRetryProducts && (
                 <button
                   type="button"
                   onClick={onRetryProducts}
                   className="rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
                 >
-                  Retry
+                  {t('common:actions.retry')}
                 </button>
               )}
             </div>
@@ -468,10 +509,11 @@ export function SubscriptionFormModal({
               <div className="flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
                 <div>
-                  <p className="font-semibold">No active products available</p>
+                  <p className="font-semibold">
+                    {t('shop:subscriptions.formModal.noProductsTitle')}
+                  </p>
                   <p className="mt-0.5 text-amber-900">
-                    Create an active dairy product first before adding a recurring
-                    customer subscription.
+                    {t('shop:subscriptions.formModal.noProductsBody')}
                   </p>
                 </div>
               </div>
@@ -479,7 +521,7 @@ export function SubscriptionFormModal({
                 to="/shop/products"
                 className="inline-flex min-h-[36px] items-center rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-950 whitespace-nowrap shrink-0"
               >
-                Go to Products
+                {t('shop:subscriptions.formModal.goToProducts')}
               </Link>
             </div>
           )}
@@ -488,7 +530,7 @@ export function SubscriptionFormModal({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Product *
+                {t('shop:subscriptions.formModal.fields.productLabel')}
               </label>
               <select
                 value={selectedProduct?._id ?? productId}
@@ -499,8 +541,8 @@ export function SubscriptionFormModal({
                 {selectableProducts.length === 0 ? (
                   <option value="">
                     {productsLoading
-                      ? 'Loading products...'
-                      : 'No active products'}
+                      ? t('shop:subscriptions.formModal.fields.loadingProductsOption')
+                      : t('shop:subscriptions.formModal.fields.noActiveProductsOption')}
                   </option>
                 ) : (
                   selectableProducts.map((p) => (
@@ -508,7 +550,7 @@ export function SubscriptionFormModal({
                       {p.name} ({p.productCode}) —{' '}
                       {p.currentRate
                         ? formatRatePerUnit(p.currentRate.pricePaise, p.baseUnit)
-                        : 'No standard rate'}
+                        : t('shop:subscriptions.formModal.fields.noStandardRate')}
                     </option>
                   ))
                 )}
@@ -517,7 +559,7 @@ export function SubscriptionFormModal({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Delivery Shift *
+                {t('shop:subscriptions.formModal.fields.deliveryShiftLabel')}
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {(['MORNING', 'EVENING'] as const).map((shiftOpt) => (
@@ -531,12 +573,12 @@ export function SubscriptionFormModal({
                         : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    {shiftOpt === 'MORNING' ? 'Morning' : 'Evening'}
+                    {t(`shop:staff.shifts.${shiftOpt}`)}
                   </button>
                 ))}
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
-                Need both morning & evening? Create two separate subscriptions.
+                {t('shop:subscriptions.formModal.fields.shiftHelper')}
               </p>
             </div>
           </div>
@@ -545,8 +587,9 @@ export function SubscriptionFormModal({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Delivery Quantity (
-                {selectedProduct?.displayUnit ?? 'LITRE'}) *
+                {t('shop:subscriptions.formModal.fields.deliveryQtyLabel', {
+                  unit: selectedProduct?.displayUnit ?? 'LITRE',
+                })}
               </label>
               <input
                 type="text"
@@ -554,24 +597,26 @@ export function SubscriptionFormModal({
                 required
                 value={quantityInput}
                 onChange={(e) => setQuantityInput(e.target.value)}
-                placeholder="e.g., 1.5"
+                placeholder={t('shop:subscriptions.formModal.fields.qtyPlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
               />
               {selectedProduct && (
                 <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
-                  Min:{' '}
+                  {t('shop:subscriptions.formModal.fields.minLabel')}{' '}
                   {formatQuantityWithUnit(
                     selectedProduct.minimumQuantityBase,
                     selectedProduct.baseUnit,
                     selectedProduct.displayUnit
                   )}{' '}
-                  · Step:{' '}
+                  · {t('shop:subscriptions.formModal.fields.stepLabel')}{' '}
                   {formatQuantityWithUnit(
                     selectedProduct.quantityStepBase,
                     selectedProduct.baseUnit,
                     selectedProduct.displayUnit
                   )}
-                  {parsedQty.ok ? ` · Exact: ${parsedQty.quantityBase} ${selectedProduct.baseUnit}` : ''}
+                  {parsedQty.ok
+                    ? ` · ${t('shop:subscriptions.formModal.fields.exactLabel')} ${parsedQty.quantityBase} ${selectedProduct.baseUnit}`
+                    : ''}
                 </p>
               )}
               {!parsedQty.ok && (
@@ -581,7 +626,7 @@ export function SubscriptionFormModal({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Delivery Frequency *
+                {t('shop:subscriptions.formModal.fields.frequencyLabel')}
               </label>
               <select
                 value={frequency}
@@ -590,12 +635,18 @@ export function SubscriptionFormModal({
                 }
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                <option value="DAILY">Daily</option>
-                <option value="ALTERNATE_DAYS">Alternate Days</option>
-                <option value="SELECTED_WEEKDAYS">Selected Weekdays</option>
-                <option value="WEEKDAYS">Weekdays (Mon–Fri)</option>
-                <option value="WEEKENDS">Weekends (Sat–Sun)</option>
-                <option value="EVERY_N_DAYS">Every N Days</option>
+                <option value="DAILY">{t('common:frequencies.DAILY')}</option>
+                <option value="ALTERNATE_DAYS">
+                  {t('common:frequencies.ALTERNATE_DAYS')}
+                </option>
+                <option value="SELECTED_WEEKDAYS">
+                  {t('common:frequencies.SELECTED_WEEKDAYS')}
+                </option>
+                <option value="WEEKDAYS">{t('common:frequencies.WEEKDAYS')}</option>
+                <option value="WEEKENDS">{t('common:frequencies.WEEKENDS')}</option>
+                <option value="EVERY_N_DAYS">
+                  {t('common:frequencies.EVERY_N_DAYS_GENERIC')}
+                </option>
               </select>
             </div>
           </div>
@@ -604,7 +655,7 @@ export function SubscriptionFormModal({
           {frequency === 'SELECTED_WEEKDAYS' && (
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Select Delivery Days *
+                {t('shop:subscriptions.formModal.fields.selectDeliveryDaysLabel')}
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {WEEKDAY_OPTIONS.map((w) => {
@@ -620,7 +671,7 @@ export function SubscriptionFormModal({
                           : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      {w.short}
+                      {t(`common:weekdaysShort.${w.shortKey}`)}
                     </button>
                   );
                 })}
@@ -632,7 +683,7 @@ export function SubscriptionFormModal({
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Deliver Every N Days (2–90) *
+                  {t('shop:subscriptions.formModal.fields.intervalDaysLabel')}
                 </label>
                 <input
                   type="number"
@@ -647,7 +698,7 @@ export function SubscriptionFormModal({
               {isEdit && (
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Recurrence Anchor Date
+                    {t('shop:subscriptions.formModal.fields.anchorDateLabel')}
                   </label>
                   <input
                     type="date"
@@ -663,7 +714,7 @@ export function SubscriptionFormModal({
           {frequency === 'ALTERNATE_DAYS' && isEdit && (
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Alternate-Day Cycle Anchor Date
+                {t('shop:subscriptions.formModal.fields.altDayAnchorDateLabel')}
               </label>
               <input
                 type="date"
@@ -678,7 +729,7 @@ export function SubscriptionFormModal({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Pricing Mode *
+                {t('shop:subscriptions.formModal.fields.pricingModeLabel')}
               </label>
               <select
                 value={pricingMode}
@@ -688,16 +739,16 @@ export function SubscriptionFormModal({
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
                 <option value="STANDARD_RATE">
-                  Standard Product Rate{' '}
+                  {t('shop:subscriptions.formModal.fields.standardRateOption')}{' '}
                   {selectedProduct?.currentRate
                     ? `(${formatRatePerUnit(
                         selectedProduct.currentRate.pricePaise,
                         selectedProduct.baseUnit
                       )})`
-                    : '(Not Set)'}
+                    : t('shop:subscriptions.formModal.fields.notSetParens')}
                 </option>
                 <option value="CUSTOMER_FIXED_RATE">
-                  Customer Fixed Rate (₹ Override)
+                  {t('shop:subscriptions.formModal.fields.customerFixedOption')}
                 </option>
               </select>
             </div>
@@ -705,11 +756,11 @@ export function SubscriptionFormModal({
             {pricingMode === 'CUSTOMER_FIXED_RATE' && (
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Custom Rate in ₹ per{' '}
-                  {selectedProduct
-                    ? formatPricingUnitLabel(selectedProduct.baseUnit)
-                    : 'unit'}{' '}
-                  *
+                  {t('shop:subscriptions.formModal.fields.customRateLabel', {
+                    unit: selectedProduct
+                      ? formatPricingUnitLabel(selectedProduct.baseUnit)
+                      : t('shop:subscriptions.formModal.fields.customRateUnitFallback'),
+                  })}
                 </label>
                 <input
                   type="text"
@@ -717,7 +768,7 @@ export function SubscriptionFormModal({
                   required
                   value={fixedPriceRupees}
                   onChange={(e) => setFixedPriceRupees(e.target.value)}
-                  placeholder="e.g., 58"
+                  placeholder={t('shop:subscriptions.formModal.fields.customRatePlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
                 />
                 {!parsedFixedPrice.ok && (
@@ -733,7 +784,9 @@ export function SubscriptionFormModal({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                {isEdit ? 'Effective From Date *' : 'Start Date *'}
+                {isEdit
+                  ? t('shop:subscriptions.formModal.fields.effectiveFromLabel')
+                  : t('shop:subscriptions.formModal.fields.startDateLabel')}
               </label>
               <input
                 type="date"
@@ -747,7 +800,7 @@ export function SubscriptionFormModal({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                End Date Exclusive (Optional)
+                {t('shop:subscriptions.formModal.fields.endDateLabel')}
               </label>
               <input
                 type="date"
@@ -763,20 +816,20 @@ export function SubscriptionFormModal({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Subscription Notes
+                {t('shop:subscriptions.formModal.fields.notesLabel')}
               </label>
               <input
                 type="text"
                 maxLength={500}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional delivery note"
+                placeholder={t('shop:subscriptions.formModal.fields.notesPlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Audit Reason
+                {t('shop:subscriptions.formModal.fields.auditReasonLabel')}
               </label>
               <input
                 type="text"
@@ -795,20 +848,26 @@ export function SubscriptionFormModal({
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-950">
                   <Calendar className="h-4 w-4 text-sky-700" aria-hidden="true" />
                   <span>
-                    Estimated Monthly Charges Preview ({liveEstimate.month} ·{' '}
-                    {liveEstimate.daysInMonth} days)
+                    {t('shop:subscriptions.formModal.estimate.title', {
+                      month: liveEstimate.month,
+                      days: liveEstimate.daysInMonth,
+                    })}
                   </span>
                 </span>
                 <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                   {liveEstimate.estimatedMonthlyChargesPaise !== null
                     ? formatPaiseToInr(liveEstimate.estimatedMonthlyChargesPaise)
-                    : 'Rate Missing'}
+                    : t('shop:subscriptions.formModal.estimate.rateMissing')}
                 </span>
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700 tabular-nums">
-                <span>Scheduled days: {liveEstimate.scheduledDays}</span>
                 <span>
-                  Expected qty:{' '}
+                  {t('shop:subscriptions.formModal.estimate.scheduledDays', {
+                    count: liveEstimate.scheduledDays,
+                  })}
+                </span>
+                <span>
+                  {t('shop:subscriptions.formModal.estimate.expectedQty')}{' '}
                   {formatQuantityWithUnit(
                     liveEstimate.totalExpectedQuantityBase,
                     selectedProduct.baseUnit,
@@ -816,13 +875,13 @@ export function SubscriptionFormModal({
                   )}
                 </span>
                 <span>
-                  Rate:{' '}
+                  {t('shop:subscriptions.formModal.estimate.rate')}{' '}
                   {liveEstimate.effectivePricePaise !== null
                     ? formatRatePerUnit(
                         liveEstimate.effectivePricePaise,
                         selectedProduct.baseUnit
                       )
-                    : 'Not configured'}
+                    : t('shop:subscriptions.formModal.estimate.notConfigured')}
                 </span>
               </div>
               {liveEstimate.hasMissingRate && (
@@ -830,16 +889,14 @@ export function SubscriptionFormModal({
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
                     <span>
-                      This product does not currently have an active standard rate.
-                      You can still save the subscription, configure a standard
-                      rate, or choose Customer Fixed Rate above.
+                      {t('shop:subscriptions.formModal.estimate.missingRateWarning')}
                     </span>
                   </div>
                   <Link
                     to="/shop/products"
                     className="font-semibold text-amber-900 underline hover:text-amber-950 whitespace-nowrap"
                   >
-                    Manage Product Rates
+                    {t('shop:subscriptions.formModal.estimate.manageProductRates')}
                   </Link>
                 </div>
               )}
@@ -861,7 +918,7 @@ export function SubscriptionFormModal({
               onClick={onClose}
               className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
@@ -873,10 +930,10 @@ export function SubscriptionFormModal({
               className="min-h-[44px] rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
             >
               {mutation.isPending
-                ? 'Saving...'
+                ? t('shop:subscriptions.formModal.saving')
                 : isEdit
-                ? 'Save Schedule Revision'
-                : 'Create Subscription'}
+                ? t('shop:subscriptions.formModal.saveRevision')
+                : t('shop:subscriptions.formModal.createSubscription')}
             </button>
           </div>
         </form>

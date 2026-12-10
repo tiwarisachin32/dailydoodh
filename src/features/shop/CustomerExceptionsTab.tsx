@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -46,34 +47,42 @@ interface CustomerExceptionsTabProps {
   isReadOnly: boolean;
 }
 
-const WEEKDAY_OPTIONS: Array<{ value: WeekdayName; short: string }> = [
-  { value: 'MONDAY', short: 'Mon' },
-  { value: 'TUESDAY', short: 'Tue' },
-  { value: 'WEDNESDAY', short: 'Wed' },
-  { value: 'THURSDAY', short: 'Thu' },
-  { value: 'FRIDAY', short: 'Fri' },
-  { value: 'SATURDAY', short: 'Sat' },
-  { value: 'SUNDAY', short: 'Sun' },
+const WEEKDAY_OPTIONS: Array<{
+  value: WeekdayName;
+  shortKey: 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
+}> = [
+  { value: 'MONDAY', shortKey: 'MON' },
+  { value: 'TUESDAY', shortKey: 'TUE' },
+  { value: 'WEDNESDAY', shortKey: 'WED' },
+  { value: 'THURSDAY', shortKey: 'THU' },
+  { value: 'FRIDAY', shortKey: 'FRI' },
+  { value: 'SATURDAY', shortKey: 'SAT' },
+  { value: 'SUNDAY', shortKey: 'SUN' },
 ];
 
-function getUnitInputOptions(baseUnit: ProductBaseUnit): Array<{
+function getUnitInputOptions(
+  baseUnit: ProductBaseUnit,
+  t: (key: string) => string
+): Array<{
   value: ProductDisplayUnit;
   label: string;
 }> {
   if (baseUnit === 'ML') {
     return [
-      { value: 'LITRE', label: 'Litres (L)' },
-      { value: 'ML', label: 'Millilitres (ml)' },
+      { value: 'LITRE', label: t('shop:subscriptions.exceptions.units.litre') },
+      { value: 'ML', label: t('shop:subscriptions.exceptions.units.ml') },
     ];
   }
   if (baseUnit === 'GRAM') {
     return [
-      { value: 'KG', label: 'Kilograms (kg)' },
-      { value: 'GRAM', label: 'Grams (g)' },
+      { value: 'KG', label: t('shop:subscriptions.exceptions.units.kg') },
+      { value: 'GRAM', label: t('shop:subscriptions.exceptions.units.gram') },
     ];
   }
-  if (baseUnit === 'PIECE') return [{ value: 'PIECE', label: 'Pieces' }];
-  return [{ value: 'PACKET', label: 'Packets' }];
+  if (baseUnit === 'PIECE') {
+    return [{ value: 'PIECE', label: t('shop:subscriptions.exceptions.units.piece') }];
+  }
+  return [{ value: 'PACKET', label: t('shop:subscriptions.exceptions.units.packet') }];
 }
 
 function getQuickQuantityPresets(baseUnit: ProductBaseUnit): Array<{
@@ -101,6 +110,7 @@ export function CustomerExceptionsTab({
   customer,
   isReadOnly,
 }: CustomerExceptionsTabProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
   const todayIst = getTodayIstIsoDate();
 
@@ -140,7 +150,9 @@ export function CustomerExceptionsTab({
   const [endEarlyTarget, setEndEarlyTarget] =
     useState<CustomerDeliveryExceptionRecord | null>(null);
   const [endEarlyDate, setEndEarlyDate] = useState(todayIst);
-  const [endEarlyReason, setEndEarlyReason] = useState('Customer returned early');
+  const [endEarlyReason, setEndEarlyReason] = useState(() =>
+    t('shop:subscriptions.exceptions.endEarlyModal.defaultReasonTrigger')
+  );
 
   const [cancelTarget, setCancelTarget] =
     useState<CustomerDeliveryExceptionRecord | null>(null);
@@ -236,12 +248,12 @@ export function CustomerExceptionsTab({
     setSelectedWeekdays(['SATURDAY', 'SUNDAY']);
     setReason(
       type === 'VACATION'
-        ? 'Out of town'
+        ? t('shop:subscriptions.exceptions.defaultReasons.VACATION')
         : type === 'SKIP_DELIVERY'
-        ? 'Customer requested skip'
+        ? t('shop:subscriptions.exceptions.defaultReasons.SKIP_DELIVERY')
         : type === 'QUANTITY_OVERRIDE'
-        ? 'Temporary quantity change'
-        : 'Extra milk needed'
+        ? t('shop:subscriptions.exceptions.defaultReasons.QUANTITY_OVERRIDE')
+        : t('shop:subscriptions.exceptions.defaultReasons.EXTRA_REQUIREMENT')
     );
     setNotes('');
 
@@ -321,21 +333,21 @@ export function CustomerExceptionsTab({
         (exceptionType === 'QUANTITY_OVERRIDE' || exceptionType === 'EXTRA_REQUIREMENT') &&
         qtyBase === null
       ) {
-        throw new Error('Please enter a valid quantity.');
+        throw new Error(t('shop:subscriptions.exceptions.errors.validQuantity'));
       }
 
       if (exceptionType === 'QUANTITY_OVERRIDE' && !customerSubscriptionId) {
-        throw new Error('Select a recurring customer subscription to override.');
+        throw new Error(t('shop:subscriptions.exceptions.errors.selectSubscription'));
       }
       if (exceptionType === 'EXTRA_REQUIREMENT' && !productId) {
-        throw new Error('Select a product for the planned extra.');
+        throw new Error(t('shop:subscriptions.exceptions.errors.selectProduct'));
       }
       if (
         exceptionType === 'EXTRA_REQUIREMENT' &&
         recurrenceMode === 'SELECTED_WEEKDAYS' &&
         selectedWeekdays.length === 0
       ) {
-        throw new Error('Select at least one weekday for recurring extra milk.');
+        throw new Error(t('shop:subscriptions.exceptions.errors.selectWeekday'));
       }
 
       return operationsApi.previewCustomerDeliveryException({
@@ -373,7 +385,7 @@ export function CustomerExceptionsTab({
       setFormError(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to preview exception impact.'
+          : t('shop:subscriptions.exceptions.errors.previewError')
       );
     },
   });
@@ -390,11 +402,11 @@ export function CustomerExceptionsTab({
         (exceptionType === 'QUANTITY_OVERRIDE' || exceptionType === 'EXTRA_REQUIREMENT') &&
         qtyBase === null
       ) {
-        throw new Error('Please enter a valid quantity.');
+        throw new Error(t('shop:subscriptions.exceptions.errors.validQuantity'));
       }
 
       if (!reason.trim()) {
-        throw new Error('Please provide a clear operational reason.');
+        throw new Error(t('shop:subscriptions.exceptions.errors.provideReason'));
       }
 
       if (editingException) {
@@ -445,8 +457,10 @@ export function CustomerExceptionsTab({
       setBanner({
         type: 'success',
         text: editingException
-          ? 'Delivery exception updated and today’s sheet reconciled.'
-          : `${formatExceptionTypeLabel(exceptionType)} saved and reconciled.`,
+          ? t('shop:subscriptions.exceptions.banners.updated')
+          : t('shop:subscriptions.exceptions.banners.saved', {
+              type: formatExceptionTypeLabel(exceptionType),
+            }),
       });
       await invalidateRelated();
     },
@@ -454,7 +468,7 @@ export function CustomerExceptionsTab({
       setFormError(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to save exception.'
+          : t('shop:subscriptions.exceptions.errors.saveError')
       );
     },
   });
@@ -470,7 +484,7 @@ export function CustomerExceptionsTab({
       setEndEarlyTarget(null);
       setBanner({
         type: 'success',
-        text: 'Exception ended early and delivery schedule updated.',
+        text: t('shop:subscriptions.exceptions.banners.endedEarly'),
       });
       await invalidateRelated();
     },
@@ -478,7 +492,9 @@ export function CustomerExceptionsTab({
       setBanner({
         type: 'error',
         text:
-          err instanceof ApiClientError ? err.message : 'Unable to end exception early.',
+          err instanceof ApiClientError
+            ? err.message
+            : t('shop:subscriptions.exceptions.endEarlyModal.error'),
       });
     },
   });
@@ -494,14 +510,17 @@ export function CustomerExceptionsTab({
       setCancelTarget(null);
       setBanner({
         type: 'success',
-        text: 'Exception cancelled and eligible pending items reconciled.',
+        text: t('shop:subscriptions.exceptions.banners.cancelled'),
       });
       await invalidateRelated();
     },
     onError: (err) => {
       setBanner({
         type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'Unable to cancel exception.',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : t('shop:subscriptions.exceptions.cancelModal.error'),
       });
     },
   });
@@ -545,11 +564,10 @@ export function CustomerExceptionsTab({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-slate-900">
-              Customer Vacations, Skips &amp; Temporary Delivery Changes
+              {t('shop:subscriptions.exceptions.headerTitle')}
             </h3>
             <p className="mt-0.5 text-xs text-slate-600">
-              Schedule temporary vacations, single-date skips, quantity overrides, or planned extra
-              milk without altering permanent subscription plans.
+              {t('shop:subscriptions.exceptions.headerSubtitle')}
             </p>
           </div>
           {!isReadOnly && (
@@ -560,7 +578,7 @@ export function CustomerExceptionsTab({
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer whitespace-nowrap"
               >
                 <Palmtree className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Schedule Vacation</span>
+                <span>{t('shop:subscriptions.exceptions.buttons.vacation')}</span>
               </button>
               <button
                 type="button"
@@ -568,7 +586,7 @@ export function CustomerExceptionsTab({
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
               >
                 <CalendarOff className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-                <span>Skip Delivery</span>
+                <span>{t('shop:subscriptions.exceptions.buttons.skipDelivery')}</span>
               </button>
               <button
                 type="button"
@@ -577,7 +595,7 @@ export function CustomerExceptionsTab({
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5 text-sky-700" aria-hidden="true" />
-                <span>Temp Qty Change</span>
+                <span>{t('shop:subscriptions.exceptions.buttons.tempQtyChange')}</span>
               </button>
               <button
                 type="button"
@@ -586,7 +604,7 @@ export function CustomerExceptionsTab({
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-                <span>Extra Milk</span>
+                <span>{t('shop:subscriptions.exceptions.buttons.extraMilk')}</span>
               </button>
             </div>
           )}
@@ -595,11 +613,16 @@ export function CustomerExceptionsTab({
         {vacationStatus && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-xl bg-slate-50 border border-slate-200/70 p-4 text-xs">
             <div>
-              <p className="text-[11px] font-medium text-slate-500">Today&apos;s Vacation Status</p>
+              <p className="text-[11px] font-medium text-slate-500">
+                {t('shop:subscriptions.exceptions.statusStrip.todayVacationStatus')}
+              </p>
               <p className="mt-1 font-semibold text-slate-900">
                 {vacationStatus.isOnVacationToday && vacationStatus.activeVacation
-                  ? `On Vacation (${vacationStatus.activeVacation.startDate} to ${vacationStatus.activeVacation.endDateInclusive})`
-                  : 'Delivering Normally'}
+                  ? t('shop:subscriptions.exceptions.statusStrip.onVacation', {
+                      start: vacationStatus.activeVacation.startDate,
+                      end: vacationStatus.activeVacation.endDateInclusive,
+                    })
+                  : t('shop:subscriptions.exceptions.statusStrip.deliveringNormally')}
               </p>
               {vacationStatus.activeVacation && (
                 <p className="mt-0.5 text-[11px] text-amber-800">
@@ -610,24 +633,33 @@ export function CustomerExceptionsTab({
             </div>
             <div>
               <p className="text-[11px] font-medium text-slate-500">
-                Next Eligible Delivery
+                {t('shop:subscriptions.exceptions.statusStrip.nextEligibleDelivery')}
               </p>
               <p className="mt-1 font-mono font-semibold text-teal-800 tabular-nums">
-                {vacationStatus.nextEligibleDeliveryDate ?? 'No upcoming scheduled date'}
+                {vacationStatus.nextEligibleDeliveryDate ??
+                  t('shop:subscriptions.exceptions.statusStrip.noUpcomingScheduled')}
               </p>
               {vacationStatus.nextEligibleDeliveryShifts.length > 0 && (
                 <p className="mt-0.5 text-[11px] text-slate-600">
-                  Shifts: {vacationStatus.nextEligibleDeliveryShifts.join(', ')}
+                  {t('shop:subscriptions.exceptions.statusStrip.shiftsPrefix', {
+                    shifts: vacationStatus.nextEligibleDeliveryShifts
+                      .map((s) =>
+                        t(`shop:staff.shifts.${s}`, { defaultValue: s })
+                      )
+                      .join(', '),
+                  })}
                 </p>
               )}
             </div>
             <div>
               <p className="text-[11px] font-medium text-slate-500">
-                Active &amp; Upcoming Exceptions
+                {t('shop:subscriptions.exceptions.statusStrip.activeUpcomingTitle')}
               </p>
               <p className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
-                {vacationStatus.activeExceptionsCount} total ·{' '}
-                {vacationStatus.upcomingVacations.length} upcoming vacation(s)
+                {t('shop:subscriptions.exceptions.statusStrip.activeSummary', {
+                  total: vacationStatus.activeExceptionsCount,
+                  vacations: vacationStatus.upcomingVacations.length,
+                })}
               </p>
             </div>
           </div>
@@ -638,52 +670,70 @@ export function CustomerExceptionsTab({
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h4 className="text-sm font-semibold text-slate-900">
-            Exception &amp; Temporary Change Records
+            {t('shop:subscriptions.exceptions.recordsTitle')}
           </h4>
           <div className="flex flex-wrap gap-2">
             <select
-              aria-label="Filter by exception type"
+              aria-label={t('shop:subscriptions.exceptions.filterTypeAria')}
               value={typeFilter}
               onChange={(e) =>
                 setTypeFilter(e.target.value as 'ALL' | CustomerDeliveryExceptionType)
               }
               className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
             >
-              <option value="ALL">All Types</option>
-              <option value="VACATION">Vacations</option>
-              <option value="SKIP_DELIVERY">Skip Delivery</option>
-              <option value="QUANTITY_OVERRIDE">Quantity Overrides</option>
-              <option value="EXTRA_REQUIREMENT">Planned Extras</option>
+              <option value="ALL">
+                {t('shop:subscriptions.exceptions.allTypes')}
+              </option>
+              <option value="VACATION">
+                {t('shop:subscriptions.exceptions.typeOptions.VACATION')}
+              </option>
+              <option value="SKIP_DELIVERY">
+                {t('shop:subscriptions.exceptions.typeOptions.SKIP_DELIVERY')}
+              </option>
+              <option value="QUANTITY_OVERRIDE">
+                {t('shop:subscriptions.exceptions.typeOptions.QUANTITY_OVERRIDE')}
+              </option>
+              <option value="EXTRA_REQUIREMENT">
+                {t('shop:subscriptions.exceptions.typeOptions.EXTRA_REQUIREMENT')}
+              </option>
             </select>
             <select
-              aria-label="Filter by exception status"
+              aria-label={t('shop:subscriptions.exceptions.filterStatusAria')}
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'ALL' | 'SCHEDULED' | 'CANCELLED')
               }
               className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="SCHEDULED">Scheduled / Active</option>
-              <option value="CANCELLED">Cancelled</option>
+              <option value="ALL">
+                {t('shop:subscriptions.exceptions.allStatuses')}
+              </option>
+              <option value="SCHEDULED">
+                {t('shop:subscriptions.exceptions.scheduledActive')}
+              </option>
+              <option value="CANCELLED">
+                {t('shop:subscriptions.exceptions.cancelled')}
+              </option>
             </select>
           </div>
         </div>
 
-        {exceptionsQuery.isLoading && <LoadingState label="Loading customer exceptions" />}
+        {exceptionsQuery.isLoading && (
+          <LoadingState label={t('shop:subscriptions.exceptions.loading')} />
+        )}
 
         {exceptionsQuery.isError && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
             {exceptionsQuery.error instanceof Error
               ? exceptionsQuery.error.message
-              : 'Unable to load customer exceptions.'}
+              : t('shop:subscriptions.exceptions.loadError')}
           </div>
         )}
 
         {exceptionsQuery.data && items.length === 0 && (
           <EmptyState
-            title="No customer delivery exceptions found"
-            description="Schedule a vacation, single-day skip, temporary quantity change, or planned extra milk above."
+            title={t('shop:subscriptions.exceptions.emptyTitle')}
+            description={t('shop:subscriptions.exceptions.emptyDescription')}
           />
         )}
 
@@ -718,14 +768,21 @@ export function CustomerExceptionsTab({
 
                       {item.subscription && (
                         <p className="text-xs text-slate-700">
-                          Subscription: {item.subscription.subscriptionCode} (
-                          {item.subscription.deliveryShift})
+                          {t('shop:subscriptions.exceptions.card.subscriptionLine', {
+                            code: item.subscription.subscriptionCode,
+                            shift: t(`shop:staff.shifts.${item.subscription.deliveryShift}`, {
+                              defaultValue: item.subscription.deliveryShift,
+                            }),
+                          })}
                           {item.product ? ` · ${item.product.name}` : ''}
                         </p>
                       )}
                       {!item.subscription && item.product && (
                         <p className="text-xs text-slate-700">
-                          Product: {item.product.name} ({item.product.productCode})
+                          {t('shop:subscriptions.exceptions.card.productLine', {
+                            name: item.product.name,
+                            code: item.product.productCode,
+                          })}
                         </p>
                       )}
 
@@ -733,7 +790,7 @@ export function CustomerExceptionsTab({
                         item.overrideQuantityBase &&
                         item.product && (
                           <p className="font-mono text-xs font-semibold text-sky-800 tabular-nums">
-                            Temporary Quantity:{' '}
+                            {t('shop:subscriptions.exceptions.card.tempQuantity')}{' '}
                             {formatQuantityWithUnit(
                               item.overrideQuantityBase,
                               item.product.baseUnit,
@@ -746,7 +803,7 @@ export function CustomerExceptionsTab({
                         item.extraQuantityBase &&
                         item.product && (
                           <p className="font-mono text-xs font-semibold text-teal-800 tabular-nums">
-                            Extra Quantity:{' '}
+                            {t('shop:subscriptions.exceptions.card.extraQuantity')}{' '}
                             {formatQuantityWithUnit(
                               item.extraQuantityBase,
                               item.product.baseUnit,
@@ -754,26 +811,41 @@ export function CustomerExceptionsTab({
                             )}
                             {item.recurrenceMode === 'SELECTED_WEEKDAYS' &&
                             item.selectedWeekdays?.length
-                              ? ` · Weekdays: ${item.selectedWeekdays
-                                  .map((w) => w.slice(0, 3))
-                                  .join(', ')}`
+                              ? t('shop:subscriptions.exceptions.card.weekdaysPrefix', {
+                                  days: item.selectedWeekdays
+                                    .map((w) =>
+                                      t(
+                                        `common:weekdaysShort.${w.slice(0, 3) as 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN'}`
+                                      )
+                                    )
+                                    .join(', '),
+                                })
                               : ''}
                           </p>
                         )}
 
                       <p className="text-xs text-slate-700">
-                        Reason: <span className="font-medium">{item.reason}</span>
-                        {item.notes ? ` · Note: ${item.notes}` : ''}
+                        {t('shop:subscriptions.exceptions.card.reasonPrefix')}{' '}
+                        <span className="font-medium">{item.reason}</span>
+                        {item.notes
+                          ? t('shop:subscriptions.exceptions.card.noteSuffix', {
+                              note: item.notes,
+                            })
+                          : ''}
                       </p>
                       {item.nextResumptionDate && item.status === 'SCHEDULED' && (
                         <p className="font-mono text-[11px] text-teal-700">
-                          Expected next regular resumption: {item.nextResumptionDate}
+                          {t('shop:subscriptions.exceptions.card.nextResumption', {
+                            date: item.nextResumptionDate,
+                          })}
                         </p>
                       )}
                       {item.status === 'CANCELLED' && item.cancellationReason && (
                         <p className="text-[11px] text-slate-500">
-                          Cancelled: {item.cancellationReason} (
-                          {formatIstDate(item.cancelledAt, true)})
+                          {t('shop:subscriptions.exceptions.card.cancelledMeta', {
+                            reason: item.cancellationReason,
+                            date: formatIstDate(item.cancelledAt, true),
+                          })}
                         </p>
                       )}
                     </div>
@@ -788,7 +860,7 @@ export function CustomerExceptionsTab({
                       className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <History className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Audit History</span>
+                      <span>{t('shop:subscriptions.exceptions.actions.auditHistory')}</span>
                     </button>
 
                     {canMutate && (
@@ -798,7 +870,7 @@ export function CustomerExceptionsTab({
                         className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Edit</span>
+                        <span>{t('shop:subscriptions.exceptions.actions.edit')}</span>
                       </button>
                     )}
 
@@ -808,11 +880,15 @@ export function CustomerExceptionsTab({
                         onClick={() => {
                           setEndEarlyTarget(item);
                           setEndEarlyDate(todayIst);
-                          setEndEarlyReason('Customer resumed early');
+                          setEndEarlyReason(
+                            t(
+                              'shop:subscriptions.exceptions.endEarlyModal.defaultReasonStart'
+                            )
+                          );
                         }}
                         className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
                       >
-                        <span>End Early</span>
+                        <span>{t('shop:subscriptions.exceptions.actions.endEarly')}</span>
                       </button>
                     )}
 
@@ -826,7 +902,7 @@ export function CustomerExceptionsTab({
                         }}
                         className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                       >
-                        <span>Cancel</span>
+                        <span>{t('shop:subscriptions.exceptions.actions.cancel')}</span>
                       </button>
                     )}
                   </div>
@@ -849,8 +925,12 @@ export function CustomerExceptionsTab({
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
                   {editingException
-                    ? `Edit ${formatExceptionTypeLabel(exceptionType)}`
-                    : `Schedule ${formatExceptionTypeLabel(exceptionType)}`}
+                    ? t('shop:subscriptions.exceptions.modal.editTitle', {
+                        type: formatExceptionTypeLabel(exceptionType),
+                      })
+                    : t('shop:subscriptions.exceptions.modal.scheduleTitle', {
+                        type: formatExceptionTypeLabel(exceptionType),
+                      })}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {customer.customerCode} · {customer.fullName}
@@ -859,7 +939,7 @@ export function CustomerExceptionsTab({
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -876,7 +956,7 @@ export function CustomerExceptionsTab({
               {!editingException && (
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Exception Type
+                    {t('shop:subscriptions.exceptions.modal.exceptionTypeLabel')}
                   </label>
                   <select
                     value={exceptionType}
@@ -887,13 +967,25 @@ export function CustomerExceptionsTab({
                     }}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
-                    <option value="VACATION">Customer Vacation (Pause Deliveries)</option>
-                    <option value="SKIP_DELIVERY">Skip Delivery</option>
+                    <option value="VACATION">
+                      {t('shop:subscriptions.exceptions.modal.typeSelectOptions.VACATION')}
+                    </option>
+                    <option value="SKIP_DELIVERY">
+                      {t('shop:subscriptions.exceptions.modal.typeSelectOptions.SKIP_DELIVERY')}
+                    </option>
                     {activeSubs.length > 0 && (
-                      <option value="QUANTITY_OVERRIDE">Temporary Quantity Change</option>
+                      <option value="QUANTITY_OVERRIDE">
+                        {t(
+                          'shop:subscriptions.exceptions.modal.typeSelectOptions.QUANTITY_OVERRIDE'
+                        )}
+                      </option>
                     )}
                     {activeProducts.length > 0 && (
-                      <option value="EXTRA_REQUIREMENT">Extra Milk / Planned Extra</option>
+                      <option value="EXTRA_REQUIREMENT">
+                        {t(
+                          'shop:subscriptions.exceptions.modal.typeSelectOptions.EXTRA_REQUIREMENT'
+                        )}
+                      </option>
                     )}
                   </select>
                 </div>
@@ -902,7 +994,7 @@ export function CustomerExceptionsTab({
               {exceptionType === 'QUANTITY_OVERRIDE' && (
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Target Recurring Subscription
+                    {t('shop:subscriptions.exceptions.modal.targetSubLabel')}
                   </label>
                   <select
                     required
@@ -926,7 +1018,13 @@ export function CustomerExceptionsTab({
                   >
                     {activeSubs.map((sub) => (
                       <option key={sub._id} value={sub._id}>
-                        {sub.product?.name ?? 'Product'} · {sub.deliveryShift} (
+                        {sub.product?.name ??
+                          t('shop:subscriptions.overview.fallbacks.product')}{' '}
+                        ·{' '}
+                        {t(`shop:staff.shifts.${sub.deliveryShift}`, {
+                          defaultValue: sub.deliveryShift,
+                        })}{' '}
+                        (
                         {sub.currentRevision && sub.product
                           ? formatQuantityWithUnit(
                               sub.currentRevision.quantityBase,
@@ -945,7 +1043,7 @@ export function CustomerExceptionsTab({
                 <>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Product
+                      {t('shop:subscriptions.exceptions.modal.productLabel')}
                     </label>
                     <select
                       required
@@ -978,7 +1076,7 @@ export function CustomerExceptionsTab({
                   {!editingException && (
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Extra Schedule Pattern
+                        {t('shop:subscriptions.exceptions.modal.schedulePatternLabel')}
                       </label>
                       <select
                         value={recurrenceMode}
@@ -988,9 +1086,17 @@ export function CustomerExceptionsTab({
                         }}
                         className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                       >
-                        <option value="SINGLE_DATE">Single Date</option>
-                        <option value="DATE_RANGE">Date Range (Every Day in Range)</option>
-                        <option value="SELECTED_WEEKDAYS">Selected Weekdays in Range</option>
+                        <option value="SINGLE_DATE">
+                          {t('shop:subscriptions.exceptions.modal.patternOptions.SINGLE_DATE')}
+                        </option>
+                        <option value="DATE_RANGE">
+                          {t('shop:subscriptions.exceptions.modal.patternOptions.DATE_RANGE')}
+                        </option>
+                        <option value="SELECTED_WEEKDAYS">
+                          {t(
+                            'shop:subscriptions.exceptions.modal.patternOptions.SELECTED_WEEKDAYS'
+                          )}
+                        </option>
                       </select>
                     </div>
                   )}
@@ -998,7 +1104,7 @@ export function CustomerExceptionsTab({
                   {recurrenceMode === 'SELECTED_WEEKDAYS' && (
                     <div>
                       <p className="block text-xs font-medium text-slate-700 mb-1.5">
-                        Select Weekdays
+                        {t('shop:subscriptions.exceptions.modal.selectWeekdaysLabel')}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {WEEKDAY_OPTIONS.map((w) => {
@@ -1021,7 +1127,7 @@ export function CustomerExceptionsTab({
                                   : 'border-slate-300 text-slate-700'
                               }`}
                             >
-                              {w.short}
+                              {t(`common:weekdaysShort.${w.shortKey}`)}
                             </button>
                           );
                         })}
@@ -1036,8 +1142,8 @@ export function CustomerExceptionsTab({
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     {exceptionType === 'EXTRA_REQUIREMENT' && recurrenceMode === 'SINGLE_DATE'
-                      ? 'Delivery Date'
-                      : 'Start Date'}
+                      ? t('shop:subscriptions.exceptions.modal.deliveryDateLabel')
+                      : t('shop:subscriptions.exceptions.modal.startDateLabel')}
                   </label>
                   <input
                     type="date"
@@ -1057,7 +1163,7 @@ export function CustomerExceptionsTab({
                 {!(exceptionType === 'EXTRA_REQUIREMENT' && recurrenceMode === 'SINGLE_DATE') && (
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      End Date (Inclusive)
+                      {t('shop:subscriptions.exceptions.modal.endDateLabel')}
                     </label>
                     <input
                       type="date"
@@ -1076,7 +1182,7 @@ export function CustomerExceptionsTab({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Applicable Shift
+                  {t('shop:subscriptions.exceptions.modal.applicableShiftLabel')}
                 </label>
                 <select
                   value={applicableShift}
@@ -1087,10 +1193,16 @@ export function CustomerExceptionsTab({
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
                   {exceptionType !== 'EXTRA_REQUIREMENT' && (
-                    <option value="ALL_SHIFTS">All Shifts (Morning &amp; Evening)</option>
+                    <option value="ALL_SHIFTS">
+                      {t('shop:subscriptions.exceptions.modal.shiftOptions.ALL_SHIFTS')}
+                    </option>
                   )}
-                  <option value="MORNING">Morning Shift Only</option>
-                  <option value="EVENING">Evening Shift Only</option>
+                  <option value="MORNING">
+                    {t('shop:subscriptions.exceptions.modal.shiftOptions.MORNING')}
+                  </option>
+                  <option value="EVENING">
+                    {t('shop:subscriptions.exceptions.modal.shiftOptions.EVENING')}
+                  </option>
                 </select>
               </div>
 
@@ -1102,8 +1214,8 @@ export function CustomerExceptionsTab({
                       <div>
                         <label className="block text-xs font-medium text-slate-700 mb-1">
                           {exceptionType === 'QUANTITY_OVERRIDE'
-                            ? 'Temporary Quantity'
-                            : 'Extra Quantity'}
+                            ? t('shop:subscriptions.exceptions.modal.tempQtyLabel')
+                            : t('shop:subscriptions.exceptions.modal.extraQtyLabel')}
                         </label>
                         <input
                           type="text"
@@ -1118,7 +1230,7 @@ export function CustomerExceptionsTab({
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-slate-700 mb-1">
-                          Unit
+                          {t('shop:subscriptions.exceptions.modal.unitLabel')}
                         </label>
                         <select
                           value={qtyUnit}
@@ -1128,7 +1240,7 @@ export function CustomerExceptionsTab({
                           }}
                           className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                         >
-                          {getUnitInputOptions(selectedProduct.baseUnit).map((u) => (
+                          {getUnitInputOptions(selectedProduct.baseUnit, t).map((u) => (
                             <option key={u.value} value={u.value}>
                               {u.label}
                             </option>
@@ -1166,27 +1278,27 @@ export function CustomerExceptionsTab({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Reason (Required for Audit Trail)
+                  {t('shop:subscriptions.exceptions.modal.reasonLabel')}
                 </label>
                 <input
                   type="text"
                   required
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="e.g. Family out of station for wedding"
+                  placeholder={t('shop:subscriptions.exceptions.modal.reasonPlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Notes (Optional)
+                  {t('shop:subscriptions.exceptions.modal.notesLabel')}
                 </label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Additional delivery notes..."
+                  placeholder={t('shop:subscriptions.exceptions.modal.notesPlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -1196,29 +1308,59 @@ export function CustomerExceptionsTab({
                 <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 space-y-2.5 text-xs">
                   <div className="flex items-center gap-1.5 font-semibold text-teal-900">
                     <CheckCircle2 className="h-4 w-4 text-teal-700" aria-hidden="true" />
-                    <span>Impact Preview Confirmed</span>
+                    <span>{t('shop:subscriptions.exceptions.preview.confirmedTitle')}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-slate-800">
-                    <p>Affected Days: {previewData.affectedDaysCount}</p>
-                    <p>Scheduled Occurrences: {previewData.affectedOccurrencesCount}</p>
-                    <p>Already Suppressed: {previewData.alreadySuppressedOccurrencesCount}</p>
                     <p>
-                      Est. Charge Delta: {formatPaiseToInr(previewData.estimatedChargeDeltaPaise)}
+                      {t('shop:subscriptions.exceptions.preview.affectedDays', {
+                        count: previewData.affectedDaysCount,
+                      })}
                     </p>
-                    <p>Pending Sheet Items Today: {previewData.existingPendingItemsCount}</p>
-                    <p>Protected Completed Items: {previewData.existingProtectedCompletedItemsCount}</p>
+                    <p>
+                      {t('shop:subscriptions.exceptions.preview.scheduledOccurrences', {
+                        count: previewData.affectedOccurrencesCount,
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:subscriptions.exceptions.preview.alreadySuppressed', {
+                        count: previewData.alreadySuppressedOccurrencesCount,
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:subscriptions.exceptions.preview.estChargeDelta', {
+                        amount: formatPaiseToInr(previewData.estimatedChargeDeltaPaise),
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:subscriptions.exceptions.preview.pendingToday', {
+                        count: previewData.existingPendingItemsCount,
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:subscriptions.exceptions.preview.protectedCompleted', {
+                        count: previewData.existingProtectedCompletedItemsCount,
+                      })}
+                    </p>
                   </div>
                   {previewData.nextEligibleDeliveryDate && (
                     <p className="font-mono text-[11px] text-teal-800">
-                      Next eligible delivery: {previewData.nextEligibleDeliveryDate} (
-                      {previewData.nextEligibleDeliveryShifts.join(', ')})
+                      {t('shop:subscriptions.exceptions.preview.nextEligible', {
+                        date: previewData.nextEligibleDeliveryDate,
+                        shifts: previewData.nextEligibleDeliveryShifts
+                          .map((s) =>
+                            t(`shop:staff.shifts.${s}`, { defaultValue: s })
+                          )
+                          .join(', '),
+                      })}
                     </p>
                   )}
                   {previewData.overlappingExceptions.length > 0 && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-amber-950 space-y-1">
                       <p className="font-semibold flex items-center gap-1">
                         <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-                        <span>Overlapping Exceptions Detected</span>
+                        <span>
+                          {t('shop:subscriptions.exceptions.preview.overlappingTitle')}
+                        </span>
                       </p>
                       {previewData.overlappingExceptions.map((ov) => (
                         <p key={ov._id} className="text-[11px]">
@@ -1237,7 +1379,7 @@ export function CustomerExceptionsTab({
                   onClick={() => setModalOpen(false)}
                   className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
-                  Cancel
+                  {t('common:actions.cancel')}
                 </button>
                 <button
                   type="button"
@@ -1246,10 +1388,10 @@ export function CustomerExceptionsTab({
                   className="min-h-[40px] rounded-xl border border-teal-700 bg-white px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50 cursor-pointer"
                 >
                   {previewMutation.isPending
-                    ? 'Calculating...'
+                    ? t('shop:subscriptions.exceptions.modal.calculating')
                     : previewData
-                    ? 'Refresh Preview'
-                    : 'Preview Impact'}
+                    ? t('shop:subscriptions.exceptions.modal.refreshPreview')
+                    : t('shop:subscriptions.exceptions.modal.previewImpact')}
                 </button>
                 {previewData && (
                   <button
@@ -1258,10 +1400,10 @@ export function CustomerExceptionsTab({
                     className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                   >
                     {saveMutation.isPending
-                      ? 'Saving...'
+                      ? t('shop:subscriptions.exceptions.modal.saving')
                       : editingException
-                      ? 'Confirm & Update'
-                      : 'Confirm & Save'}
+                      ? t('shop:subscriptions.exceptions.modal.confirmUpdate')
+                      : t('shop:subscriptions.exceptions.modal.confirmSave')}
                   </button>
                 )}
               </div>
@@ -1279,14 +1421,16 @@ export function CustomerExceptionsTab({
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              End {formatExceptionTypeLabel(endEarlyTarget.exceptionType)} Early
+              {t('shop:subscriptions.exceptions.endEarlyModal.title', {
+                type: formatExceptionTypeLabel(endEarlyTarget.exceptionType),
+              })}
             </h2>
             <p className="text-xs text-slate-600">
-              Adjust the final inclusive date so normal deliveries resume immediately after.
+              {t('shop:subscriptions.exceptions.endEarlyModal.description')}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                New Final Date (Inclusive)
+                {t('shop:subscriptions.exceptions.endEarlyModal.newFinalDateLabel')}
               </label>
               <input
                 type="date"
@@ -1299,7 +1443,7 @@ export function CustomerExceptionsTab({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reason
+                {t('shop:subscriptions.exceptions.endEarlyModal.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -1314,7 +1458,7 @@ export function CustomerExceptionsTab({
                 onClick={() => setEndEarlyTarget(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Close
+                {t('common:actions.close')}
               </button>
               <button
                 type="button"
@@ -1322,7 +1466,9 @@ export function CustomerExceptionsTab({
                 onClick={() => endEarlyMutation.mutate()}
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                {endEarlyMutation.isPending ? 'Saving...' : 'Confirm End Early'}
+                {endEarlyMutation.isPending
+                  ? t('shop:subscriptions.exceptions.modal.saving')
+                  : t('shop:subscriptions.exceptions.endEarlyModal.confirm')}
               </button>
             </div>
           </div>
@@ -1338,21 +1484,24 @@ export function CustomerExceptionsTab({
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              Cancel {formatExceptionTypeLabel(cancelTarget.exceptionType)}
+              {t('shop:subscriptions.exceptions.cancelModal.title', {
+                type: formatExceptionTypeLabel(cancelTarget.exceptionType),
+              })}
             </h2>
             <p className="text-xs text-slate-600">
-              Cancelling removes this scheduled exception and reconciles today&apos;s uncompleted
-              sheet items safely. Already delivered items remain untouched.
+              {t('shop:subscriptions.exceptions.cancelModal.description')}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Cancellation Reason (Optional)
+                {t('shop:subscriptions.exceptions.cancelModal.reasonLabel')}
               </label>
               <input
                 type="text"
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="e.g. Trip postponed"
+                placeholder={t(
+                  'shop:subscriptions.exceptions.cancelModal.reasonPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -1363,7 +1512,9 @@ export function CustomerExceptionsTab({
                 onChange={(e) => setRestorePendingToday(e.target.checked)}
                 className="h-4 w-4 rounded text-teal-700"
               />
-              <span>Restore today&apos;s auto-cancelled pending deliveries if sheet exists</span>
+              <span>
+                {t('shop:subscriptions.exceptions.cancelModal.restorePendingLabel')}
+              </span>
             </label>
             <div className="flex justify-end gap-2">
               <button
@@ -1371,7 +1522,7 @@ export function CustomerExceptionsTab({
                 onClick={() => setCancelTarget(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Keep Exception
+                {t('shop:subscriptions.exceptions.cancelModal.keepException')}
               </button>
               <button
                 type="button"
@@ -1379,7 +1530,9 @@ export function CustomerExceptionsTab({
                 onClick={() => cancelMutation.mutate()}
                 className="min-h-[40px] rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                {cancelMutation.isPending ? 'Cancelling...' : 'Confirm Cancel'}
+                {cancelMutation.isPending
+                  ? t('shop:subscriptions.exceptions.cancelModal.cancelling')
+                  : t('shop:subscriptions.exceptions.cancelModal.confirmCancel')}
               </button>
             </div>
           </div>
@@ -1396,22 +1549,27 @@ export function CustomerExceptionsTab({
           <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-900">
-                Exception Audit Trail
+                {t('shop:subscriptions.exceptions.auditModal.title')}
               </h2>
               <button
                 type="button"
                 onClick={() => setAuditTargetId(null)}
+                aria-label={t('common:actions.close')}
                 className="cursor-pointer text-slate-500"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {auditDetailQuery.isLoading && <LoadingState label="Loading audit events" />}
+            {auditDetailQuery.isLoading && (
+              <LoadingState label={t('shop:subscriptions.exceptions.auditModal.loading')} />
+            )}
             {auditDetailQuery.data && (
               <div className="space-y-2.5 text-xs">
                 {auditDetailQuery.data.events.length === 0 ? (
-                  <p className="text-slate-500">No audit events recorded.</p>
+                  <p className="text-slate-500">
+                    {t('shop:subscriptions.exceptions.auditModal.empty')}
+                  </p>
                 ) : (
                   auditDetailQuery.data.events.map((ev) => (
                     <div

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { AdminAnalyticsOverviewResponse } from '../../../types/api';
 import { formatPaiseToInr } from '../../../utils/formatters';
 
@@ -6,14 +7,15 @@ interface AdminAnalyticsChartsProps {
 }
 
 export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
+  const { t } = useTranslation(['admin', 'common']);
   const trends = analytics.revenue.monthlyTrends;
   const maxRevenue = Math.max(
     1,
-    ...trends.map((t) => t.verifiedRevenuePaise)
+    ...trends.map((tItem) => tItem.verifiedRevenuePaise)
   );
   const maxRegistrations = Math.max(
     1,
-    ...trends.map((t) => t.newShopRegistrations)
+    ...trends.map((tItem) => tItem.newShopRegistrations)
   );
 
   const planDistribution = analytics.business.planDistribution;
@@ -37,16 +39,16 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
       {/* Monthly Verified Revenue & Registrations Trend */}
       <section
-        aria-label="Monthly Revenue and Registration Trends"
+        aria-label={t('admin:charts.trendAria')}
         className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-7"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-slate-900">
-              Monthly Verified Revenue & Shop Registrations
+              {t('admin:charts.trendTitle')}
             </h3>
             <p className="mt-0.5 text-xs text-slate-600">
-              Settled SaaS subscription payments (by verification date) and new shop signups in{' '}
+              {t('admin:charts.trendSubtitlePrefix')}{' '}
               <span className="font-mono font-medium">Asia/Kolkata</span>.
             </p>
           </div>
@@ -56,21 +58,21 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                 className="inline-block h-2.5 w-2.5 rounded-sm bg-teal-700"
                 aria-hidden="true"
               />
-              Verified Revenue
+              {t('admin:charts.legendVerifiedRevenue')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="inline-block h-2.5 w-2.5 rounded-sm bg-sky-600"
                 aria-hidden="true"
               />
-              New Shops
+              {t('admin:charts.legendNewShops')}
             </span>
           </div>
         </div>
 
         {trends.length === 0 ? (
           <p className="mt-6 text-sm text-slate-500">
-            No trend buckets available for this date range.
+            {t('admin:charts.noTrendBuckets')}
           </p>
         ) : (
           <>
@@ -79,7 +81,7 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                 viewBox={`0 0 ${svgWidth} ${chartHeight}`}
                 className="h-44 w-full min-w-[320px]"
                 role="img"
-                aria-label="Monthly verified SaaS revenue and shop registrations bar chart"
+                aria-label={t('admin:charts.chartSvgAria')}
               >
                 <line
                   x1={chartPaddingX}
@@ -139,7 +141,7 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                         <title>
                           {item.label}:{' '}
                           {formatPaiseToInr(item.verifiedRevenuePaise)} (
-                          {item.verifiedPaymentCount} payment(s))
+                          {item.verifiedPaymentCount})
                         </title>
                       </rect>
                       <rect
@@ -153,7 +155,13 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                         }
                       >
                         <title>
-                          {item.label}: {item.newShopRegistrations} new shop(s)
+                          {item.label}:{' '}
+                          {t(
+                            item.newShopRegistrations === 1
+                              ? 'admin:charts.shopSingular'
+                              : 'admin:charts.shopPlural',
+                            { count: item.newShopRegistrations }
+                          )}
                         </title>
                       </rect>
                       <text
@@ -177,15 +185,17 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
               <table className="w-full text-left text-xs">
                 <thead className="text-slate-500">
                   <tr>
-                    <th className="py-1.5 pr-3 font-medium">Month (IST)</th>
-                    <th className="py-1.5 px-3 text-right font-medium">
-                      Verified Payments
+                    <th className="py-1.5 pr-3 font-medium">
+                      {t('admin:charts.colMonth')}
                     </th>
                     <th className="py-1.5 px-3 text-right font-medium">
-                      Collected Revenue
+                      {t('admin:charts.colVerifiedPayments')}
+                    </th>
+                    <th className="py-1.5 px-3 text-right font-medium">
+                      {t('admin:charts.colCollectedRevenue')}
                     </th>
                     <th className="py-1.5 pl-3 text-right font-medium">
-                      New Shops
+                      {t('admin:charts.colNewShops')}
                     </th>
                   </tr>
                 </thead>
@@ -215,15 +225,15 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
 
       {/* Plan-Wise Distribution & Revenue */}
       <section
-        aria-label="Plan Distribution and Revenue"
+        aria-label={t('admin:charts.planDistAria')}
         className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-5"
       >
         <div>
           <h3 className="text-base font-semibold text-slate-900">
-            Plan-Wise Shop Distribution & Revenue
+            {t('admin:charts.planDistTitle')}
           </h3>
           <p className="mt-0.5 text-xs text-slate-600">
-            Active shop mix across plans alongside collected SaaS revenue and projected MRR.
+            {t('admin:charts.planDistSubtitle')}
           </p>
         </div>
 
@@ -244,16 +254,22 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                       {plan.name}
                     </span>
                     <span className="ml-2 font-mono text-xs text-slate-500">
-                      {formatPaiseToInr(plan.monthlyPricePaise)}/mo
+                      {formatPaiseToInr(plan.monthlyPricePaise)}
+                      {t('admin:createShopModal.perMo')}
                     </span>
                     {!plan.isActive && (
                       <span className="ml-2 text-xs font-medium text-slate-500">
-                        (Archived)
+                        {t('admin:charts.archivedTag')}
                       </span>
                     )}
                   </div>
                   <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                    {plan.totalShops} shop{plan.totalShops === 1 ? '' : 's'}{' '}
+                    {t(
+                      plan.totalShops === 1
+                        ? 'admin:charts.shopSingular'
+                        : 'admin:charts.shopPlural',
+                      { count: plan.totalShops }
+                    )}{' '}
                     <span className="text-xs font-normal text-slate-500">
                       ({sharePercent}%)
                     </span>
@@ -270,7 +286,7 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                 <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs text-slate-600 sm:grid-cols-4">
                   <div>
                     <span className="block text-[11px] text-slate-500">
-                      Paid
+                      {t('admin:charts.paidLabel')}
                     </span>
                     <span className="font-mono font-semibold text-teal-800 tabular-nums">
                       {plan.paidActiveShops}
@@ -278,7 +294,7 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                   </div>
                   <div>
                     <span className="block text-[11px] text-slate-500">
-                      Trial
+                      {t('admin:charts.trialLabel')}
                     </span>
                     <span className="font-mono font-semibold text-sky-800 tabular-nums">
                       {plan.trialShops}
@@ -286,7 +302,7 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                   </div>
                   <div>
                     <span className="block text-[11px] text-slate-500">
-                      Period Rev
+                      {t('admin:charts.periodRevLabel')}
                     </span>
                     <span className="font-mono font-semibold text-slate-900 tabular-nums">
                       {formatPaiseToInr(rev?.verifiedRevenueInPeriodPaise ?? 0)}
@@ -294,7 +310,7 @@ export function AdminAnalyticsCharts({ analytics }: AdminAnalyticsChartsProps) {
                   </div>
                   <div>
                     <span className="block text-[11px] text-slate-500">
-                      Est. MRR
+                      {t('admin:charts.estMrrLabel')}
                     </span>
                     <span className="font-mono font-semibold text-slate-900 tabular-nums">
                       {formatPaiseToInr(rev?.projectedMrrPaise ?? 0)}

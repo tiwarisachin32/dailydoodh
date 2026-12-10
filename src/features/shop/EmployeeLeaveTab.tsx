@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -45,6 +46,7 @@ export function EmployeeLeaveTab({
   otherActiveEmployees,
   isReadOnly,
 }: EmployeeLeaveTabProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
   const todayIst = getTodayIstIsoDate();
 
@@ -96,7 +98,9 @@ export function EmployeeLeaveTab({
   // End Early / Cancel / Audit
   const [endEarlyTarget, setEndEarlyTarget] = useState<EmployeeLeaveRecord | null>(null);
   const [endEarlyDate, setEndEarlyDate] = useState(todayIst);
-  const [endEarlyReason, setEndEarlyReason] = useState('Returned early');
+  const [endEarlyReason, setEndEarlyReason] = useState(() =>
+    t('shop:staff.leaves.endEarlyModal.defaultReason')
+  );
 
   const [cancelTarget, setCancelTarget] = useState<EmployeeLeaveRecord | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -180,7 +184,9 @@ export function EmployeeLeaveTab({
       if (avail) setSingleReplacementId(avail._id);
     } catch (err) {
       setFormError(
-        err instanceof ApiClientError ? err.message : 'Unable to load coverage preview.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('shop:staff.leaves.messages.previewLoadError')
       );
     }
   };
@@ -191,7 +197,7 @@ export function EmployeeLeaveTab({
     }
     if (replacementStrategy === 'SINGLE_EMPLOYEE') {
       if (!singleReplacementId) {
-        throw new Error('Select an active replacement employee.');
+        throw new Error(t('shop:staff.leaves.messages.selectReplacementError'));
       }
       return {
         replacementStrategy: 'SINGLE_EMPLOYEE' as const,
@@ -257,7 +263,9 @@ export function EmployeeLeaveTab({
     onError: (err) => {
       setPreviewData(null);
       setFormError(
-        err instanceof ApiClientError ? err.message : 'Unable to preview employee leave.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('shop:staff.leaves.messages.previewError')
       );
     },
   });
@@ -265,7 +273,7 @@ export function EmployeeLeaveTab({
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!reason.trim()) {
-        throw new Error('Please provide a leave reason.');
+        throw new Error(t('shop:staff.leaves.messages.reasonRequired'));
       }
       if (editingLeave) {
         return operationsApi.updateEmployeeLeave(editingLeave._id, {
@@ -279,7 +287,7 @@ export function EmployeeLeaveTab({
         });
       }
       if (!previewData) {
-        throw new Error('Preview leave impact before saving.');
+        throw new Error(t('shop:staff.leaves.messages.previewRequired'));
       }
       const coverage = buildCoveragePayload(previewData);
       return operationsApi.createEmployeeLeave(employee._id, {
@@ -299,8 +307,8 @@ export function EmployeeLeaveTab({
       setBanner({
         type: 'success',
         text: editingLeave
-          ? 'Employee leave updated.'
-          : 'Employee leave scheduled and temporary coverage applied.',
+          ? t('shop:staff.leaves.messages.updated')
+          : t('shop:staff.leaves.messages.scheduled'),
       });
       await invalidateAll();
     },
@@ -308,7 +316,7 @@ export function EmployeeLeaveTab({
       setFormError(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to save employee leave.'
+          : t('shop:staff.leaves.messages.saveError')
       );
     },
   });
@@ -316,7 +324,7 @@ export function EmployeeLeaveTab({
   const assignCoverageMutation = useMutation({
     mutationFn: async () => {
       if (!coverageLeave || !coveragePreview) {
-        throw new Error('Coverage preview not ready.');
+        throw new Error(t('shop:staff.leaves.messages.coveragePreviewNotReady'));
       }
       const coverage = buildCoveragePayload(coveragePreview);
       return operationsApi.assignLeaveCoverage(coverageLeave._id, {
@@ -329,7 +337,7 @@ export function EmployeeLeaveTab({
       setCoveragePreview(null);
       setBanner({
         type: 'success',
-        text: 'Temporary replacement coverage updated and reconciled.',
+        text: t('shop:staff.leaves.messages.coverageUpdated'),
       });
       await invalidateAll();
     },
@@ -337,7 +345,7 @@ export function EmployeeLeaveTab({
       setFormError(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to assign replacement coverage.'
+          : t('shop:staff.leaves.messages.coverageError')
       );
     },
   });
@@ -351,13 +359,19 @@ export function EmployeeLeaveTab({
       }),
     onSuccess: async () => {
       setEditAssignment(null);
-      setBanner({ type: 'success', text: 'Temporary assignment updated.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:staff.leaves.messages.assignmentUpdated'),
+      });
       await invalidateAll();
     },
     onError: (err) => {
       setBanner({
         type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'Unable to update assignment.',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : t('shop:staff.leaves.messages.assignmentUpdateError'),
       });
     },
   });
@@ -368,13 +382,19 @@ export function EmployeeLeaveTab({
         reason: 'Coverage cancelled by shop owner',
       }),
     onSuccess: async () => {
-      setBanner({ type: 'success', text: 'Temporary coverage assignment cancelled.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:staff.leaves.messages.assignmentCancelled'),
+      });
       await invalidateAll();
     },
     onError: (err) => {
       setBanner({
         type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'Unable to cancel assignment.',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : t('shop:staff.leaves.messages.assignmentCancelError'),
       });
     },
   });
@@ -388,13 +408,19 @@ export function EmployeeLeaveTab({
       }),
     onSuccess: async () => {
       setEndEarlyTarget(null);
-      setBanner({ type: 'success', text: 'Employee leave ended early.' });
+      setBanner({
+        type: 'success',
+        text: t('shop:staff.leaves.messages.endedEarly'),
+      });
       await invalidateAll();
     },
     onError: (err) => {
       setBanner({
         type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'Unable to end leave early.',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : t('shop:staff.leaves.messages.endEarlyError'),
       });
     },
   });
@@ -409,14 +435,17 @@ export function EmployeeLeaveTab({
       setCancelTarget(null);
       setBanner({
         type: 'success',
-        text: 'Employee leave cancelled and original assignments restored.',
+        text: t('shop:staff.leaves.messages.leaveCancelled'),
       });
       await invalidateAll();
     },
     onError: (err) => {
       setBanner({
         type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'Unable to cancel leave.',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : t('shop:staff.leaves.messages.cancelError'),
       });
     },
   });
@@ -432,17 +461,19 @@ export function EmployeeLeaveTab({
 
   const renderCoverageControls = (prev: EmployeeLeavePreview) => (
     <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
-      <p className="font-semibold text-slate-900">Replacement Coverage Strategy</p>
+      <p className="font-semibold text-slate-900">
+        {t('shop:staff.leaves.strategies.heading')}
+      </p>
       <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         {(
           [
-            ['SINGLE_EMPLOYEE', 'Single Replacement Employee'],
-            ['PER_ROUTE', 'Assign Replacement Per Route'],
-            ['PER_CUSTOMER', 'Assign Replacement Per Customer'],
-            ['SPLIT_EMPLOYEES', 'Split / Custom Rules'],
-            ['UNASSIGNED', 'Leave Uncovered (Unassigned Flag)'],
-          ] as Array<[LeaveReplacementStrategy, string]>
-        ).map(([val, label]) => (
+            'SINGLE_EMPLOYEE',
+            'PER_ROUTE',
+            'PER_CUSTOMER',
+            'SPLIT_EMPLOYEES',
+            'UNASSIGNED',
+          ] as Array<LeaveReplacementStrategy>
+        ).map((val) => (
           <label
             key={val}
             className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 cursor-pointer"
@@ -454,7 +485,9 @@ export function EmployeeLeaveTab({
               onChange={() => setReplacementStrategy(val)}
               className="text-teal-700"
             />
-            <span className="font-medium text-slate-800">{label}</span>
+            <span className="font-medium text-slate-800">
+              {t(`shop:staff.leaves.strategies.${val}`)}
+            </span>
           </label>
         ))}
       </div>
@@ -462,17 +495,22 @@ export function EmployeeLeaveTab({
       {replacementStrategy === 'SINGLE_EMPLOYEE' && (
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
-            Select Replacement Employee
+            {t('shop:staff.leaves.strategies.selectReplacementLabel')}
           </label>
           <select
             value={singleReplacementId}
             onChange={(e) => setSingleReplacementId(e.target.value)}
             className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
           >
-            <option value="">Select active employee...</option>
+            <option value="">
+              {t('shop:staff.leaves.strategies.selectActivePlaceholder')}
+            </option>
             {prev.candidateReplacements.map((cand) => (
               <option key={cand._id} value={cand._id} disabled={!cand.isAvailable}>
-                {cand.employeeCode} · {cand.fullName} ({cand.currentAssignedCustomersCount} cust)
+                {cand.employeeCode} · {cand.fullName}{' '}
+                {t('shop:staff.leaves.strategies.custCountShort', {
+                  count: cand.currentAssignedCustomersCount,
+                })}
                 {!cand.isAvailable && cand.conflictReason
                   ? ` — ${cand.conflictReason}`
                   : ''}
@@ -486,7 +524,7 @@ export function EmployeeLeaveTab({
         <div className="space-y-2">
           {prev.affectedRoutes.length === 0 ? (
             <p className="text-slate-500">
-              No route-grouped customers found. Use Single Employee or Per Customer.
+              {t('shop:staff.leaves.strategies.noRoutesMessage')}
             </p>
           ) : (
             prev.affectedRoutes.map((rt) => (
@@ -495,7 +533,10 @@ export function EmployeeLeaveTab({
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5"
               >
                 <span className="font-medium text-slate-800">
-                  {rt.routeCode} · {rt.routeName} ({rt.assignedCustomersCount} cust)
+                  {rt.routeCode} · {rt.routeName}{' '}
+                  {t('shop:staff.leaves.strategies.custCountShort', {
+                    count: rt.assignedCustomersCount,
+                  })}
                 </span>
                 <select
                   value={routeAssignmentsMap[rt.routeId] ?? ''}
@@ -504,11 +545,15 @@ export function EmployeeLeaveTab({
                   }
                   className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
                 >
-                  <option value="">Leave Unassigned</option>
+                  <option value="">
+                    {t('shop:staff.leaves.strategies.leaveUnassigned')}
+                  </option>
                   {prev.candidateReplacements.map((cand) => (
                     <option key={cand._id} value={cand._id} disabled={!cand.isAvailable}>
                       {cand.employeeCode} · {cand.fullName}
-                      {!cand.isAvailable ? ' (Unavailable)' : ''}
+                      {!cand.isAvailable
+                        ? t('shop:staff.leaves.strategies.unavailableSuffix')
+                        : ''}
                     </option>
                   ))}
                 </select>
@@ -530,7 +575,8 @@ export function EmployeeLeaveTab({
                   {cust.customerCode} · {cust.fullName}
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  {cust.routeName ?? 'No route'} · {cust.preferredShift}
+                  {cust.routeName ?? t('shop:staff.leaves.strategies.noRoute')}{' '}
+                  · {t(`shop:staff.shifts.${cust.preferredShift}`)}
                 </p>
               </div>
               <select
@@ -540,7 +586,9 @@ export function EmployeeLeaveTab({
                 }
                 className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
               >
-                <option value="">Leave Unassigned</option>
+                <option value="">
+                  {t('shop:staff.leaves.strategies.leaveUnassigned')}
+                </option>
                 {prev.candidateReplacements.map((cand) => (
                   <option key={cand._id} value={cand._id} disabled={!cand.isAvailable}>
                     {cand.employeeCode} · {cand.fullName}
@@ -569,9 +617,15 @@ export function EmployeeLeaveTab({
                 }}
                 className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
               >
-                <option value="ALL_ASSIGNED_CUSTOMERS">All Assigned Customers</option>
-                <option value="SPECIFIC_ROUTE">Specific Route</option>
-                <option value="SPECIFIC_CUSTOMER">Specific Customer</option>
+                <option value="ALL_ASSIGNED_CUSTOMERS">
+                  {t('shop:staff.leaves.strategies.scopeAllOption')}
+                </option>
+                <option value="SPECIFIC_ROUTE">
+                  {t('shop:staff.leaves.strategies.scopeRouteOption')}
+                </option>
+                <option value="SPECIFIC_CUSTOMER">
+                  {t('shop:staff.leaves.strategies.scopeCustomerOption')}
+                </option>
               </select>
 
               {row.assignmentScope === 'SPECIFIC_ROUTE' && (
@@ -584,7 +638,9 @@ export function EmployeeLeaveTab({
                   }
                   className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
                 >
-                  <option value="">Select route...</option>
+                  <option value="">
+                    {t('shop:staff.leaves.strategies.selectRoutePlaceholder')}
+                  </option>
                   {prev.affectedRoutes.map((rt) => (
                     <option key={rt.routeId} value={rt.routeId}>
                       {rt.routeName}
@@ -605,7 +661,9 @@ export function EmployeeLeaveTab({
                   }
                   className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
                 >
-                  <option value="">Select customer...</option>
+                  <option value="">
+                    {t('shop:staff.leaves.strategies.selectCustomerPlaceholder')}
+                  </option>
                   {prev.affectedCustomers.map((c) => (
                     <option key={c._id} value={c._id}>
                       {c.customerCode} · {c.fullName}
@@ -626,7 +684,7 @@ export function EmployeeLeaveTab({
                   }
                   className="flex-1 min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
                 >
-                  <option value="">Unassigned</option>
+                  <option value="">{t('shop:staff.leaves.unassigned')}</option>
                   {prev.candidateReplacements.map((cand) => (
                     <option key={cand._id} value={cand._id} disabled={!cand.isAvailable}>
                       {cand.employeeCode} · {cand.fullName}
@@ -662,7 +720,7 @@ export function EmployeeLeaveTab({
             }
             className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
           >
-            + Add Split Rule
+            {t('shop:staff.leaves.strategies.addSplitRule')}
           </button>
         </div>
       )}
@@ -693,11 +751,10 @@ export function EmployeeLeaveTab({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-slate-900">
-              Employee Leaves &amp; Temporary Route Coverage
+              {t('shop:staff.leaves.heading')}
             </h3>
             <p className="mt-0.5 text-xs text-slate-600">
-              Schedule planned/sick/emergency leaves or weekly offs and assign temporary
-              replacement staff without overwriting permanent customer assignments.
+              {t('shop:staff.leaves.subtitle')}
             </p>
           </div>
           {!isReadOnly && (
@@ -707,43 +764,49 @@ export function EmployeeLeaveTab({
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer whitespace-nowrap"
             >
               <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-              <span>Schedule Leave</span>
+              <span>{t('shop:staff.leaves.scheduleLeave')}</span>
             </button>
           )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-slate-500">
-            Showing {leaves.length} leave record(s)
+            {t('shop:staff.leaves.showingCount', { count: leaves.length })}
           </span>
           <select
-            aria-label="Filter employee leaves by status"
+            aria-label={t('shop:staff.leaves.filterAria')}
             value={statusFilter}
             onChange={(e) =>
               setStatusFilter(e.target.value as 'ALL' | 'SCHEDULED' | 'CANCELLED')
             }
             className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
           >
-            <option value="ALL">All Statuses</option>
-            <option value="SCHEDULED">Scheduled / Active</option>
-            <option value="CANCELLED">Cancelled</option>
+            <option value="ALL">{t('shop:staff.leaves.filterAll')}</option>
+            <option value="SCHEDULED">
+              {t('shop:staff.leaves.filterScheduled')}
+            </option>
+            <option value="CANCELLED">
+              {t('shop:staff.leaves.filterCancelled')}
+            </option>
           </select>
         </div>
 
-        {leavesQuery.isLoading && <LoadingState label="Loading employee leaves" />}
+        {leavesQuery.isLoading && (
+          <LoadingState label={t('shop:staff.leaves.loading')} />
+        )}
 
         {leavesQuery.isError && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
             {leavesQuery.error instanceof Error
               ? leavesQuery.error.message
-              : 'Unable to load leaves.'}
+              : t('shop:staff.leaves.loadError')}
           </div>
         )}
 
         {leavesQuery.data && leaves.length === 0 && (
           <EmptyState
-            title="No employee leaves recorded"
-            description="Schedule a planned leave, sick leave, or weekly off to manage temporary route coverage."
+            title={t('shop:staff.leaves.emptyTitle')}
+            description={t('shop:staff.leaves.emptyDescription')}
           />
         )}
 
@@ -777,8 +840,13 @@ export function EmployeeLeaveTab({
                         </span>
                       </div>
                       <p className="text-xs text-slate-700">
-                        Reason: <span className="font-medium">{lv.reason}</span>
-                        {lv.notes ? ` · Note: ${lv.notes}` : ''}
+                        {t('shop:staff.leaves.reasonPrefix')}{' '}
+                        <span className="font-medium">{lv.reason}</span>
+                        {lv.notes
+                          ? t('shop:staff.leaves.notePrefix', {
+                              notes: lv.notes,
+                            })
+                          : ''}
                       </p>
                     </div>
                     <StatusText status={lv.displayState} />
@@ -788,7 +856,7 @@ export function EmployeeLeaveTab({
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950 flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 font-medium">
                         <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
-                        <span>Some customer stops during this leave lack replacement coverage.</span>
+                        <span>{t('shop:staff.leaves.uncoveredWarning')}</span>
                       </span>
                       {canMutate && (
                         <button
@@ -796,7 +864,7 @@ export function EmployeeLeaveTab({
                           onClick={() => void openCoverageModal(lv)}
                           className="font-semibold text-teal-800 hover:underline cursor-pointer whitespace-nowrap"
                         >
-                          Assign Coverage
+                          {t('shop:staff.leaves.assignCoverage')}
                         </button>
                       )}
                     </div>
@@ -805,7 +873,7 @@ export function EmployeeLeaveTab({
                   {assignments.length > 0 && (
                     <div className="space-y-1.5 rounded-lg bg-slate-50 border border-slate-200/80 p-3">
                       <p className="text-[11px] font-semibold text-slate-600">
-                        Temporary Coverage Assignments
+                        {t('shop:staff.leaves.assignmentsTitle')}
                       </p>
                       {assignments.map((asg) => (
                         <div
@@ -815,19 +883,31 @@ export function EmployeeLeaveTab({
                           <div>
                             <span className="font-medium text-slate-900">
                               {asg.assignmentScope === 'ALL_ASSIGNED_CUSTOMERS'
-                                ? 'All Assigned Customers'
+                                ? t('shop:staff.leaves.scopeAllAssigned')
                                 : asg.assignmentScope === 'SPECIFIC_ROUTE'
-                                ? `Route: ${asg.route?.routeName ?? 'Route'}`
-                                : `Customer: ${asg.customer?.fullName ?? 'Customer'}`}
+                                ? t('shop:staff.leaves.scopeRoute', {
+                                    name:
+                                      asg.route?.routeName ??
+                                      t('shop:staff.leaves.scopeRouteFallback'),
+                                  })
+                                : t('shop:staff.leaves.scopeCustomer', {
+                                    name:
+                                      asg.customer?.fullName ??
+                                      t(
+                                        'shop:staff.leaves.scopeCustomerFallback'
+                                      ),
+                                  })}
                             </span>{' '}
                             →{' '}
                             <span className="font-semibold text-teal-800">
                               {asg.replacementEmployee
                                 ? `${asg.replacementEmployee.employeeCode} · ${asg.replacementEmployee.fullName}`
-                                : 'Unassigned'}
+                                : t('shop:staff.leaves.unassigned')}
                             </span>{' '}
                             {asg.status === 'CANCELLED' && (
-                              <span className="text-slate-500">(Cancelled)</span>
+                              <span className="text-slate-500">
+                                {t('shop:staff.leaves.cancelledTag')}
+                              </span>
                             )}
                           </div>
                           {canMutate && asg.status === 'ACTIVE' && (
@@ -841,14 +921,14 @@ export function EmployeeLeaveTab({
                                 }}
                                 className="text-teal-700 font-semibold hover:underline cursor-pointer"
                               >
-                                Update Replacement
+                                {t('shop:staff.leaves.updateReplacement')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => cancelAssignmentMutation.mutate(asg._id)}
                                 className="text-red-700 font-semibold hover:underline cursor-pointer"
                               >
-                                Cancel Coverage
+                                {t('shop:staff.leaves.cancelCoverage')}
                               </button>
                             </div>
                           )}
@@ -864,7 +944,7 @@ export function EmployeeLeaveTab({
                       className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <History className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Audit History</span>
+                      <span>{t('shop:staff.leaves.auditHistory')}</span>
                     </button>
 
                     {canMutate && (
@@ -875,7 +955,9 @@ export function EmployeeLeaveTab({
                           className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100 cursor-pointer"
                         >
                           <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Assign / Update Coverage</span>
+                          <span>
+                            {t('shop:staff.leaves.assignOrUpdateCoverage')}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -883,7 +965,7 @@ export function EmployeeLeaveTab({
                           className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
                           <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Edit Leave</span>
+                          <span>{t('shop:staff.leaves.editLeave')}</span>
                         </button>
                         {lv.displayState === 'IN_EFFECT' && (
                           <button
@@ -891,11 +973,13 @@ export function EmployeeLeaveTab({
                             onClick={() => {
                               setEndEarlyTarget(lv);
                               setEndEarlyDate(todayIst);
-                              setEndEarlyReason('Returned early');
+                              setEndEarlyReason(
+                                t('shop:staff.leaves.endEarlyModal.defaultReason')
+                              );
                             }}
                             className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
                           >
-                            <span>End Early</span>
+                            <span>{t('shop:staff.leaves.endEarly')}</span>
                           </button>
                         )}
                         <button
@@ -906,7 +990,7 @@ export function EmployeeLeaveTab({
                           }}
                           className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                         >
-                          <span>Cancel Leave</span>
+                          <span>{t('shop:staff.leaves.cancelLeave')}</span>
                         </button>
                       </>
                     )}
@@ -929,7 +1013,9 @@ export function EmployeeLeaveTab({
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  {editingLeave ? 'Edit Employee Leave' : 'Schedule Employee Leave'}
+                  {editingLeave
+                    ? t('shop:staff.leaves.formModal.editTitle')
+                    : t('shop:staff.leaves.formModal.scheduleTitle')}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {employee.employeeCode} · {employee.fullName}
@@ -938,6 +1024,7 @@ export function EmployeeLeaveTab({
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
+                aria-label={t('common:actions.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -954,24 +1041,26 @@ export function EmployeeLeaveTab({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Leave Type
+                    {t('shop:staff.leaves.formModal.leaveTypeLabel')}
                   </label>
                   <select
                     value={leaveType}
                     onChange={(e) => setLeaveType(e.target.value as EmployeeLeaveType)}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
-                    <option value="PLANNED">Planned Leave</option>
-                    <option value="SICK">Sick Leave</option>
-                    <option value="EMERGENCY">Emergency Leave</option>
-                    <option value="WEEKLY_OFF">Weekly Off</option>
-                    <option value="OTHER">Other Leave</option>
+                    {(
+                      ['PLANNED', 'SICK', 'EMERGENCY', 'WEEKLY_OFF', 'OTHER'] as const
+                    ).map((lt) => (
+                      <option key={lt} value={lt}>
+                        {formatLeaveTypeLabel(lt)}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Applicable Shift
+                    {t('shop:staff.leaves.formModal.applicableShiftLabel')}
                   </label>
                   <select
                     value={applicableShift}
@@ -981,9 +1070,15 @@ export function EmployeeLeaveTab({
                     }}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
-                    <option value="ALL_SHIFTS">All Shifts</option>
-                    <option value="MORNING">Morning Shift Only</option>
-                    <option value="EVENING">Evening Shift Only</option>
+                    <option value="ALL_SHIFTS">
+                      {t('shop:staff.leaves.formModal.shiftAll')}
+                    </option>
+                    <option value="MORNING">
+                      {t('shop:staff.leaves.formModal.shiftMorningOnly')}
+                    </option>
+                    <option value="EVENING">
+                      {t('shop:staff.leaves.formModal.shiftEveningOnly')}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -991,7 +1086,7 @@ export function EmployeeLeaveTab({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Start Date
+                    {t('shop:staff.leaves.formModal.startDateLabel')}
                   </label>
                   <input
                     type="date"
@@ -1007,7 +1102,7 @@ export function EmployeeLeaveTab({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    End Date (Inclusive)
+                    {t('shop:staff.leaves.formModal.endDateLabel')}
                   </label>
                   <input
                     type="date"
@@ -1025,21 +1120,21 @@ export function EmployeeLeaveTab({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Reason (Required)
+                  {t('shop:staff.leaves.formModal.reasonLabel')}
                 </label>
                 <input
                   type="text"
                   required
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="e.g. Family function"
+                  placeholder={t('shop:staff.leaves.formModal.reasonPlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Notes (Optional)
+                  {t('shop:staff.leaves.formModal.notesLabel')}
                 </label>
                 <input
                   type="text"
@@ -1054,20 +1149,46 @@ export function EmployeeLeaveTab({
                   <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 space-y-2 text-xs">
                     <div className="flex items-center gap-1.5 font-semibold text-teal-900">
                       <CheckCircle2 className="h-4 w-4 text-teal-700" aria-hidden="true" />
-                      <span>Leave Impact Preview</span>
+                      <span>{t('shop:staff.leaves.formModal.previewTitle')}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-slate-800">
-                      <p>Leave Days: {previewData.affectedDaysCount}</p>
-                      <p>Assigned Customers: {previewData.assignedCustomersCount}</p>
-                      <p>Scheduled Visits Affected: {previewData.affectedExpectedVisitsCount}</p>
-                      <p>Pending Stops Today: {previewData.existingPendingStopsCount}</p>
-                      <p>Completed Stops Today: {previewData.existingCompletedStopsCount}</p>
-                      <p>Affected Routes: {previewData.affectedRoutes.length}</p>
+                      <p>
+                        {t('shop:staff.leaves.formModal.leaveDays', {
+                          count: previewData.affectedDaysCount,
+                        })}
+                      </p>
+                      <p>
+                        {t('shop:staff.leaves.formModal.assignedCustomers', {
+                          count: previewData.assignedCustomersCount,
+                        })}
+                      </p>
+                      <p>
+                        {t('shop:staff.leaves.formModal.scheduledVisitsAffected', {
+                          count: previewData.affectedExpectedVisitsCount,
+                        })}
+                      </p>
+                      <p>
+                        {t('shop:staff.leaves.formModal.pendingStopsToday', {
+                          count: previewData.existingPendingStopsCount,
+                        })}
+                      </p>
+                      <p>
+                        {t('shop:staff.leaves.formModal.completedStopsToday', {
+                          count: previewData.existingCompletedStopsCount,
+                        })}
+                      </p>
+                      <p>
+                        {t('shop:staff.leaves.formModal.affectedRoutes', {
+                          count: previewData.affectedRoutes.length,
+                        })}
+                      </p>
                     </div>
                     {previewData.overlappingOwnLeaves.length > 0 && (
                       <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-red-900">
-                        Overlapping leave exists ({previewData.overlappingOwnLeaves[0].startDate}{' '}
-                        → {previewData.overlappingOwnLeaves[0].endDateInclusive}).
+                        {t('shop:staff.leaves.formModal.overlapWarning', {
+                          start: previewData.overlappingOwnLeaves[0].startDate,
+                          end: previewData.overlappingOwnLeaves[0].endDateInclusive,
+                        })}
                       </div>
                     )}
                   </div>
@@ -1082,7 +1203,7 @@ export function EmployeeLeaveTab({
                   onClick={() => setModalOpen(false)}
                   className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
-                  Cancel
+                  {t('common:actions.cancel')}
                 </button>
                 <button
                   type="button"
@@ -1091,10 +1212,10 @@ export function EmployeeLeaveTab({
                   className="min-h-[40px] rounded-xl border border-teal-700 bg-white px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"
                 >
                   {previewMutation.isPending
-                    ? 'Calculating...'
+                    ? t('shop:staff.leaves.formModal.calculating')
                     : previewData
-                    ? 'Refresh Preview'
-                    : 'Preview Impact'}
+                    ? t('shop:staff.leaves.formModal.refreshPreview')
+                    : t('shop:staff.leaves.formModal.previewImpact')}
                 </button>
                 {previewData && (
                   <button
@@ -1103,10 +1224,10 @@ export function EmployeeLeaveTab({
                     className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                   >
                     {saveMutation.isPending
-                      ? 'Saving...'
+                      ? t('common:actions.saving')
                       : editingLeave
-                      ? 'Confirm & Update'
-                      : 'Confirm Leave & Coverage'}
+                      ? t('shop:staff.leaves.formModal.confirmAndUpdate')
+                      : t('shop:staff.leaves.formModal.confirmLeaveCoverage')}
                   </button>
                 )}
               </div>
@@ -1125,12 +1246,15 @@ export function EmployeeLeaveTab({
           <div className="w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-900">
-                Assign Replacement Coverage ({coverageLeave.startDate} →{' '}
-                {coverageLeave.endDateInclusive})
+                {t('shop:staff.leaves.coverageModal.title', {
+                  start: coverageLeave.startDate,
+                  end: coverageLeave.endDateInclusive,
+                })}
               </h2>
               <button
                 type="button"
                 onClick={() => setCoverageLeave(null)}
+                aria-label={t('common:actions.close')}
                 className="cursor-pointer text-slate-500"
               >
                 <X className="h-5 w-5" />
@@ -1142,7 +1266,9 @@ export function EmployeeLeaveTab({
               </div>
             )}
             {!coveragePreview ? (
-              <LoadingState label="Loading affected routes and available replacements" />
+              <LoadingState
+                label={t('shop:staff.leaves.coverageModal.loading')}
+              />
             ) : (
               renderCoverageControls(coveragePreview)
             )}
@@ -1152,7 +1278,7 @@ export function EmployeeLeaveTab({
                 onClick={() => setCoverageLeave(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Close
+                {t('common:actions.close')}
               </button>
               {coveragePreview && (
                 <button
@@ -1161,7 +1287,9 @@ export function EmployeeLeaveTab({
                   onClick={() => assignCoverageMutation.mutate()}
                   className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                 >
-                  {assignCoverageMutation.isPending ? 'Saving...' : 'Save Coverage'}
+                  {assignCoverageMutation.isPending
+                    ? t('common:actions.saving')
+                    : t('shop:staff.leaves.coverageModal.saveCoverage')}
                 </button>
               )}
             </div>
@@ -1178,18 +1306,18 @@ export function EmployeeLeaveTab({
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              Update Temporary Replacement
+              {t('shop:staff.leaves.editAssignmentModal.title')}
             </h2>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Replacement Employee
+                {t('shop:staff.leaves.editAssignmentModal.replacementLabel')}
               </label>
               <select
                 value={editAssignmentEmpId}
                 onChange={(e) => setEditAssignmentEmpId(e.target.value)}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
               >
-                <option value="">Unassigned</option>
+                <option value="">{t('shop:staff.leaves.unassigned')}</option>
                 {otherActiveEmployees.map((emp) => (
                   <option key={emp._id} value={emp._id}>
                     {emp.employeeCode} · {emp.fullName}
@@ -1199,7 +1327,7 @@ export function EmployeeLeaveTab({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reason (Optional)
+                {t('shop:staff.leaves.editAssignmentModal.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -1214,7 +1342,7 @@ export function EmployeeLeaveTab({
                 onClick={() => setEditAssignment(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Close
+                {t('common:actions.close')}
               </button>
               <button
                 type="button"
@@ -1222,7 +1350,7 @@ export function EmployeeLeaveTab({
                 onClick={() => updateAssignmentMutation.mutate()}
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Save Replacement
+                {t('shop:staff.leaves.editAssignmentModal.saveReplacement')}
               </button>
             </div>
           </div>
@@ -1237,10 +1365,12 @@ export function EmployeeLeaveTab({
           aria-modal="true"
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
-            <h2 className="text-base font-semibold text-slate-900">End Leave Early</h2>
+            <h2 className="text-base font-semibold text-slate-900">
+              {t('shop:staff.leaves.endEarlyModal.title')}
+            </h2>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                New Final Date (Inclusive)
+                {t('shop:staff.leaves.endEarlyModal.newFinalDateLabel')}
               </label>
               <input
                 type="date"
@@ -1252,7 +1382,9 @@ export function EmployeeLeaveTab({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Reason</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {t('shop:staff.leaves.endEarlyModal.reasonLabel')}
+              </label>
               <input
                 type="text"
                 value={endEarlyReason}
@@ -1266,7 +1398,7 @@ export function EmployeeLeaveTab({
                 onClick={() => setEndEarlyTarget(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Close
+                {t('common:actions.close')}
               </button>
               <button
                 type="button"
@@ -1274,7 +1406,7 @@ export function EmployeeLeaveTab({
                 onClick={() => endEarlyMutation.mutate()}
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Confirm End Early
+                {t('shop:staff.leaves.endEarlyModal.confirmButton')}
               </button>
             </div>
           </div>
@@ -1289,16 +1421,21 @@ export function EmployeeLeaveTab({
           aria-modal="true"
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
-            <h2 className="text-base font-semibold text-slate-900">Cancel Employee Leave</h2>
+            <h2 className="text-base font-semibold text-slate-900">
+              {t('shop:staff.leaves.cancelModal.title')}
+            </h2>
             <p className="text-xs text-slate-600">
-              Cancelling this leave cancels its active temporary coverage assignments and
-              restores pending stops back to {employee.fullName}.
+              {t('shop:staff.leaves.cancelModal.body', {
+                name: employee.fullName,
+              })}
             </p>
             <input
               type="text"
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="Cancellation reason (optional)"
+              placeholder={t(
+                'shop:staff.leaves.cancelModal.reasonPlaceholder'
+              )}
               className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
             <div className="flex justify-end gap-2">
@@ -1307,7 +1444,7 @@ export function EmployeeLeaveTab({
                 onClick={() => setCancelTarget(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Keep Leave
+                {t('shop:staff.leaves.cancelModal.keepLeave')}
               </button>
               <button
                 type="button"
@@ -1315,7 +1452,7 @@ export function EmployeeLeaveTab({
                 onClick={() => cancelLeaveMutation.mutate()}
                 className="min-h-[40px] rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Confirm Cancel
+                {t('shop:staff.leaves.cancelModal.confirmCancel')}
               </button>
             </div>
           </div>
@@ -1331,16 +1468,21 @@ export function EmployeeLeaveTab({
         >
           <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">Leave Audit Trail</h2>
+              <h2 className="text-base font-semibold text-slate-900">
+                {t('shop:staff.leaves.auditModal.title')}
+              </h2>
               <button
                 type="button"
                 onClick={() => setAuditLeaveId(null)}
+                aria-label={t('common:actions.close')}
                 className="cursor-pointer text-slate-500"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {auditQuery.isLoading && <LoadingState label="Loading leave audit events" />}
+            {auditQuery.isLoading && (
+              <LoadingState label={t('shop:staff.leaves.auditModal.loading')} />
+            )}
             {auditQuery.data && (
               <div className="space-y-2.5 text-xs">
                 {auditQuery.data.events.map((ev) => (

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
@@ -46,6 +47,7 @@ const DEFAULT_PERMISSIONS: EmployeePermissions = {
 };
 
 export function EmployeesListPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
   const queryClient = useQueryClient();
@@ -160,7 +162,7 @@ export function EmployeesListPage() {
       setFormError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to create delivery employee.'
+          : t('shop:staff.list.addModal.createError')
       );
     },
   });
@@ -169,7 +171,7 @@ export function EmployeesListPage() {
     e.preventDefault();
     setFormError(null);
     if (!form.generateTempPassword && form.initialPassword.length < 8) {
-      setFormError('Initial password must be at least 8 characters.');
+      setFormError(t('shop:staff.list.addModal.passwordMinLengthError'));
       return;
     }
     createMutation.mutate();
@@ -183,7 +185,7 @@ export function EmployeesListPage() {
       setBannerError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to export employees CSV.'
+          : t('shop:staff.list.exportError')
       );
     }
   };
@@ -206,16 +208,14 @@ export function EmployeesListPage() {
     usage !== undefined && usage.remainingEmployeeSlots === 0;
 
   return (
-    <AppShell title="Delivery Employees">
+    <AppShell title={t('shop:staff.list.title')}>
       <div className="space-y-5">
         {isReadOnly && (
           <div
             className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950"
             role="alert"
           >
-            Your subscription is currently in read-only mode. You can view
-            employee records and export CSVs, but adding or editing staff is
-            disabled until renewal.
+            {t('shop:staff.list.readOnlyBanner')}
           </div>
         )}
 
@@ -223,15 +223,19 @@ export function EmployeesListPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Delivery Team & Capacity
+                {t('shop:staff.list.headerTitle')}
               </h2>
               {usage && (
                 <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
                   <span className="font-mono font-semibold text-slate-900">
-                    {usage.activeEmployees} of {usage.employeeLimit}
-                  </span>{' '}
-                  active delivery employees used ({usage.remainingEmployeeSlots}{' '}
-                  slots available)
+                    {t('shop:staff.list.capacitySummaryPre', {
+                      active: usage.activeEmployees,
+                      limit: usage.employeeLimit,
+                    })}
+                  </span>
+                  {t('shop:staff.list.capacitySummaryPost', {
+                    remaining: usage.remainingEmployeeSlots,
+                  })}
                 </p>
               )}
             </div>
@@ -243,7 +247,7 @@ export function EmployeesListPage() {
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="h-4 w-4 text-slate-600" />
-                <span>Export CSV</span>
+                <span>{t('shop:staff.list.exportCsv')}</span>
               </button>
 
               {!isReadOnly && (
@@ -257,7 +261,7 @@ export function EmployeesListPage() {
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>Add Employee</span>
+                  <span>{t('shop:staff.list.addEmployee')}</span>
                 </button>
               )}
             </div>
@@ -269,13 +273,13 @@ export function EmployeesListPage() {
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
                 <div>
                   <p className="font-semibold">
-                    Active delivery employee limit reached ({usage.activeEmployees} of{' '}
-                    {usage.employeeLimit})
+                    {t('shop:staff.list.limitReachedTitle', {
+                      active: usage.activeEmployees,
+                      limit: usage.employeeLimit,
+                    })}
                   </p>
                   <p className="mt-0.5">
-                    You can still edit existing employees, manage permissions, or
-                    deactivate staff. To add another active employee, upgrade your
-                    subscription plan.
+                    {t('shop:staff.list.limitReachedBody')}
                   </p>
                 </div>
               </div>
@@ -283,7 +287,7 @@ export function EmployeesListPage() {
                 to="/shop/subscription"
                 className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap"
               >
-                Upgrade Plan
+                {t('shop:staff.list.upgradePlan')}
               </Link>
             </div>
           )}
@@ -296,34 +300,34 @@ export function EmployeesListPage() {
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search name, EMP code, mobile..."
+                placeholder={t('shop:staff.list.searchPlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
               />
             </div>
             <select
-              aria-label="Filter by employee status"
+              aria-label={t('shop:staff.list.filterStatusAria')}
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'ALL' | EmployeeProfileStatus)
               }
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
+              <option value="ALL">{t('shop:staff.list.allStatuses')}</option>
+              <option value="ACTIVE">{t('common:status.ACTIVE')}</option>
+              <option value="INACTIVE">{t('common:status.INACTIVE')}</option>
             </select>
             <select
-              aria-label="Filter by shift"
+              aria-label={t('shop:staff.list.filterShiftAria')}
               value={shiftFilter}
               onChange={(e) =>
                 setShiftFilter(e.target.value as 'ALL' | DeliveryShift)
               }
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Shifts</option>
-              <option value="MORNING">Morning</option>
-              <option value="EVENING">Evening</option>
-              <option value="BOTH">Both</option>
+              <option value="ALL">{t('shop:staff.list.allShifts')}</option>
+              <option value="MORNING">{t('shop:staff.shifts.MORNING')}</option>
+              <option value="EVENING">{t('shop:staff.shifts.EVENING')}</option>
+              <option value="BOTH">{t('shop:staff.shifts.BOTH_SHORT')}</option>
             </select>
           </div>
         </section>
@@ -334,20 +338,22 @@ export function EmployeesListPage() {
           </div>
         )}
 
-        {employeesQuery.isLoading && <LoadingState label="Loading employees" />}
+        {employeesQuery.isLoading && (
+          <LoadingState label={t('shop:staff.list.loading')} />
+        )}
 
         {employeesQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {employeesQuery.error instanceof Error
               ? employeesQuery.error.message
-              : 'Unable to load employees.'}
+              : t('shop:staff.list.loadError')}
           </div>
         )}
 
         {employeesQuery.data && items.length === 0 && (
           <EmptyState
-            title="No delivery employees yet"
-            description="Create login accounts for your delivery team with least-privilege permissions and route assignments."
+            title={t('shop:staff.list.emptyTitle')}
+            description={t('shop:staff.list.emptyDescription')}
             action={
               !isReadOnly && !atEmployeeLimit ? (
                 <button
@@ -356,7 +362,7 @@ export function EmployeesListPage() {
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>Add Employee</span>
+                  <span>{t('shop:staff.list.addEmployee')}</span>
                 </button>
               ) : undefined
             }
@@ -370,15 +376,33 @@ export function EmployeesListPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                   <tr>
-                    <th className="px-4 py-3">Code</th>
-                    <th className="px-4 py-3">Employee Name</th>
-                    <th className="px-4 py-3">Mobile</th>
-                    <th className="px-4 py-3">Shift</th>
-                    <th className="px-4 py-3">Customers</th>
-                    <th className="px-4 py-3">Routes</th>
-                    <th className="px-4 py-3">Joining Date</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">
+                      {t('shop:staff.list.table.code')}
+                    </th>
+                    <th className="px-4 py-3">
+                      {t('shop:staff.list.table.employeeName')}
+                    </th>
+                    <th className="px-4 py-3">
+                      {t('shop:staff.list.table.mobile')}
+                    </th>
+                    <th className="px-4 py-3">
+                      {t('shop:staff.list.table.shift')}
+                    </th>
+                    <th className="px-4 py-3">
+                      {t('shop:staff.list.table.customers')}
+                    </th>
+                    <th className="px-4 py-3">
+                      {t('shop:staff.list.table.routes')}
+                    </th>
+                    <th className="px-4 py-3">
+                      {t('shop:staff.list.table.joiningDate')}
+                    </th>
+                    <th className="px-4 py-3">
+                      {t('shop:staff.list.table.status')}
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      {t('shop:staff.list.table.actions')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -401,7 +425,7 @@ export function EmployeesListPage() {
                           {formatMobileDisplay(emp.mobile)}
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-700">
-                          {emp.preferredShift}
+                          {t(`shop:staff.shifts.${emp.preferredShift}`)}
                         </td>
                         <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 tabular-nums">
                           {emp.assignedCustomerCounts?.total ?? 0}
@@ -424,7 +448,7 @@ export function EmployeesListPage() {
                             {telHref && (
                               <a
                                 href={telHref}
-                                title="Call employee"
+                                title={t('shop:staff.list.table.callTitle')}
                                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
                               >
                                 <Phone className="h-4 w-4" />
@@ -435,7 +459,7 @@ export function EmployeesListPage() {
                               className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
                             >
                               <Eye className="h-3.5 w-3.5" />
-                              <span>Manage</span>
+                              <span>{t('shop:staff.list.table.manage')}</span>
                             </Link>
                           </div>
                         </td>
@@ -470,14 +494,22 @@ export function EmployeesListPage() {
                       <StatusText status={emp.status} />
                     </div>
                     <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
-                      <span>Shift: {emp.preferredShift}</span>
                       <span>
-                        Assigned Customers:{' '}
+                        {t('shop:staff.list.card.shiftLabel', {
+                          shift: t(`shop:staff.shifts.${emp.preferredShift}`),
+                        })}
+                      </span>
+                      <span>
+                        {t('shop:staff.list.card.assignedCustomers')}{' '}
                         <strong className="font-mono text-slate-900">
                           {emp.assignedCustomerCounts?.total ?? 0}
                         </strong>
                       </span>
-                      <span>Joined: {emp.joiningDate}</span>
+                      <span>
+                        {t('shop:staff.list.card.joinedLabel', {
+                          date: emp.joiningDate,
+                        })}
+                      </span>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {telHref && (
@@ -486,7 +518,7 @@ export function EmployeesListPage() {
                           className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800"
                         >
                           <Phone className="h-3.5 w-3.5" />
-                          <span>Call</span>
+                          <span>{t('common:actions.call')}</span>
                         </a>
                       )}
                       <Link
@@ -494,7 +526,7 @@ export function EmployeesListPage() {
                         className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white"
                       >
                         <UserCheck className="h-3.5 w-3.5" />
-                        <span>Manage Employee</span>
+                        <span>{t('shop:staff.list.card.manageEmployee')}</span>
                       </Link>
                     </div>
                   </article>
@@ -520,17 +552,16 @@ export function EmployeesListPage() {
                   id="add-employee-title"
                   className="text-base font-semibold text-slate-900"
                 >
-                  Add Delivery Employee
+                  {t('shop:staff.list.addModal.title')}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Employee will be required to change their temporary password on
-                  first login.
+                  {t('shop:staff.list.addModal.subtitle')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setAddModalOpen(false)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -550,7 +581,7 @@ export function EmployeesListPage() {
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Full Name *
+                    {t('shop:staff.list.addModal.fullNameLabel')}
                   </label>
                   <input
                     type="text"
@@ -564,7 +595,7 @@ export function EmployeesListPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Login Mobile Number *
+                    {t('shop:staff.list.addModal.loginMobileLabel')}
                   </label>
                   <input
                     type="tel"
@@ -573,13 +604,13 @@ export function EmployeesListPage() {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, mobile: e.target.value }))
                     }
-                    placeholder="10-digit Indian mobile"
+                    placeholder={t('shop:staff.list.addModal.mobilePlaceholder')}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Preferred Shift *
+                    {t('shop:staff.list.addModal.preferredShiftLabel')}
                   </label>
                   <select
                     value={form.preferredShift}
@@ -591,14 +622,18 @@ export function EmployeesListPage() {
                     }
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                   >
-                    <option value="MORNING">Morning</option>
-                    <option value="EVENING">Evening</option>
-                    <option value="BOTH">Both Shifts</option>
+                    <option value="MORNING">
+                      {t('shop:staff.shifts.MORNING')}
+                    </option>
+                    <option value="EVENING">
+                      {t('shop:staff.shifts.EVENING')}
+                    </option>
+                    <option value="BOTH">{t('shop:staff.shifts.BOTH')}</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Joining Date *
+                    {t('shop:staff.list.addModal.joiningDateLabel')}
                   </label>
                   <input
                     type="date"
@@ -612,7 +647,7 @@ export function EmployeesListPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    WhatsApp Number (Optional)
+                    {t('shop:staff.list.addModal.whatsappLabel')}
                   </label>
                   <input
                     type="tel"
@@ -620,13 +655,15 @@ export function EmployeesListPage() {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, whatsappNumber: e.target.value }))
                     }
-                    placeholder="Defaults to mobile"
+                    placeholder={t(
+                      'shop:staff.list.addModal.whatsappPlaceholder'
+                    )}
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Email (Optional)
+                    {t('shop:staff.list.addModal.emailLabel')}
                   </label>
                   <input
                     type="email"
@@ -639,7 +676,7 @@ export function EmployeesListPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Locality (Optional)
+                    {t('shop:staff.list.addModal.localityLabel')}
                   </label>
                   <input
                     type="text"
@@ -652,7 +689,7 @@ export function EmployeesListPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Address (Optional)
+                    {t('shop:staff.list.addModal.addressLabel')}
                   </label>
                   <input
                     type="text"
@@ -669,7 +706,7 @@ export function EmployeesListPage() {
               {activeRoutes.length > 0 && (
                 <div>
                   <p className="text-xs font-medium text-slate-700 mb-1.5">
-                    Assigned Routes (Optional)
+                    {t('shop:staff.list.addModal.assignedRoutesLabel')}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {activeRoutes.map((r) => {
@@ -719,14 +756,14 @@ export function EmployeesListPage() {
                     className="h-4 w-4 rounded text-teal-700"
                   />
                   <span>
-                    Generate secure temporary password automatically (shown once)
+                    {t('shop:staff.list.addModal.autoGenPasswordLabel')}
                   </span>
                 </label>
 
                 {!form.generateTempPassword && (
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Initial Temporary Password *
+                      {t('shop:staff.list.addModal.initialPasswordLabel')}
                     </label>
                     <input
                       type="password"
@@ -739,7 +776,9 @@ export function EmployeesListPage() {
                           initialPassword: e.target.value,
                         }))
                       }
-                      placeholder="Minimum 8 characters"
+                      placeholder={t(
+                        'shop:staff.list.addModal.initialPasswordPlaceholder'
+                      )}
                       className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                     />
                   </div>
@@ -749,43 +788,22 @@ export function EmployeesListPage() {
               {/* Least-Privilege Permissions */}
               <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
                 <p className="text-xs font-semibold text-slate-900">
-                  Permissions (Least-Privilege Defaults)
+                  {t('shop:staff.list.addModal.permissionsTitle')}
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
                   {(
                     [
-                      [
-                        'canViewAssignedCustomers',
-                        'View assigned customers',
-                      ],
-                      ['canMarkDelivery', 'Mark daily delivery'],
-                      [
-                        'canUpdateDeliveredQuantity',
-                        'Adjust delivered quantity',
-                      ],
-                      [
-                        'canRecordCustomerCancellation',
-                        'Record customer skip/cancel',
-                      ],
-                      [
-                        'canAddExtraDeliveryItems',
-                        'Add extra items on route',
-                      ],
-                      [
-                        'canUndoOwnDelivery',
-                        'Undo own mark (15 min)',
-                      ],
-                      [
-                        'canBulkMarkDelivery',
-                        'Bulk mark deliveries',
-                      ],
-                      ['canCollectPayment', 'Collect payment (Phase 5)'],
-                      [
-                        'canViewAssignedCustomerBalance',
-                        'View assigned customer balance',
-                      ],
-                    ] as Array<[keyof EmployeePermissions, string]>
-                  ).map(([key, label]) => (
+                      'canViewAssignedCustomers',
+                      'canMarkDelivery',
+                      'canUpdateDeliveredQuantity',
+                      'canRecordCustomerCancellation',
+                      'canAddExtraDeliveryItems',
+                      'canUndoOwnDelivery',
+                      'canBulkMarkDelivery',
+                      'canCollectPayment',
+                      'canViewAssignedCustomerBalance',
+                    ] as Array<keyof EmployeePermissions>
+                  ).map((key) => (
                     <label
                       key={key}
                       className="flex items-center gap-2 text-slate-700 cursor-pointer"
@@ -804,7 +822,9 @@ export function EmployeesListPage() {
                         }
                         className="h-4 w-4 rounded text-teal-700"
                       />
-                      <span>{label}</span>
+                      <span>
+                        {t(`shop:staff.list.addModal.permissions.${key}`)}
+                      </span>
                     </label>
                   ))}
                 </div>
@@ -816,7 +836,7 @@ export function EmployeesListPage() {
                   onClick={() => setAddModalOpen(false)}
                   className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 cursor-pointer"
                 >
-                  Cancel
+                  {t('common:actions.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -824,8 +844,8 @@ export function EmployeesListPage() {
                   className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
                 >
                   {createMutation.isPending
-                    ? 'Creating...'
-                    : 'Create Employee Login'}
+                    ? t('shop:staff.list.addModal.creating')
+                    : t('shop:staff.list.addModal.createButton')}
                 </button>
               </div>
             </form>
@@ -844,27 +864,30 @@ export function EmployeesListPage() {
             <div className="flex items-center gap-2.5 text-teal-800">
               <KeyRound className="h-5 w-5" />
               <h2 className="text-base font-semibold">
-                Employee Account Created
+                {t('shop:staff.list.credentialsModal.title')}
               </h2>
             </div>
             <p className="text-xs text-slate-600">
-              Share these login details privately with{' '}
+              {t('shop:staff.list.credentialsModal.bodyBefore')}
               <strong>{oneTimeCredentials.name}</strong> (
               <span className="font-mono">{oneTimeCredentials.employeeCode}</span>
-              ). For security, the temporary password is shown only once and
-              cannot be retrieved later.
+              {t('shop:staff.list.credentialsModal.bodyAfter')}
             </p>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-xs">
               <div>
-                <span className="text-slate-500">Login Mobile: </span>
+                <span className="text-slate-500">
+                  {t('shop:staff.list.credentialsModal.loginMobileLabel')}
+                </span>
                 <span className="font-mono font-semibold text-slate-900">
                   {oneTimeCredentials.mobile}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-slate-500">Temporary Password: </span>
+                  <span className="text-slate-500">
+                    {t('shop:staff.list.credentialsModal.tempPasswordLabel')}
+                  </span>
                   <span className="font-mono font-bold text-slate-900">
                     {oneTimeCredentials.temporaryPassword}
                   </span>
@@ -877,12 +900,14 @@ export function EmployeesListPage() {
                   {copied ? (
                     <>
                       <Check className="h-3.5 w-3.5 text-emerald-700" />
-                      <span>Copied</span>
+                      <span>
+                        {t('shop:staff.list.credentialsModal.copied')}
+                      </span>
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      <span>Copy</span>
+                      <span>{t('shop:staff.list.credentialsModal.copy')}</span>
                     </>
                   )}
                 </button>
@@ -895,7 +920,7 @@ export function EmployeesListPage() {
                 onClick={() => setOneTimeCredentials(null)}
                 className="min-h-[42px] rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
               >
-                I Have Saved This Password
+                {t('shop:staff.list.credentialsModal.savedButton')}
               </button>
             </div>
           </div>

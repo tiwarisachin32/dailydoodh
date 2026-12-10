@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiClientError } from '../../services/apiClient';
 import { shopApi } from '../../services/shopApi';
@@ -18,6 +19,7 @@ export function OnboardingChecklistCard({
 }: {
   onboarding: ShopOnboardingState;
 }) {
+  const { t } = useTranslation('shop');
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -31,7 +33,7 @@ export function OnboardingChecklistCard({
       setActionError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to dismiss checklist right now.'
+          : t('onboarding.checklist.dismissError')
       );
     },
   });
@@ -46,7 +48,7 @@ export function OnboardingChecklistCard({
       setActionError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to reopen checklist right now.'
+          : t('onboarding.checklist.resumeError')
       );
     },
   });
@@ -65,8 +67,9 @@ export function OnboardingChecklistCard({
         <div className="flex items-center gap-2.5 text-xs text-slate-700">
           <Sparkles className="h-4 w-4 text-teal-700 shrink-0" aria-hidden="true" />
           <span>
-            Shop Setup Checklist paused ({onboarding.progressPercent}% ready).
-            Resume anytime.
+            {t('onboarding.checklist.pausedBanner', {
+              percent: onboarding.progressPercent,
+            })}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -76,13 +79,15 @@ export function OnboardingChecklistCard({
             onClick={() => resumeMutation.mutate()}
             className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
-            {resumeMutation.isPending ? 'Restoring...' : 'Show Checklist'}
+            {resumeMutation.isPending
+              ? t('onboarding.checklist.restoring')
+              : t('onboarding.checklist.showChecklist')}
           </button>
           <Link
             to={`/shop/setup?step=${onboarding.nextIncompleteStep ?? onboarding.currentStep}`}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-xs font-semibold text-white hover:bg-teal-800"
           >
-            <span>Open Wizard</span>
+            <span>{t('onboarding.checklist.openWizard')}</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
@@ -98,21 +103,25 @@ export function OnboardingChecklistCard({
 
   return (
     <section
-      aria-label="Shop Setup Checklist"
+      aria-label={t('onboarding.checklist.sectionAria')}
       className="rounded-2xl border border-teal-700/25 bg-white p-5 sm:p-6 space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-xs font-semibold text-teal-700 tabular-nums">
-            Guided Setup · {onboarding.completedStepsCount} of{' '}
-            {onboarding.totalStepsCount} completed · {onboarding.progressPercent}% ready
+            {t('onboarding.checklist.progressLine', {
+              completed: onboarding.completedStepsCount,
+              total: onboarding.totalStepsCount,
+              percent: onboarding.progressPercent,
+            })}
           </p>
           <h3 className="mt-1 text-base sm:text-lg font-bold text-slate-900">
-            Finish setting up {onboarding.shopName}
+            {t('onboarding.checklist.finishHeading', {
+              shopName: onboarding.shopName,
+            })}
           </h3>
           <p className="mt-0.5 text-xs text-slate-600">
-            Complete the essential steps below or open the step-by-step wizard
-            to configure products, riders, customers, and daily milk schedules.
+            {t('onboarding.checklist.finishSubtitle')}
           </p>
         </div>
 
@@ -122,14 +131,16 @@ export function OnboardingChecklistCard({
             className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Continue Setup (Step {nextStep})</span>
+            <span>
+              {t('onboarding.checklist.continueStepBtn', { step: nextStep })}
+            </span>
           </Link>
           <button
             type="button"
             disabled={dismissMutation.isPending}
             onClick={() => dismissMutation.mutate()}
-            aria-label="Dismiss setup checklist"
-            title="Dismiss checklist for now"
+            aria-label={t('onboarding.checklist.dismissAria')}
+            title={t('onboarding.checklist.dismissTitle')}
             className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-700 cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -183,7 +194,10 @@ export function OnboardingChecklistCard({
                       isDone ? 'text-slate-600' : 'text-slate-900'
                     }`}
                   >
-                    {step.stepNumber}. {step.title}
+                    {step.stepNumber}.{' '}
+                    {t(`onboarding.wizard.stepTitles.${step.key}`, {
+                      defaultValue: step.title,
+                    })}
                   </p>
                   <p className="text-xs text-slate-500 truncate">
                     {step.detailText}
@@ -193,7 +207,11 @@ export function OnboardingChecklistCard({
 
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 shrink-0">
                 <span>
-                  {isDone ? 'Review' : isSkipped ? 'Revisit' : 'Set up'}
+                  {isDone
+                    ? t('onboarding.checklist.actionReview')
+                    : isSkipped
+                    ? t('onboarding.checklist.actionRevisit')
+                    : t('onboarding.checklist.actionSetup')}
                 </span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>

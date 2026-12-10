@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { financeApi } from '../../../services/financeApi';
 import { DocumentPdfPreviewModal } from './DocumentPdfPreviewModal';
 
@@ -21,6 +22,8 @@ export function InvoicePdfPreviewModal({
   onClose,
   onPrintFallback,
 }: InvoicePdfPreviewModalProps) {
+  const { t } = useTranslation(['finance']);
+
   const fetchPdf = useCallback(
     (signal?: AbortSignal) =>
       financeApi.getInvoicePdf(invoiceId, { download: false, signal }),
@@ -34,13 +37,15 @@ export function InvoicePdfPreviewModal({
 
   return (
     <DocumentPdfPreviewModal
-      title={`${invoiceNumber ?? 'Monthly Invoice'} · A4 PDF`}
+      title={t('finance:shared.pdfModal.invoice.title', {
+        label: invoiceNumber ?? t('finance:shared.pdfModal.invoice.defaultTitle'),
+      })}
       subtitle={[customerName, billingMonth].filter(Boolean).join(' · ') || null}
-      ariaLabel="Monthly Invoice PDF Preview"
+      ariaLabel={t('finance:shared.pdfModal.invoice.ariaLabel')}
       defaultFilename={`DailyDoodh-${invoiceNumber ?? invoiceId.slice(-6)}.pdf`}
-      loadingText="Generating A4 monthly invoice PDF..."
-      errorTitle="Unable to load invoice PDF"
-      fallbackErrorText="Unable to load monthly invoice PDF. Please try again."
+      loadingText={t('finance:shared.pdfModal.invoice.loadingText')}
+      errorTitle={t('finance:shared.pdfModal.invoice.errorTitle')}
+      fallbackErrorText={t('finance:shared.pdfModal.invoice.fallbackError')}
       fetchPdf={fetchPdf}
       downloadFallbackPdf={downloadFallbackPdf}
       autoPrint={autoPrint}

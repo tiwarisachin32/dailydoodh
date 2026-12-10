@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Calendar, History } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -18,6 +19,7 @@ export function CustomerDeliveryHistoryTab({
 }: {
   customer: CustomerRecord;
 }) {
+  const { t } = useTranslation(['shop', 'common']);
   const [month, setMonth] = useState(getCurrentIstMonth());
   const [shift, setShift] = useState<'ALL' | SubscriptionDeliveryShift>('ALL');
   const [status, setStatus] = useState<string>('ALL');
@@ -41,11 +43,16 @@ export function CustomerDeliveryHistoryTab({
       <section className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">
-            Actual Delivery Log & Calendar-Month Summary
+            {t('shop:subscriptions.deliveryHistory.title')}
           </h3>
           <p className="text-xs text-slate-600 mt-0.5">
-            Recorded deliveries and actual delivered charges for {customer.fullName}
-            {customer.status === 'INACTIVE' ? ' (Historical / Inactive)' : ''}.
+            {t('shop:subscriptions.deliveryHistory.subtitle', {
+              name: customer.fullName,
+              suffix:
+                customer.status === 'INACTIVE'
+                  ? t('shop:subscriptions.deliveryHistory.inactiveSuffix')
+                  : '',
+            })}
           </p>
         </div>
 
@@ -54,7 +61,7 @@ export function CustomerDeliveryHistoryTab({
             <Calendar className="h-4 w-4 text-slate-500" aria-hidden="true" />
             <input
               type="month"
-              aria-label="Select delivery month"
+              aria-label={t('shop:subscriptions.deliveryHistory.monthAria')}
               value={month}
               onChange={(e) => setMonth(e.target.value)}
               className="min-h-[40px] rounded-xl border border-slate-300 px-3 py-1.5 font-mono text-xs bg-white"
@@ -62,42 +69,48 @@ export function CustomerDeliveryHistoryTab({
           </div>
 
           <select
-            aria-label="Filter by shift"
+            aria-label={t('shop:subscriptions.deliveryHistory.shiftAria')}
             value={shift}
             onChange={(e) =>
               setShift(e.target.value as 'ALL' | SubscriptionDeliveryShift)
             }
             className="min-h-[40px] rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium bg-white"
           >
-            <option value="ALL">All Shifts</option>
-            <option value="MORNING">Morning</option>
-            <option value="EVENING">Evening</option>
+            <option value="ALL">
+              {t('shop:subscriptions.deliveryHistory.allShifts')}
+            </option>
+            <option value="MORNING">{t('shop:staff.shifts.MORNING')}</option>
+            <option value="EVENING">{t('shop:staff.shifts.EVENING')}</option>
           </select>
 
           <select
-            aria-label="Filter by delivery status"
+            aria-label={t('shop:subscriptions.deliveryHistory.statusAria')}
             value={status}
             onChange={(e) => setStatus(e.target.value)}
             className="min-h-[40px] rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium bg-white"
           >
-            <option value="ALL">All Statuses</option>
-            <option value="DELIVERED">Delivered</option>
-            <option value="PENDING">Pending</option>
-            <option value="NOT_DELIVERED">Not Delivered</option>
-            <option value="CANCELLED">Cancelled</option>
+            <option value="ALL">
+              {t('shop:subscriptions.deliveryHistory.allStatuses')}
+            </option>
+            <option value="DELIVERED">{t('common:status.DELIVERED')}</option>
+            <option value="PENDING">{t('common:status.PENDING')}</option>
+            <option value="NOT_DELIVERED">
+              {t('common:status.NOT_DELIVERED')}
+            </option>
+            <option value="CANCELLED">{t('common:status.CANCELLED')}</option>
           </select>
         </div>
       </section>
 
       {historyQuery.isLoading && (
-        <LoadingState label="Loading customer delivery history" />
+        <LoadingState label={t('shop:subscriptions.deliveryHistory.loading')} />
       )}
 
       {historyQuery.isError && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {historyQuery.error instanceof Error
             ? historyQuery.error.message
-            : 'Unable to load customer delivery history.'}
+            : t('shop:subscriptions.deliveryHistory.loadError')}
         </div>
       )}
 
@@ -106,49 +119,65 @@ export function CustomerDeliveryHistoryTab({
           {/* Calendar-Day vs Visit vs Actual Charge KPIs */}
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Delivered Calendar Days</p>
+              <p className="text-xs text-slate-500">
+                {t('shop:subscriptions.deliveryHistory.kpi.deliveredCalendarDays')}
+              </p>
               <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
                 {data.summary.deliveredCalendarDaysCount}
                 <span className="text-sm font-normal text-slate-500">
-                  {' '}
-                  / {data.daysInMonth}d
+                  {t('shop:subscriptions.deliveryHistory.kpi.daysUnit', {
+                    count: data.daysInMonth,
+                  })}
                 </span>
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                {data.summary.scheduledCalendarDaysCount} scheduled days in {data.month}
+                {t('shop:subscriptions.deliveryHistory.kpi.scheduledDaysInMonth', {
+                  count: data.summary.scheduledCalendarDaysCount,
+                  month: data.month,
+                })}
               </p>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Delivered Shift Visits</p>
+              <p className="text-xs text-slate-500">
+                {t('shop:subscriptions.deliveryHistory.kpi.deliveredShiftVisits')}
+              </p>
               <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
                 {data.summary.deliveredVisitsCount}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                {data.summary.deliveredItemsCount} items delivered
+                {t('shop:subscriptions.deliveryHistory.kpi.itemsDelivered', {
+                  count: data.summary.deliveredItemsCount,
+                })}
               </p>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Exceptions & Pending</p>
+              <p className="text-xs text-slate-500">
+                {t('shop:subscriptions.deliveryHistory.kpi.exceptionsPending')}
+              </p>
               <p className="mt-1.5 font-mono text-2xl font-bold text-amber-700 tabular-nums">
                 {data.summary.notDeliveredItemsCount +
                   data.summary.cancelledItemsCount}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                {data.summary.notDeliveredItemsCount} missed ·{' '}
-                {data.summary.cancelledItemsCount} cancelled ·{' '}
-                {data.summary.pendingItemsCount} pending
+                {t('shop:subscriptions.deliveryHistory.kpi.exceptionsSummary', {
+                  missed: data.summary.notDeliveredItemsCount,
+                  cancelled: data.summary.cancelledItemsCount,
+                  pending: data.summary.pendingItemsCount,
+                })}
               </p>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Actual Delivered Charges</p>
+              <p className="text-xs text-slate-500">
+                {t('shop:subscriptions.deliveryHistory.kpi.actualDeliveredCharges')}
+              </p>
               <p className="mt-1.5 font-mono text-2xl font-bold text-teal-700 tabular-nums">
                 {formatPaiseToInr(data.summary.totalActualAmountPaise)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Recorded deliveries only
+                {t('shop:subscriptions.deliveryHistory.kpi.recordedOnly')}
               </p>
             </div>
           </section>
@@ -157,17 +186,25 @@ export function CustomerDeliveryHistoryTab({
           {data.summary.productTotals.length > 0 && (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
               <h4 className="text-sm font-semibold text-slate-900">
-                Delivered Quantity & Charges by Product ({data.month})
+                {t('shop:subscriptions.deliveryHistory.productTotalsTitle', {
+                  month: data.month,
+                })}
               </h4>
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-3.5 py-2 font-semibold">Product</th>
-                      <th className="px-3.5 py-2 font-semibold">Delivered Qty</th>
-                      <th className="px-3.5 py-2 font-semibold">Lines</th>
+                      <th className="px-3.5 py-2 font-semibold">
+                        {t('shop:subscriptions.deliveryHistory.productTable.product')}
+                      </th>
+                      <th className="px-3.5 py-2 font-semibold">
+                        {t('shop:subscriptions.deliveryHistory.productTable.deliveredQty')}
+                      </th>
+                      <th className="px-3.5 py-2 font-semibold">
+                        {t('shop:subscriptions.deliveryHistory.productTable.lines')}
+                      </th>
                       <th className="px-3.5 py-2 font-semibold text-right">
-                        Actual Charge
+                        {t('shop:subscriptions.deliveryHistory.productTable.actualCharge')}
                       </th>
                     </tr>
                   </thead>
@@ -201,26 +238,38 @@ export function CustomerDeliveryHistoryTab({
           {/* Itemized Daily Delivery Log */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
             <h4 className="text-sm font-semibold text-slate-900">
-              Itemized Delivery Log ({data.items.length})
+              {t('shop:subscriptions.deliveryHistory.logTitle', {
+                count: data.items.length,
+              })}
             </h4>
 
             {data.items.length === 0 ? (
               <EmptyState
-                title="No delivery records for this filter"
-                description="Generate daily deliveries from the Deliveries workspace or switch month/status filters."
+                title={t('shop:subscriptions.deliveryHistory.emptyTitle')}
+                description={t('shop:subscriptions.deliveryHistory.emptyDescription')}
               />
             ) : (
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-3.5 py-2.5 font-semibold">Date & Shift</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Product</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Scheduled</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Delivered</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Status</th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.deliveryHistory.logTable.dateShift')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.deliveryHistory.logTable.product')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.deliveryHistory.logTable.scheduled')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.deliveryHistory.logTable.delivered')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.deliveryHistory.logTable.status')}
+                      </th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Actual Charge
+                        {t('shop:subscriptions.deliveryHistory.logTable.actualCharge')}
                       </th>
                     </tr>
                   </thead>
@@ -230,7 +279,9 @@ export function CustomerDeliveryHistoryTab({
                         <td className="px-3.5 py-2.5 font-mono text-slate-800 whitespace-nowrap">
                           <div>{item.deliveryDate}</div>
                           <div className="text-[11px] text-slate-500">
-                            {item.deliveryShift}
+                            {t(`shop:staff.shifts.${item.deliveryShift}`, {
+                              defaultValue: item.deliveryShift,
+                            })}
                           </div>
                         </td>
                         <td className="px-3.5 py-2.5">
@@ -239,8 +290,8 @@ export function CustomerDeliveryHistoryTab({
                           </div>
                           <div className="text-[11px] text-slate-500">
                             {item.sourceType === 'EXTRA_ORDER'
-                              ? 'Extra Order'
-                              : 'Subscription'}
+                              ? t('shop:subscriptions.deliveryHistory.logTable.extraOrder')
+                              : t('shop:subscriptions.deliveryHistory.logTable.subscription')}
                             {item.completionReason
                               ? ` · ${item.completionReason}`
                               : ''}
@@ -266,7 +317,7 @@ export function CustomerDeliveryHistoryTab({
                           <StatusText status={item.status} />
                           {item.rateStatus === 'RATE_UNAVAILABLE' && (
                             <p className="text-[11px] text-red-700 mt-0.5">
-                              Rate Unavailable
+                              {t('shop:subscriptions.deliveryHistory.logTable.rateUnavailable')}
                             </p>
                           )}
                         </td>
@@ -289,7 +340,9 @@ export function CustomerDeliveryHistoryTab({
               <div className="flex items-center gap-2">
                 <History className="h-4 w-4 text-teal-700" aria-hidden="true" />
                 <h4 className="text-sm font-semibold text-slate-900">
-                  Delivery & Correction Audit Events ({data.events.length})
+                  {t('shop:subscriptions.deliveryHistory.auditTitle', {
+                    count: data.events.length,
+                  })}
                 </h4>
               </div>
               <div className="space-y-2">
@@ -302,7 +355,12 @@ export function CustomerDeliveryHistoryTab({
                       <p className="font-semibold text-slate-900">
                         {ev.eventType.replace(/_/g, ' ')} ·{' '}
                         <span className="font-normal text-slate-600">
-                          by {ev.actorName} ({ev.actorRole.replace(/_/g, ' ')})
+                          {t('shop:subscriptions.deliveryHistory.byActor', {
+                            name: ev.actorName,
+                            role: t(`common:roles.${ev.actorRole}`, {
+                              defaultValue: ev.actorRole.replace(/_/g, ' '),
+                            }),
+                          })}
                         </span>
                       </p>
                       {ev.reason && (

@@ -46,6 +46,7 @@ import {
   SUBSCRIPTION_FREQUENCIES,
   SUBSCRIPTION_PRICING_MODES,
   SUBSCRIPTION_STATUS,
+  SUPPORTED_LOCALES,
   TEMPORARY_ASSIGNMENT_SCOPES,
   WEEKDAYS,
 } from '../constants/domain.ts';
@@ -108,6 +109,12 @@ export const changePasswordSchema = z
       .string()
       .min(8, 'New password must be at least 8 characters')
       .max(128),
+  })
+  .strict();
+
+export const updateUserPreferencesSchema = z
+  .object({
+    preferredLocale: z.enum(SUPPORTED_LOCALES),
   })
   .strict();
 

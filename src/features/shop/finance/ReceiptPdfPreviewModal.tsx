@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { financeApi } from '../../../services/financeApi';
 import { DocumentPdfPreviewModal } from './DocumentPdfPreviewModal';
 
@@ -23,6 +24,7 @@ export function ReceiptPdfPreviewModal({
   onClose,
   onPrintFallback,
 }: ReceiptPdfPreviewModalProps) {
+  const { t } = useTranslation(['finance']);
   const isRefund = kind === 'refund';
 
   const fetchPdf = useCallback(
@@ -41,24 +43,36 @@ export function ReceiptPdfPreviewModal({
     [isRefund, recordId]
   );
 
+  const fallbackLabel = isRefund
+    ? t('finance:shared.pdfModal.receipt.refundFallback')
+    : t('finance:shared.pdfModal.receipt.paymentFallback');
+
   return (
     <DocumentPdfPreviewModal
-      title={`${receiptNumber ?? (isRefund ? 'Refund Receipt' : 'Payment Receipt')} · A4 PDF`}
+      title={t('finance:shared.pdfModal.receipt.title', {
+        label: receiptNumber ?? fallbackLabel,
+      })}
       subtitle={[customerName, dateLabel].filter(Boolean).join(' · ') || null}
-      ariaLabel={isRefund ? 'Refund Receipt PDF Preview' : 'Payment Receipt PDF Preview'}
+      ariaLabel={
+        isRefund
+          ? t('finance:shared.pdfModal.receipt.refundAriaLabel')
+          : t('finance:shared.pdfModal.receipt.paymentAriaLabel')
+      }
       defaultFilename={`DailyDoodh-${receiptNumber ?? recordId.slice(-6)}.pdf`}
       loadingText={
         isRefund
-          ? 'Generating A4 refund receipt PDF...'
-          : 'Generating A4 payment receipt PDF...'
+          ? t('finance:shared.pdfModal.receipt.refundLoadingText')
+          : t('finance:shared.pdfModal.receipt.paymentLoadingText')
       }
       errorTitle={
-        isRefund ? 'Unable to load refund receipt PDF' : 'Unable to load payment receipt PDF'
+        isRefund
+          ? t('finance:shared.pdfModal.receipt.refundErrorTitle')
+          : t('finance:shared.pdfModal.receipt.paymentErrorTitle')
       }
       fallbackErrorText={
         isRefund
-          ? 'Unable to load refund receipt PDF. Please try again.'
-          : 'Unable to load payment receipt PDF. Please try again.'
+          ? t('finance:shared.pdfModal.receipt.refundFallbackError')
+          : t('finance:shared.pdfModal.receipt.paymentFallbackError')
       }
       fetchPdf={fetchPdf}
       downloadFallbackPdf={downloadFallbackPdf}

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -25,6 +26,7 @@ import type {
 } from '../../types/api';
 
 export function RoutesPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
   const queryClient = useQueryClient();
@@ -81,7 +83,7 @@ export function RoutesPage() {
     onSuccess: async () => {
       setFormOpen(false);
       setEditingRoute(null);
-      setBanner({ type: 'success', text: 'Delivery route saved.' });
+      setBanner({ type: 'success', text: t('shop:catalog.routes.savedSuccess') });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['shop-routes'] }),
         queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
@@ -94,7 +96,7 @@ export function RoutesPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to save delivery route.',
+            : t('shop:catalog.routes.saveError'),
       });
     },
   });
@@ -117,7 +119,10 @@ export function RoutesPage() {
       setConfirmDeactivate(null);
       setBanner({
         type: 'success',
-        text: `Route ${updated.routeName} is now ${updated.status}.`,
+        text: t('shop:catalog.routes.statusUpdateSuccess', {
+          name: updated.routeName,
+          status: t(`common:status.${updated.status}`),
+        }),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['shop-routes'] }),
@@ -144,7 +149,7 @@ export function RoutesPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to update route status.',
+            : t('shop:catalog.routes.statusUpdateError'),
       });
     },
   });
@@ -161,7 +166,9 @@ export function RoutesPage() {
       setSequenceModal(null);
       setBanner({
         type: 'success',
-        text: `Saved stop sequence for ${res.updatedCount} customer(s).`,
+        text: t('shop:catalog.routes.reorderSuccess', {
+          count: res.updatedCount,
+        }),
       });
       await queryClient.invalidateQueries({ queryKey: ['customers'] });
     },
@@ -171,7 +178,7 @@ export function RoutesPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to save delivery sequence.',
+            : t('shop:catalog.routes.reorderError'),
       });
     },
   });
@@ -211,7 +218,7 @@ export function RoutesPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to load route customers.',
+            : t('shop:catalog.routes.loadCustomersError'),
       });
     }
   };
@@ -232,30 +239,29 @@ export function RoutesPage() {
   const activeEmployees = employeesQuery.data?.items ?? [];
 
   return (
-    <AppShell title="Delivery Routes">
+    <AppShell title={t('shop:catalog.routes.title')}>
       <div className="space-y-5">
         <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Logical Delivery Routes & Stop Ordering
+              {t('shop:catalog.routes.headerTitle')}
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              Group customers by colony or society and organize door-to-door
-              delivery sequence.
+              {t('shop:catalog.routes.headerSubtitle')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Filter routes by status"
+              aria-label={t('shop:catalog.routes.filterAria')}
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'ALL' | RouteStatus)
               }
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Routes</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
+              <option value="ALL">{t('shop:catalog.routes.allRoutes')}</option>
+              <option value="ACTIVE">{t('common:status.ACTIVE')}</option>
+              <option value="INACTIVE">{t('common:status.INACTIVE')}</option>
             </select>
             {!isReadOnly && (
               <button
@@ -264,7 +270,7 @@ export function RoutesPage() {
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="h-4 w-4" />
-                <span>Add Route</span>
+                <span>{t('shop:catalog.routes.addRoute')}</span>
               </button>
             )}
           </div>
@@ -289,12 +295,14 @@ export function RoutesPage() {
           </div>
         )}
 
-        {routesQuery.isLoading && <LoadingState label="Loading routes" />}
+        {routesQuery.isLoading && (
+          <LoadingState label={t('shop:catalog.routes.loading')} />
+        )}
 
         {routesQuery.data && routes.length === 0 && (
           <EmptyState
-            title="No delivery routes yet"
-            description="Create routes such as Royal Homes Route or Lake View Colony Route to organize customers and delivery order."
+            title={t('shop:catalog.routes.emptyTitle')}
+            description={t('shop:catalog.routes.emptyDescription')}
             action={
               !isReadOnly ? (
                 <button
@@ -303,7 +311,7 @@ export function RoutesPage() {
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>Create Route</span>
+                  <span>{t('shop:catalog.routes.createRoute')}</span>
                 </button>
               ) : undefined
             }
@@ -338,15 +346,15 @@ export function RoutesPage() {
                   )}
                   <div className="pt-1 text-xs text-slate-700 space-y-1">
                     <p>
-                      Assigned Staff:{' '}
+                      {t('shop:catalog.routes.assignedStaff')}{' '}
                       <span className="font-semibold">
                         {route.assignedEmployee
                           ? route.assignedEmployee.fullName
-                          : 'Unassigned'}
+                          : t('shop:catalog.routes.unassigned')}
                       </span>
                     </p>
                     <p>
-                      Customers on Route:{' '}
+                      {t('shop:catalog.routes.customersOnRoute')}{' '}
                       <span className="font-mono font-semibold">
                         {route.assignedCustomersCount ?? 0}
                       </span>
@@ -361,7 +369,7 @@ export function RoutesPage() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                   >
                     <ListOrdered className="h-3.5 w-3.5 text-teal-700" />
-                    <span>Customers & Order</span>
+                    <span>{t('shop:catalog.routes.customersAndOrder')}</span>
                   </button>
                   {!isReadOnly && (
                     <>
@@ -371,7 +379,7 @@ export function RoutesPage() {
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
-                        <span>Edit</span>
+                        <span>{t('common:actions.edit')}</span>
                       </button>
                       <button
                         type="button"
@@ -391,8 +399,8 @@ export function RoutesPage() {
                         <Power className="h-3.5 w-3.5" />
                         <span>
                           {route.status === 'ACTIVE'
-                            ? 'Deactivate'
-                            : 'Activate'}
+                            ? t('shop:catalog.routes.deactivate')
+                            : t('shop:catalog.routes.activate')}
                         </span>
                       </button>
                     </>
@@ -414,12 +422,14 @@ export function RoutesPage() {
           <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h2 className="text-base font-semibold text-slate-900">
-                {editingRoute ? 'Edit Delivery Route' : 'Create Delivery Route'}
+                {editingRoute
+                  ? t('shop:catalog.routes.formModal.editTitle')
+                  : t('shop:catalog.routes.formModal.createTitle')}
               </h2>
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -434,7 +444,7 @@ export function RoutesPage() {
             >
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Route Name *
+                  {t('shop:catalog.routes.formModal.routeNameLabel')}
                 </label>
                 <input
                   type="text"
@@ -443,13 +453,15 @@ export function RoutesPage() {
                   onChange={(e) =>
                     setForm((f) => ({ ...f, routeName: e.target.value }))
                   }
-                  placeholder="e.g. Royal Homes Route"
+                  placeholder={t(
+                    'shop:catalog.routes.formModal.routeNamePlaceholder'
+                  )}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Locality / Area *
+                  {t('shop:catalog.routes.formModal.localityLabel')}
                 </label>
                 <input
                   type="text"
@@ -458,13 +470,15 @@ export function RoutesPage() {
                   onChange={(e) =>
                     setForm((f) => ({ ...f, locality: e.target.value }))
                   }
-                  placeholder="e.g. Royal Homes Colony"
+                  placeholder={t(
+                    'shop:catalog.routes.formModal.localityPlaceholder'
+                  )}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Assigned Delivery Employee (Optional)
+                  {t('shop:catalog.routes.formModal.assignedEmployeeLabel')}
                 </label>
                 <select
                   value={form.assignedEmployeeId}
@@ -476,7 +490,9 @@ export function RoutesPage() {
                   }
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  <option value="">Unassigned</option>
+                  <option value="">
+                    {t('shop:catalog.routes.unassigned')}
+                  </option>
                   {activeEmployees.map((emp) => (
                     <option key={emp._id} value={emp._id}>
                       {emp.employeeCode} · {emp.fullName}
@@ -486,7 +502,7 @@ export function RoutesPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Description (Optional)
+                  {t('shop:catalog.routes.formModal.descriptionLabel')}
                 </label>
                 <input
                   type="text"
@@ -503,14 +519,16 @@ export function RoutesPage() {
                   onClick={() => setFormOpen(false)}
                   className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
-                  Cancel
+                  {t('common:actions.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={saveRouteMutation.isPending}
                   className="min-h-[42px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                 >
-                  {saveRouteMutation.isPending ? 'Saving...' : 'Save Route'}
+                  {saveRouteMutation.isPending
+                    ? t('common:actions.saving')
+                    : t('shop:catalog.routes.formModal.saveRoute')}
                 </button>
               </div>
             </form>
@@ -527,13 +545,13 @@ export function RoutesPage() {
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              Confirm Route Deactivation
+              {t('shop:catalog.routes.confirmDeactivateModal.title')}
             </h2>
             <p className="text-xs text-slate-600">
-              <strong>{confirmDeactivate.route.routeName}</strong> currently has{' '}
-              <strong>{confirmDeactivate.affectedCount}</strong> assigned
-              customer(s). Deactivating this route will remove them from the
-              route (customers remain active and their history is preserved).
+              <strong>{confirmDeactivate.route.routeName}</strong>
+              {t('shop:catalog.routes.confirmDeactivateModal.bodyBefore')}
+              <strong>{confirmDeactivate.affectedCount}</strong>
+              {t('shop:catalog.routes.confirmDeactivateModal.bodyMid')}
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -541,7 +559,7 @@ export function RoutesPage() {
                 onClick={() => setConfirmDeactivate(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="button"
@@ -555,7 +573,9 @@ export function RoutesPage() {
                 }
                 className="min-h-[40px] rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 cursor-pointer"
               >
-                Unassign & Deactivate Route
+                {t(
+                  'shop:catalog.routes.confirmDeactivateModal.unassignAndDeactivate'
+                )}
               </button>
             </div>
           </div>
@@ -573,16 +593,20 @@ export function RoutesPage() {
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  {sequenceModal.route.routeName} · Delivery Order
+                  {t('shop:catalog.routes.sequenceModal.title', {
+                    name: sequenceModal.route.routeName,
+                  })}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {sequenceModal.customers.length} customer(s) on this route
+                  {t('shop:catalog.routes.sequenceModal.subtitle', {
+                    count: sequenceModal.customers.length,
+                  })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSequenceModal(null)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -592,7 +616,7 @@ export function RoutesPage() {
             <div className="p-5 space-y-3">
               {sequenceModal.customers.length === 0 ? (
                 <p className="text-xs text-slate-500 py-4 text-center">
-                  No customers are assigned to this route yet.
+                  {t('shop:catalog.routes.sequenceModal.empty')}
                 </p>
               ) : (
                 sequenceModal.customers.map((c, idx) => (
@@ -622,7 +646,10 @@ export function RoutesPage() {
                           type="button"
                           disabled={idx === 0}
                           onClick={() => moveCustomer(idx, -1)}
-                          aria-label={`Move ${c.fullName} up`}
+                          aria-label={t(
+                            'shop:catalog.routes.sequenceModal.moveUpAria',
+                            { name: c.fullName }
+                          )}
                           className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-30 cursor-pointer"
                         >
                           <ArrowUp className="h-3.5 w-3.5" />
@@ -631,7 +658,10 @@ export function RoutesPage() {
                           type="button"
                           disabled={idx === sequenceModal.customers.length - 1}
                           onClick={() => moveCustomer(idx, 1)}
-                          aria-label={`Move ${c.fullName} down`}
+                          aria-label={t(
+                            'shop:catalog.routes.sequenceModal.moveDownAria',
+                            { name: c.fullName }
+                          )}
                           className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-700 disabled:opacity-30 cursor-pointer"
                         >
                           <ArrowDown className="h-3.5 w-3.5" />
@@ -648,7 +678,7 @@ export function RoutesPage() {
                   onClick={() => setSequenceModal(null)}
                   className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
-                  Close
+                  {t('common:actions.close')}
                 </button>
                 {!isReadOnly && sequenceModal.customers.length > 0 && (
                   <button
@@ -657,7 +687,9 @@ export function RoutesPage() {
                     onClick={() => reorderMutation.mutate()}
                     className="min-h-[42px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                   >
-                    {reorderMutation.isPending ? 'Saving...' : 'Save Sequence'}
+                    {reorderMutation.isPending
+                      ? t('common:actions.saving')
+                      : t('shop:catalog.routes.sequenceModal.saveSequence')}
                   </button>
                 )}
               </div>

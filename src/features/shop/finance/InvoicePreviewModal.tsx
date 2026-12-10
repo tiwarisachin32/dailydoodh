@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '../../../components/LoadingState';
 import { ApiClientError } from '../../../services/apiClient';
@@ -32,6 +33,7 @@ export function InvoicePreviewModal({
   onClose,
   onGenerated,
 }: InvoicePreviewModalProps) {
+  const { t } = useTranslation(['finance', 'common']);
   const queryClient = useQueryClient();
   const [operationId] = useState(() => crypto.randomUUID());
   const [month, setMonth] = useState(billingMonth);
@@ -118,7 +120,9 @@ export function InvoicePreviewModal({
     },
     onError: (err) => {
       setFormError(
-        err instanceof ApiClientError ? err.message : 'Unable to generate invoice.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('finance:invoices.previewModal.generateError')
       );
     },
   });
@@ -139,13 +143,11 @@ export function InvoicePreviewModal({
       (preview?.preCutoverExcludedCount ?? 0) > 0 &&
       (!confirmPreCutoverInclusion || preCutoverReason.trim().length < 3)
     ) {
-      setFormError(
-        'Confirm double-billing safeguard and provide a brief reason before including pre-cutover deliveries.'
-      );
+      setFormError(t('finance:invoices.previewModal.preCutoverError'));
       return;
     }
     if (!previewQuery.data?.canPostInvoice) {
-      setFormError('Resolve billing blockers before posting this invoice.');
+      setFormError(t('finance:invoices.previewModal.blockersError'));
       return;
     }
     generateMutation.mutate();
@@ -168,17 +170,21 @@ export function InvoicePreviewModal({
               className="text-base font-semibold text-slate-900"
             >
               {invoiceType === 'SUPPLEMENTAL'
-                ? `Supplemental Bill — ${customerName}`
-                : `Monthly Milk Bill Preview — ${customerName}`}
+                ? t('finance:invoices.previewModal.supplementalTitle', {
+                    name: customerName,
+                  })
+                : t('finance:invoices.previewModal.regularTitle', {
+                    name: customerName,
+                  })}
             </h2>
             <p className="font-mono text-xs text-slate-500">
-              Billing Month: {month} · Read-only live estimate until posted
+              {t('finance:invoices.previewModal.subtitle', { month })}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -195,7 +201,7 @@ export function InvoicePreviewModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Billing Month
+                {t('finance:invoices.previewModal.billingMonthLabel')}
               </label>
               <input
                 type="month"
@@ -207,7 +213,7 @@ export function InvoicePreviewModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Due Date (Optional)
+                {t('finance:invoices.previewModal.dueDateLabel')}
               </label>
               <input
                 type="date"
@@ -221,22 +227,30 @@ export function InvoicePreviewModal({
             <div className="flex items-end">
               {preview && (
                 <div className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs">
-                  <span className="text-slate-500 block">Period Coverage</span>
+                  <span className="text-slate-500 block">
+                    {t('finance:invoices.previewModal.periodCoverage')}
+                  </span>
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {preview.daysInMonth} days · {preview.deliveredCalendarDaysCount} delivered days ({preview.deliveredVisitsCount} visits)
+                    {t('finance:invoices.previewModal.coverageSummary', {
+                      days: preview.daysInMonth,
+                      deliveredDays: preview.deliveredCalendarDaysCount,
+                      visits: preview.deliveredVisitsCount,
+                    })}
                   </span>
                 </div>
               )}
             </div>
           </div>
 
-          {previewQuery.isLoading && <LoadingState label="Calculating bill preview" />}
+          {previewQuery.isLoading && (
+            <LoadingState label={t('finance:invoices.previewModal.loading')} />
+          )}
 
           {previewQuery.isError && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
               {previewQuery.error instanceof Error
                 ? previewQuery.error.message
-                : 'Unable to calculate preview.'}
+                : t('finance:invoices.previewModal.loadError')}
             </div>
           )}
 
@@ -246,7 +260,7 @@ export function InvoicePreviewModal({
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 space-y-1.5">
                   <p className="text-xs font-semibold text-red-900 flex items-center gap-1.5">
                     <AlertTriangle className="h-4 w-4" />
-                    <span>Cannot Finalize Invoice Yet</span>
+                    <span>{t('finance:invoices.previewModal.cannotFinalizeTitle')}</span>
                   </p>
                   {preview.blockers.map((b) => (
                     <div key={b.code} className="text-xs text-red-800">
@@ -259,7 +273,7 @@ export function InvoicePreviewModal({
                             onClick={onClose}
                             className="font-semibold underline text-red-950"
                           >
-                            Initialize Opening Balances
+                            {t('finance:invoices.previewModal.initOpeningBalancesLink')}
                           </Link>
                         </>
                       )}
@@ -271,7 +285,7 @@ export function InvoicePreviewModal({
                             onClick={onClose}
                             className="font-semibold underline text-red-950"
                           >
-                            Open Daily Deliveries
+                            {t('finance:invoices.previewModal.openDailyDeliveriesLink')}
                           </Link>
                         </>
                       )}
@@ -280,7 +294,7 @@ export function InvoicePreviewModal({
                   {preview.completenessSummary &&
                     preview.completenessSummary.missingOccurrencesCount > 0 && (
                       <p className="text-[11px] font-mono text-red-800 pt-1">
-                        Missing dates sample:{' '}
+                        {t('finance:invoices.previewModal.missingDatesSample')}{' '}
                         {preview.completenessSummary.missingOccurrences
                           .slice(0, 6)
                           .map((m) => `${m.deliveryDate} (${m.deliveryShift})`)
@@ -294,7 +308,7 @@ export function InvoicePreviewModal({
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-1.5">
                   <p className="text-xs font-semibold text-amber-950 flex items-center gap-1.5">
                     <Info className="h-4 w-4" />
-                    <span>Billing Notices</span>
+                    <span>{t('finance:invoices.previewModal.billingNoticesTitle')}</span>
                   </p>
                   {preview.warnings.map((w) => (
                     <p key={w.code} className="text-xs text-amber-900">
@@ -321,17 +335,22 @@ export function InvoicePreviewModal({
                     />
                     <span>
                       <strong className="text-slate-900">
-                        Include deliveries before opening balance cutover date
+                        {t('finance:invoices.previewModal.includePreCutoverStrong')}
                       </strong>
                       <span className="block text-slate-600 mt-0.5">
-                        Leave unchecked if those earlier deliveries are already reflected in the customer&apos;s opening balance.
+                        {t('finance:invoices.previewModal.includePreCutoverHelp')}
                         {preview.preCutoverExcludedAmountPaise
-                          ? ` (${preview.preCutoverExcludedCount} item(s) totaling ${formatPaiseToInr(preview.preCutoverExcludedAmountPaise)})`
+                          ? t('finance:invoices.previewModal.includePreCutoverItemsAmount', {
+                              count: preview.preCutoverExcludedCount,
+                              amount: formatPaiseToInr(preview.preCutoverExcludedAmountPaise),
+                            })
                           : ''}
                       </span>
                       {preview.preCutoverDates && preview.preCutoverDates.length > 0 && (
                         <span className="block font-mono text-[11px] text-slate-500 mt-0.5">
-                          Pre-cutover dates: {preview.preCutoverDates.join(', ')}
+                          {t('finance:invoices.previewModal.preCutoverDatesPrefix', {
+                            dates: preview.preCutoverDates.join(', '),
+                          })}
                         </span>
                       )}
                     </span>
@@ -349,12 +368,12 @@ export function InvoicePreviewModal({
                           className="mt-0.5 h-4 w-4 rounded accent-amber-700"
                         />
                         <span className="font-semibold">
-                          I confirm these pre-cutover deliveries were NOT already included in the opening balance.
+                          {t('finance:invoices.previewModal.confirmPreCutoverLabel')}
                         </span>
                       </label>
                       <div>
                         <label className="block text-[11px] font-medium text-amber-950 mb-1">
-                          Audit Reason for Including Pre-Cutover Deliveries *
+                          {t('finance:invoices.previewModal.preCutoverReasonLabel')}
                         </label>
                         <input
                           type="text"
@@ -363,7 +382,7 @@ export function InvoicePreviewModal({
                           maxLength={300}
                           value={preCutoverReason}
                           onChange={(e) => setPreCutoverReason(e.target.value)}
-                          placeholder="e.g., Opening balance excluded Oct 1–2 deliveries"
+                          placeholder={t('finance:invoices.previewModal.preCutoverReasonPlaceholder')}
                           className="min-h-[38px] w-full rounded-lg border border-amber-300 bg-white px-3 text-xs text-slate-900"
                         />
                       </div>
@@ -377,11 +396,21 @@ export function InvoicePreviewModal({
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-3.5 py-2.5 font-semibold">Item / Rate Group</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Visits</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Total Qty</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Rate</th>
-                      <th className="px-3.5 py-2.5 font-semibold text-right">Amount</th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.previewModal.table.itemRateGroup')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.previewModal.table.visits')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.previewModal.table.totalQty')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.previewModal.table.rate')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold text-right">
+                        {t('finance:invoices.previewModal.table.amount')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -391,7 +420,7 @@ export function InvoicePreviewModal({
                           colSpan={5}
                           className="px-3.5 py-4 text-center text-slate-500"
                         >
-                          No completed unlocked deliveries in this period.
+                          {t('finance:invoices.previewModal.table.empty')}
                         </td>
                       </tr>
                     ) : (
@@ -427,7 +456,7 @@ export function InvoicePreviewModal({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-slate-50 p-3.5 space-y-2">
                   <label className="block text-xs font-semibold text-slate-800">
-                    Additional Charge (₹ Optional)
+                    {t('finance:invoices.previewModal.additionalChargeLabel')}
                   </label>
                   <input
                     type="text"
@@ -441,14 +470,14 @@ export function InvoicePreviewModal({
                     type="text"
                     value={additionalChargeDescription}
                     onChange={(e) => setAdditionalChargeDescription(e.target.value)}
-                    placeholder="e.g., Container deposit or delivery charge"
+                    placeholder={t('finance:invoices.previewModal.additionalChargePlaceholder')}
                     className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
                   />
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-3.5 space-y-2">
                   <label className="block text-xs font-semibold text-slate-800">
-                    Bill Discount (₹ Optional)
+                    {t('finance:invoices.previewModal.discountLabel')}
                   </label>
                   <input
                     type="text"
@@ -462,7 +491,7 @@ export function InvoicePreviewModal({
                     type="text"
                     value={discountDescription}
                     onChange={(e) => setDiscountDescription(e.target.value)}
-                    placeholder="e.g., Spoilage credit or rounding discount"
+                    placeholder={t('finance:invoices.previewModal.discountPlaceholder')}
                     className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
                   />
                 </div>
@@ -470,13 +499,13 @@ export function InvoicePreviewModal({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Bill Notes (Optional)
+                  {t('finance:invoices.previewModal.billNotesLabel')}
                 </label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional note printed on this bill"
+                  placeholder={t('finance:invoices.previewModal.billNotesPlaceholder')}
                   className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 text-xs"
                 />
               </div>
@@ -485,7 +514,9 @@ export function InvoicePreviewModal({
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-600">
-                    Deliveries Subtotal ({preview.sourceDeliveryItemCount} items)
+                    {t('finance:invoices.previewModal.totals.deliveriesSubtotal', {
+                      count: preview.sourceDeliveryItemCount,
+                    })}
                   </span>
                   <span className="font-mono font-semibold tabular-nums">
                     {formatPaiseToInr(preview.deliverySubtotalPaise)}
@@ -493,7 +524,9 @@ export function InvoicePreviewModal({
                 </div>
                 {preview.additionalChargePaise > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Additional Charge</span>
+                    <span className="text-slate-600">
+                      {t('finance:invoices.previewModal.totals.additionalCharge')}
+                    </span>
                     <span className="font-mono font-semibold tabular-nums">
                       + {formatPaiseToInr(preview.additionalChargePaise)}
                     </span>
@@ -501,34 +534,36 @@ export function InvoicePreviewModal({
                 )}
                 {preview.discountPaise > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Discount</span>
+                    <span className="text-slate-600">
+                      {t('finance:invoices.previewModal.totals.discount')}
+                    </span>
                     <span className="font-mono font-semibold tabular-nums text-emerald-700">
                       - {formatPaiseToInr(preview.discountPaise)}
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
-                  <span>Current Bill Total</span>
+                  <span>{t('finance:invoices.previewModal.totals.currentBillTotal')}</span>
                   <span className="font-mono tabular-nums">
                     {formatPaiseToInr(preview.invoiceTotalPaise)}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Previous Unpaid Dues Snapshot</span>
+                  <span>{t('finance:invoices.previewModal.totals.previousUnpaidDues')}</span>
                   <span className="font-mono tabular-nums">
                     {formatPaiseToInr(preview.previousOutstandingSnapshotPaise)}
                   </span>
                 </div>
                 {preview.projectedAdvanceAppliedPaise > 0 && (
                   <div className="flex justify-between text-emerald-800">
-                    <span>Available Advance Auto-Applied</span>
+                    <span>{t('finance:invoices.previewModal.totals.advanceAutoApplied')}</span>
                     <span className="font-mono font-semibold tabular-nums">
                       - {formatPaiseToInr(preview.projectedAdvanceAppliedPaise)}
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between font-semibold text-teal-900">
-                  <span>Projected Current Bill Net Payable</span>
+                  <span>{t('finance:invoices.previewModal.totals.projectedNetPayable')}</span>
                   <span className="font-mono tabular-nums">
                     {formatPaiseToInr(preview.projectedPayableAfterAdvancePaise)}
                   </span>
@@ -543,7 +578,7 @@ export function InvoicePreviewModal({
               onClick={onClose}
               className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Close
+              {t('common:actions.close')}
             </button>
             <button
               type="submit"
@@ -553,10 +588,10 @@ export function InvoicePreviewModal({
               <CheckCircle2 className="h-4 w-4" />
               <span>
                 {generateMutation.isPending
-                  ? 'Posting Invoice...'
+                  ? t('finance:invoices.previewModal.posting')
                   : invoiceType === 'SUPPLEMENTAL'
-                  ? 'Post Supplemental Invoice'
-                  : 'Finalize & Post Invoice'}
+                  ? t('finance:invoices.previewModal.postSupplemental')
+                  : t('finance:invoices.previewModal.postRegular')}
               </span>
             </button>
           </div>

@@ -1,0 +1,253 @@
+const paymentsEn = {
+  paymentStatus: {
+    POSTED: 'Posted',
+    REVERSED: 'Reversed',
+  },
+  targetTypes: {
+    INVOICE: 'Invoice',
+    OPENING_BALANCE: 'Opening Balance',
+  },
+  eligibility: {
+    selectCustomer:
+      'Select a customer to load account details and record a payment.',
+    accountLoadError:
+      'Unable to load customer account summary. Retry before recording payment.',
+    accountLoading: 'Loading customer financial account summary...',
+    openingBalancePending:
+      'Opening balance initialization is pending for this customer. Import opening balances before recording payments.',
+    inactiveWithDues:
+      'Inactive customer with outstanding dues — payment allowed to settle open balance.',
+    inactiveNoDues: 'Inactive customer currently has no open dues.',
+    advanceOnly:
+      'No unpaid invoices or open dues. Any payment recorded will be retained as unapplied advance credit.',
+  },
+  selector: {
+    selectedCustomerFallback: 'Selected Customer',
+    customerLabel: 'Customer *',
+    clearInvoiceLock: 'Clear invoice selection to change customer',
+    tiedToInvoice: 'Tied to invoice',
+    changeCustomer: 'Change customer',
+    keepSelected: 'Keep selected',
+    switchCustomer: 'Switch',
+    searchPlaceholder: 'Search name, code, mobile, locality, or address...',
+    searchAria: 'Search customers for payment',
+    clearSearchAria: 'Clear customer search',
+    loading: 'Loading customers...',
+    loadError: 'Unable to load customers.',
+    noMatches: 'No matching customers found for “{{query}}”.',
+    clearSearch: 'Clear search',
+    noCustomersYet:
+      'No customers exist in this shop yet. Add a customer before recording payments.',
+    listboxAria: 'Eligible customers',
+    openingPending: 'Opening balance initialization pending',
+    pagination: 'Page {{page}} of {{totalPages}} ({{count}} customers)',
+    prev: 'Prev',
+    next: 'Next',
+  },
+  formModal: {
+    title: 'Record Customer Payment',
+    titleWithCustomer: 'Record Customer Payment — {{name}}',
+    subtitle:
+      'Any remainder beyond open dues stays safely as unapplied advance credit.',
+    validation: {
+      selectCustomer: 'Please select a customer.',
+      accountNotReady:
+        'Customer financial account is not ready for payment recording.',
+      manualExceedsAmount:
+        'Total manual allocations cannot exceed payment amount.',
+      chequeRefRequired:
+        'Cheque number / bank reference is required for CHEQUE payments.',
+      submitError: 'Unable to record payment.',
+    },
+    loadingSummary: 'Loading customer financial account summary...',
+    summaryLoadError: 'Unable to load customer financial summary.',
+    netLabel: 'Net: {{balance}}',
+    outstandingDues: 'Outstanding Dues',
+    unpaidInvoices: 'Unpaid Invoices',
+    availableAdvance: 'Available Advance',
+    openingBalanceWarning:
+      'Opening balance ({{amount}} {{type}}) is not yet initialized in the ledger. Import opening balances before posting a payment.',
+    reviewAndImport: 'Review & Import',
+    fields: {
+      amountReceived: 'Amount Received (₹) *',
+      amountPlaceholder: 'e.g., 1500',
+      paymentDate: 'Payment Date *',
+      paymentMethod: 'Payment Method *',
+      chequeClearedOption: 'Cheque (Cleared)',
+      chequeReferenceLabel: 'Cleared Cheque Number / Bank Reference *',
+      referenceLabel: 'Reference / UTR / Cheque # (Optional)',
+      chequeReferencePlaceholder: 'Enter cleared cheque number & bank...',
+      referencePlaceholder: 'e.g., UPI Ref 4129...',
+      chequeHint:
+        'Cleared-cheque-only: record cheque payments only after bank clearance.',
+      allocationStrategy: 'Allocation Strategy',
+      strategyFifo: 'Oldest Due First (FIFO)',
+      strategyManual: 'Manual Allocation by Bill',
+      notesLabel: 'Notes (Optional)',
+      notesPlaceholder: 'Optional receipt notes',
+    },
+    previewWarning: 'Preview warning.',
+    preview: {
+      title: 'Live Allocation Preview',
+      current: 'Current: {{balance}}',
+      projected: 'Projected: {{balance}}',
+      manualPrompt: 'Enter ₹ to apply to specific unpaid bills / dues:',
+      unpaidItem: 'Unpaid: {{amount}}',
+      dueDate: 'Due {{date}}',
+      unappliedRetained: 'Unapplied Advance Retained',
+    },
+    saving: 'Saving Payment...',
+    save: 'Save Payment',
+  },
+  page: {
+    pageTitle: 'Customer Payments',
+    heading: 'Payment Receipts & Collections',
+    subtitle:
+      'Track Cash, UPI, Bank Transfer & Cheque payments, allocations, and advance credits.',
+    exportCsv: 'Export CSV',
+    recordPayment: 'Record Payment',
+    pdfError: 'Unable to download payment receipt PDF.',
+    loadError: 'Unable to load payments.',
+    loading: 'Loading payments',
+    filters: {
+      searchPlaceholder: 'Search receipt #, ref #, customer...',
+      fromDateAria: 'From date',
+      toDateAria: 'To date',
+      allModes: 'All Modes',
+      bankShort: 'Bank',
+      allStatus: 'All Status',
+    },
+    empty: {
+      title: 'No customer payments recorded',
+      description:
+        'Record Cash, UPI, or Bank payments from customers to clear monthly bills or add advance credits.',
+    },
+    table: {
+      receiptNumber: 'Receipt #',
+      date: 'Date',
+      customer: 'Customer',
+      modeRef: 'Mode / Ref',
+      amount: 'Amount',
+      allocated: 'Allocated',
+      unapplied: 'Unapplied',
+      status: 'Status',
+      receiptPdf: 'Receipt PDF',
+      customerFallback: 'Customer',
+    },
+    actions: {
+      preview: 'Preview',
+      saving: 'Saving...',
+      pdf: 'PDF',
+      print: 'Print',
+      whatsapp: 'WhatsApp',
+      downloadAria: 'Download receipt PDF for {{number}}',
+      printAria: 'Print A4 receipt for {{number}}',
+      whatsappAria: 'Share {{number}} on WhatsApp',
+      shareHint: 'Share {{number}}',
+    },
+    pagination: {
+      summary: 'Page {{page}} of {{totalPages}} ({{count}} receipts)',
+      previous: 'Previous',
+      next: 'Next',
+    },
+  },
+  detail: {
+    pageTitleFallback: 'Payment Receipt',
+    backLink: 'Back to Customer Payments',
+    loading: 'Loading payment receipt',
+    loadError: 'Unable to load payment receipt.',
+    feedback: {
+      allocated:
+        'Allocated {{allocated}} ({{remaining}} remaining unapplied).',
+      allocateError: 'Unable to allocate unapplied payment credit.',
+      reversed: 'Payment reversed and linked allocations reopened.',
+      reverseError: 'Unable to reverse payment.',
+      unallocated:
+        'Unallocated {{count}} allocation(s) ({{amount}} returned to unapplied credit).',
+      unallocateError: 'Unable to unallocate payment.',
+      pdfError: 'Unable to download receipt PDF.',
+    },
+    actions: {
+      previewReceipt: 'Preview Receipt',
+      downloading: 'Downloading...',
+      downloadPdf: 'Download PDF',
+      shareWhatsapp: 'Share via WhatsApp',
+      printA4: 'Print A4',
+      allocateCredit: 'Allocate Unapplied Credit',
+      unallocate: 'Unallocate Allocations',
+      reversePayment: 'Reverse Payment',
+      shareHint: 'Share {{number}}',
+    },
+    linkedRefundNote:
+      'Note: This payment has {{amount}} in linked refunds and cannot be reversed.',
+    customerPrefix: 'Customer:',
+    customerFallback: 'Customer',
+    datePrefix: 'Date: {{date}}',
+    kpi: {
+      receiptAmount: 'Receipt Amount',
+      allocated: 'Allocated',
+      refunded: 'Refunded',
+      unappliedAdvance: 'Unapplied Advance',
+    },
+    meta: {
+      paymentMethod: 'Payment Method',
+      referenceNumber: 'Reference Number',
+      notes: 'Notes',
+    },
+    reversedBanner: 'Reversed: {{reason}} ({{date}})',
+    reversedFallback: 'Reversed',
+    allocations: {
+      heading: 'Allocations ({{count}})',
+      empty: 'No allocations applied from this payment yet.',
+      date: 'Date',
+      appliedTo: 'Applied To',
+      amount: 'Amount',
+      status: 'Status',
+    },
+    refunds: {
+      heading: 'Linked Refunds ({{count}})',
+      viewReceipt: 'View Refund Receipt',
+      saving: 'Saving...',
+      pdf: 'PDF',
+      whatsapp: 'WhatsApp',
+      whatsappAria: 'Share {{number}} on WhatsApp',
+    },
+    auditTrail: 'Audit Trail',
+    allocateModal: {
+      title: 'Allocate Unapplied Credit ({{amount}})',
+      strategyLabel: 'Allocation Strategy',
+      strategyAuto: 'Oldest Due First (Auto)',
+      strategyManual: 'Manual Per-Bill Allocation',
+      openAmount: 'Open: {{amount}}',
+      submitting: 'Allocating...',
+      submit: 'Apply Allocation',
+    },
+    reverseModal: {
+      title: 'Reverse Payment ({{number}})',
+      description:
+        'Reversing cancels all active allocations from this receipt and posts a reversing ledger debit.',
+      reasonLabel: 'Reversal Reason *',
+      reasonPlaceholder: 'e.g., Cheque bounced or duplicate UPI entry',
+      confirmLabel: 'I confirm reversing this payment receipt.',
+      submitting: 'Reversing...',
+      submit: 'Confirm Reversal',
+    },
+    unallocateModal: {
+      title: 'Unallocate Payment ({{number}})',
+      description:
+        'Unallocating keeps this payment receipt POSTED while freeing the selected invoice or opening-due allocations back to unapplied customer credit (so invoices can be voided or reallocated).',
+      selectPrompt:
+        'Select allocations (leave all unchecked to unallocate all):',
+      reasonLabel: 'Unallocation Reason *',
+      reasonPlaceholder: 'e.g., Need to void and reissue monthly invoice',
+      confirmLabel:
+        'I confirm unallocating the {{scope}} allocation(s) from this payment.',
+      scopeSelected: '{{count}} selected',
+      scopeAll: 'all active',
+      submitting: 'Unallocating...',
+      submit: 'Confirm Unallocate',
+    },
+  },
+} as const;
+
+export default paymentsEn;

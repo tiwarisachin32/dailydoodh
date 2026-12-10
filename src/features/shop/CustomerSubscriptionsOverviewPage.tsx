@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
@@ -22,6 +23,7 @@ import {
 } from '../../utils/formatters';
 
 export function CustomerSubscriptionsOverviewPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [productId, setProductId] = useState('');
@@ -87,23 +89,22 @@ export function CustomerSubscriptionsOverviewPage() {
   const pagination = subsQuery.data?.pagination;
 
   return (
-    <AppShell title="Customer Milk Subscriptions">
+    <AppShell title={t('shop:subscriptions.overview.title')}>
       <div className="space-y-5">
         <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              All Customer Subscription Lines
+              {t('shop:subscriptions.overview.headerTitle')}
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              Filter recurring milk and dairy schedules across customers,
-              products, routes, and assigned staff.
+              {t('shop:subscriptions.overview.headerSubtitle')}
             </p>
           </div>
           <Link
             to="/shop/requirements"
             className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
           >
-            <span>Daily Forecast</span>
+            <span>{t('shop:subscriptions.overview.dailyForecast')}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </section>
@@ -117,13 +118,13 @@ export function CustomerSubscriptionsOverviewPage() {
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search customer, code, SUB-..."
+                placeholder={t('shop:subscriptions.overview.searchPlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
               />
             </div>
 
             <select
-              aria-label="Filter by product"
+              aria-label={t('shop:subscriptions.overview.filterProductAria')}
               value={productId}
               onChange={(e) => {
                 setProductId(e.target.value);
@@ -131,7 +132,7 @@ export function CustomerSubscriptionsOverviewPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="">All Products</option>
+              <option value="">{t('shop:subscriptions.overview.allProducts')}</option>
               {(productsQuery.data?.items ?? []).map((p) => (
                 <option key={p._id} value={p._id}>
                   {p.name} ({p.productCode})
@@ -140,7 +141,7 @@ export function CustomerSubscriptionsOverviewPage() {
             </select>
 
             <select
-              aria-label="Filter by employee"
+              aria-label={t('shop:subscriptions.overview.filterEmployeeAria')}
               value={employeeId}
               onChange={(e) => {
                 setEmployeeId(e.target.value);
@@ -148,7 +149,7 @@ export function CustomerSubscriptionsOverviewPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="">All Employees</option>
+              <option value="">{t('shop:subscriptions.overview.allEmployees')}</option>
               {(employeesQuery.data?.items ?? []).map((emp) => (
                 <option key={emp._id} value={emp._id}>
                   {emp.employeeCode} · {emp.fullName}
@@ -157,7 +158,7 @@ export function CustomerSubscriptionsOverviewPage() {
             </select>
 
             <select
-              aria-label="Filter by route"
+              aria-label={t('shop:subscriptions.overview.filterRouteAria')}
               value={routeId}
               onChange={(e) => {
                 setRouteId(e.target.value);
@@ -165,7 +166,7 @@ export function CustomerSubscriptionsOverviewPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="">All Routes</option>
+              <option value="">{t('shop:subscriptions.overview.allRoutes')}</option>
               {(routesQuery.data ?? []).map((r) => (
                 <option key={r._id} value={r._id}>
                   {r.routeCode} · {r.routeName}
@@ -174,7 +175,7 @@ export function CustomerSubscriptionsOverviewPage() {
             </select>
 
             <select
-              aria-label="Filter by shift"
+              aria-label={t('shop:subscriptions.overview.filterShiftAria')}
               value={shift}
               onChange={(e) => {
                 setShift(e.target.value as 'ALL' | SubscriptionDeliveryShift);
@@ -182,13 +183,13 @@ export function CustomerSubscriptionsOverviewPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Shifts</option>
-              <option value="MORNING">Morning</option>
-              <option value="EVENING">Evening</option>
+              <option value="ALL">{t('shop:subscriptions.overview.allShifts')}</option>
+              <option value="MORNING">{t('shop:staff.shifts.MORNING')}</option>
+              <option value="EVENING">{t('shop:staff.shifts.EVENING')}</option>
             </select>
 
             <select
-              aria-label="Filter by frequency"
+              aria-label={t('shop:subscriptions.overview.filterFrequencyAria')}
               value={frequency}
               onChange={(e) => {
                 setFrequency(e.target.value as 'ALL' | SubscriptionFrequency);
@@ -196,17 +197,17 @@ export function CustomerSubscriptionsOverviewPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Frequencies</option>
-              <option value="DAILY">Daily</option>
-              <option value="ALTERNATE_DAYS">Alternate Days</option>
-              <option value="SELECTED_WEEKDAYS">Selected Weekdays</option>
-              <option value="WEEKDAYS">Weekdays</option>
-              <option value="WEEKENDS">Weekends</option>
-              <option value="EVERY_N_DAYS">Every N Days</option>
+              <option value="ALL">{t('shop:subscriptions.overview.allFrequencies')}</option>
+              <option value="DAILY">{t('common:frequencies.DAILY')}</option>
+              <option value="ALTERNATE_DAYS">{t('common:frequencies.ALTERNATE_DAYS')}</option>
+              <option value="SELECTED_WEEKDAYS">{t('common:frequencies.SELECTED_WEEKDAYS')}</option>
+              <option value="WEEKDAYS">{t('common:frequencies.WEEKDAYS')}</option>
+              <option value="WEEKENDS">{t('common:frequencies.WEEKENDS')}</option>
+              <option value="EVERY_N_DAYS">{t('common:frequencies.EVERY_N_DAYS_GENERIC')}</option>
             </select>
 
             <select
-              aria-label="Filter by status"
+              aria-label={t('shop:subscriptions.overview.filterStatusAria')}
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value as 'ALL' | CustomerSubscriptionStatus);
@@ -214,36 +215,36 @@ export function CustomerSubscriptionsOverviewPage() {
               }}
               className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="PAUSED">Paused</option>
-              <option value="STOPPED">Stopped</option>
+              <option value="ALL">{t('shop:subscriptions.overview.allStatuses')}</option>
+              <option value="ACTIVE">{t('common:status.ACTIVE')}</option>
+              <option value="PAUSED">{t('common:status.PAUSED')}</option>
+              <option value="STOPPED">{t('common:status.STOPPED')}</option>
             </select>
           </div>
         </section>
 
         {subsQuery.isLoading && (
-          <LoadingState label="Loading customer subscriptions" />
+          <LoadingState label={t('shop:subscriptions.overview.loading')} />
         )}
 
         {subsQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {subsQuery.error instanceof Error
               ? subsQuery.error.message
-              : 'Unable to load subscriptions.'}
+              : t('shop:subscriptions.overview.loadError')}
           </div>
         )}
 
         {subsQuery.data && items.length === 0 && (
           <EmptyState
-            title="No matching subscriptions"
-            description="Open a customer profile from Customers to add recurring milk or dairy subscriptions."
+            title={t('shop:subscriptions.overview.emptyTitle')}
+            description={t('shop:subscriptions.overview.emptyDescription')}
             action={
               <Link
                 to="/shop/customers"
                 className="inline-flex min-h-[44px] items-center rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
               >
-                Go to Customers
+                {t('shop:subscriptions.overview.goToCustomers')}
               </Link>
             }
           />
@@ -256,15 +257,15 @@ export function CustomerSubscriptionsOverviewPage() {
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Customer</th>
-                    <th className="px-4 py-3 font-semibold">Product</th>
-                    <th className="px-4 py-3 font-semibold">Qty / Shift</th>
-                    <th className="px-4 py-3 font-semibold">Frequency</th>
-                    <th className="px-4 py-3 font-semibold">Rate</th>
-                    <th className="px-4 py-3 font-semibold">Staff / Route</th>
-                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold">{t('shop:subscriptions.overview.table.customer')}</th>
+                    <th className="px-4 py-3 font-semibold">{t('shop:subscriptions.overview.table.product')}</th>
+                    <th className="px-4 py-3 font-semibold">{t('shop:subscriptions.overview.table.qtyShift')}</th>
+                    <th className="px-4 py-3 font-semibold">{t('shop:subscriptions.overview.table.frequency')}</th>
+                    <th className="px-4 py-3 font-semibold">{t('shop:subscriptions.overview.table.rate')}</th>
+                    <th className="px-4 py-3 font-semibold">{t('shop:subscriptions.overview.table.staffRoute')}</th>
+                    <th className="px-4 py-3 font-semibold">{t('shop:subscriptions.overview.table.status')}</th>
                     <th className="px-4 py-3 font-semibold text-right">
-                      Profile
+                      {t('shop:subscriptions.overview.table.profile')}
                     </th>
                   </tr>
                 </thead>
@@ -279,7 +280,7 @@ export function CustomerSubscriptionsOverviewPage() {
                             to={`/shop/customers/${sub.customerId}`}
                             className="font-semibold text-teal-700 hover:underline"
                           >
-                            {sub.customer?.fullName ?? 'Customer'}
+                            {sub.customer?.fullName ?? t('shop:subscriptions.overview.fallbacks.customer')}
                           </Link>
                           <p className="font-mono text-[11px] text-slate-500">
                             {sub.customer?.customerCode ?? ''} ·{' '}
@@ -287,7 +288,7 @@ export function CustomerSubscriptionsOverviewPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3 font-medium text-slate-900">
-                          {prod?.name ?? 'Product'}
+                          {prod?.name ?? t('shop:subscriptions.overview.fallbacks.product')}
                         </td>
                         <td className="px-4 py-3 font-mono tabular-nums text-slate-800">
                           {rev && prod
@@ -297,7 +298,7 @@ export function CustomerSubscriptionsOverviewPage() {
                                 prod.displayUnit
                               )
                             : '—'}{' '}
-                          · {sub.deliveryShift}
+                          · {t(`shop:staff.shifts.${sub.deliveryShift}`, { defaultValue: sub.deliveryShift })}
                         </td>
                         <td className="px-4 py-3 text-slate-700">
                           {rev
@@ -314,15 +315,15 @@ export function CustomerSubscriptionsOverviewPage() {
                                 sub.effectiveRate.pricePaise,
                                 prod.baseUnit
                               )
-                            : 'Not set'}
+                            : t('shop:subscriptions.overview.fallbacks.notSet')}
                         </td>
                         <td className="px-4 py-3 text-slate-700">
                           <p>
                             {sub.customer?.assignedEmployee?.fullName ??
-                              'Unassigned'}
+                              t('shop:subscriptions.overview.fallbacks.unassigned')}
                           </p>
                           <p className="text-[11px] text-slate-500">
-                            {sub.customer?.route?.routeName ?? 'No route'}
+                            {sub.customer?.route?.routeName ?? t('shop:subscriptions.overview.fallbacks.noRoute')}
                           </p>
                         </td>
                         <td className="px-4 py-3">
@@ -333,7 +334,7 @@ export function CustomerSubscriptionsOverviewPage() {
                             to={`/shop/customers/${sub.customerId}`}
                             className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50"
                           >
-                            Manage
+                            {t('shop:subscriptions.overview.table.manage')}
                           </Link>
                         </td>
                       </tr>
@@ -359,7 +360,7 @@ export function CustomerSubscriptionsOverviewPage() {
                           to={`/shop/customers/${sub.customerId}`}
                           className="text-sm font-bold text-teal-700 hover:underline"
                         >
-                          {sub.customer?.fullName ?? 'Customer'}
+                          {sub.customer?.fullName ?? t('shop:subscriptions.overview.fallbacks.customer')}
                         </Link>
                         <p className="font-mono text-xs text-slate-500">
                           {sub.customer?.customerCode ?? ''} ·{' '}
@@ -370,7 +371,7 @@ export function CustomerSubscriptionsOverviewPage() {
                     </div>
 
                     <p className="text-xs font-medium text-slate-900">
-                      {prod?.name ?? 'Product'} ·{' '}
+                      {prod?.name ?? t('shop:subscriptions.overview.fallbacks.product')} ·{' '}
                       <span className="font-mono">
                         {rev && prod
                           ? formatQuantityWithUnit(
@@ -380,7 +381,7 @@ export function CustomerSubscriptionsOverviewPage() {
                             )
                           : '—'}
                       </span>{' '}
-                      · {sub.deliveryShift}
+                      · {t(`shop:staff.shifts.${sub.deliveryShift}`, { defaultValue: sub.deliveryShift })}
                     </p>
                     <p className="text-xs text-slate-600">
                       {rev
@@ -396,19 +397,19 @@ export function CustomerSubscriptionsOverviewPage() {
                             sub.effectiveRate.pricePaise,
                             prod.baseUnit
                           )
-                        : 'Rate not set'}
+                        : t('shop:subscriptions.overview.fallbacks.rateNotSet')}
                     </p>
 
                     <div className="flex items-center justify-between pt-1 text-xs">
                       <span className="text-slate-500">
                         {sub.customer?.assignedEmployee?.fullName ??
-                          'Unassigned'}
+                          t('shop:subscriptions.overview.fallbacks.unassigned')}
                       </span>
                       <Link
                         to={`/shop/customers/${sub.customerId}`}
                         className="font-semibold text-teal-700 hover:underline"
                       >
-                        Manage Schedule →
+                        {t('shop:subscriptions.overview.manageSchedule')}
                       </Link>
                     </div>
                   </article>
@@ -419,8 +420,11 @@ export function CustomerSubscriptionsOverviewPage() {
             {pagination && pagination.totalPages > 1 && (
               <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs">
                 <span className="text-slate-600 tabular-nums">
-                  Page {pagination.page} of {pagination.totalPages} (
-                  {pagination.total} subscriptions)
+                  {t('shop:subscriptions.overview.paginationSummary', {
+                    page: pagination.page,
+                    totalPages: pagination.totalPages,
+                    total: pagination.total,
+                  })}
                 </span>
                 <div className="flex gap-2">
                   <button
@@ -429,7 +433,7 @@ export function CustomerSubscriptionsOverviewPage() {
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     className="min-h-[36px] rounded-lg border border-slate-300 px-3 py-1 font-semibold disabled:opacity-50 cursor-pointer"
                   >
-                    Previous
+                    {t('shop:subscriptions.overview.previous')}
                   </button>
                   <button
                     type="button"
@@ -437,7 +441,7 @@ export function CustomerSubscriptionsOverviewPage() {
                     onClick={() => setPage((p) => p + 1)}
                     className="min-h-[36px] rounded-lg border border-slate-300 px-3 py-1 font-semibold disabled:opacity-50 cursor-pointer"
                   >
-                    Next
+                    {t('shop:subscriptions.overview.next')}
                   </button>
                 </div>
               </div>

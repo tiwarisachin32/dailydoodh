@@ -20,6 +20,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import i18n from '../i18n';
 
 export type AppRole = 'SUPER_ADMIN' | 'SHOP_OWNER' | 'DELIVERY_EMPLOYEE';
 
@@ -33,38 +34,50 @@ export interface NavItem {
   mobileOrder?: number;
 }
 
-export function getNavItemsForRole(role: AppRole): NavItem[] {
+type TranslateFn = (key: string, options?: { defaultValue?: string }) => string;
+
+export function getNavItemsForRole(
+  role: AppRole,
+  translate?: TranslateFn
+): NavItem[] {
+  const tr: TranslateFn =
+    translate ??
+    ((key, opts) =>
+      opts?.defaultValue !== undefined
+        ? i18n.t(key, { defaultValue: opts.defaultValue })
+        : i18n.t(key));
+
   if (role === 'SUPER_ADMIN') {
     return [
       {
         to: '/admin',
-        label: 'Overview',
-        shortLabel: 'Overview',
+        label: tr('nav:admin.overview', { defaultValue: 'Overview' }),
+        shortLabel: tr('nav:admin.overviewShort', { defaultValue: 'Overview' }),
         Icon: LayoutDashboard,
         end: true,
       },
       {
         to: '/admin/shops',
-        label: 'Milk Shops',
-        shortLabel: 'Shops',
+        label: tr('nav:admin.shops', { defaultValue: 'Milk Shops' }),
+        shortLabel: tr('nav:admin.shopsShort', { defaultValue: 'Shops' }),
         Icon: Store,
       },
       {
         to: '/admin/plans',
-        label: 'Plans',
-        shortLabel: 'Plans',
+        label: tr('nav:admin.plans', { defaultValue: 'Plans' }),
+        shortLabel: tr('nav:admin.plansShort', { defaultValue: 'Plans' }),
         Icon: Package,
       },
       {
         to: '/admin/subscriptions',
-        label: 'Subscriptions',
-        shortLabel: 'Billing',
+        label: tr('nav:admin.subscriptions', { defaultValue: 'Subscriptions' }),
+        shortLabel: tr('nav:admin.subscriptionsShort', { defaultValue: 'Billing' }),
         Icon: CreditCard,
       },
       {
         to: '/admin/settings',
-        label: 'Platform Settings',
-        shortLabel: 'Settings',
+        label: tr('nav:admin.settings', { defaultValue: 'Platform Settings' }),
+        shortLabel: tr('nav:admin.settingsShort', { defaultValue: 'Settings' }),
         Icon: Settings,
       },
     ];
@@ -74,103 +87,103 @@ export function getNavItemsForRole(role: AppRole): NavItem[] {
     return [
       {
         to: '/shop',
-        label: 'Overview',
-        shortLabel: 'Home',
+        label: tr('nav:shop.overview', { defaultValue: 'Overview' }),
+        shortLabel: tr('nav:shop.overviewShort', { defaultValue: 'Home' }),
         Icon: LayoutDashboard,
         end: true,
         mobileOrder: 1,
       },
       {
         to: '/shop/customers',
-        label: 'Customers',
-        shortLabel: 'Customers',
+        label: tr('nav:shop.customers', { defaultValue: 'Customers' }),
+        shortLabel: tr('nav:shop.customersShort', { defaultValue: 'Customers' }),
         Icon: Users,
         mobileOrder: 2,
       },
       {
         to: '/shop/employees',
-        label: 'Employees',
-        shortLabel: 'Employees',
+        label: tr('nav:shop.employees', { defaultValue: 'Employees' }),
+        shortLabel: tr('nav:shop.employeesShort', { defaultValue: 'Employees' }),
         Icon: UserCheck,
         mobileOrder: 3,
       },
       {
         to: '/shop/routes',
-        label: 'Delivery Routes',
-        shortLabel: 'Routes',
+        label: tr('nav:shop.routes', { defaultValue: 'Delivery Routes' }),
+        shortLabel: tr('nav:shop.routesShort', { defaultValue: 'Routes' }),
         Icon: MapPin,
       },
       {
         to: '/shop/products',
-        label: 'Products & Rates',
-        shortLabel: 'Products',
+        label: tr('nav:shop.products', { defaultValue: 'Products & Rates' }),
+        shortLabel: tr('nav:shop.productsShort', { defaultValue: 'Products' }),
         Icon: ShoppingBag,
       },
       {
         to: '/shop/subscriptions',
-        label: 'Subscriptions',
-        shortLabel: 'Plans',
+        label: tr('nav:shop.subscriptions', { defaultValue: 'Subscriptions' }),
+        shortLabel: tr('nav:shop.subscriptionsShort', { defaultValue: 'Plans' }),
         Icon: Repeat,
       },
       {
         to: '/shop/requirements',
-        label: 'Daily Forecast',
-        shortLabel: 'Forecast',
+        label: tr('nav:shop.requirements', { defaultValue: 'Daily Forecast' }),
+        shortLabel: tr('nav:shop.requirementsShort', { defaultValue: 'Forecast' }),
         Icon: ClipboardList,
       },
       {
         to: '/shop/deliveries',
-        label: 'Deliveries',
-        shortLabel: 'Deliveries',
+        label: tr('nav:shop.deliveries', { defaultValue: 'Deliveries' }),
+        shortLabel: tr('nav:shop.deliveriesShort', { defaultValue: 'Deliveries' }),
         Icon: Truck,
         mobileOrder: 4,
       },
       {
         to: '/shop/operations/calendar',
-        label: 'Operations Calendar',
-        shortLabel: 'Calendar',
+        label: tr('nav:shop.calendar', { defaultValue: 'Operations Calendar' }),
+        shortLabel: tr('nav:shop.calendarShort', { defaultValue: 'Calendar' }),
         Icon: CalendarDays,
       },
       {
         to: '/shop/holidays',
-        label: 'Shop Holidays',
-        shortLabel: 'Holidays',
+        label: tr('nav:shop.holidays', { defaultValue: 'Shop Holidays' }),
+        shortLabel: tr('nav:shop.holidaysShort', { defaultValue: 'Holidays' }),
         Icon: CalendarOff,
       },
       {
         to: '/shop/billing',
-        label: 'Monthly Bills',
-        shortLabel: 'Bills',
+        label: tr('nav:shop.billing', { defaultValue: 'Monthly Bills' }),
+        shortLabel: tr('nav:shop.billingShort', { defaultValue: 'Bills' }),
         Icon: ReceiptText,
       },
       {
         to: '/shop/payments',
-        label: 'Payments',
-        shortLabel: 'Payments',
+        label: tr('nav:shop.payments', { defaultValue: 'Payments' }),
+        shortLabel: tr('nav:shop.paymentsShort', { defaultValue: 'Payments' }),
         Icon: Wallet,
       },
       {
         to: '/shop/expenses',
-        label: 'Expenses',
-        shortLabel: 'Expenses',
+        label: tr('nav:shop.expenses', { defaultValue: 'Expenses' }),
+        shortLabel: tr('nav:shop.expensesShort', { defaultValue: 'Expenses' }),
         Icon: Receipt,
       },
       {
         to: '/shop/reports',
-        label: 'Reports',
-        shortLabel: 'Reports',
+        label: tr('nav:shop.reports', { defaultValue: 'Reports' }),
+        shortLabel: tr('nav:shop.reportsShort', { defaultValue: 'Reports' }),
         Icon: BarChart3,
       },
       {
         to: '/shop/subscription',
-        label: 'Subscription',
-        shortLabel: 'Plan',
+        label: tr('nav:shop.subscription', { defaultValue: 'Subscription' }),
+        shortLabel: tr('nav:shop.subscriptionShort', { defaultValue: 'Plan' }),
         Icon: CreditCard,
       },
       {
         to: '/shop/settings',
-        label: 'Shop Settings',
-        shortLabel: 'Settings',
+        label: tr('nav:shop.settings', { defaultValue: 'Shop Settings' }),
+        shortLabel: tr('nav:shop.settingsShort', { defaultValue: 'Settings' }),
         Icon: Settings,
       },
     ];
@@ -179,28 +192,37 @@ export function getNavItemsForRole(role: AppRole): NavItem[] {
   return [
     {
       to: '/employee',
-      label: 'My Route & Customers',
-      shortLabel: 'Home',
+      label: tr('nav:employee.home', { defaultValue: 'My Route & Customers' }),
+      shortLabel: tr('nav:employee.homeShort', { defaultValue: 'Home' }),
       Icon: LayoutDashboard,
       end: true,
     },
     {
       to: '/employee/deliveries',
-      label: 'Daily Sheet',
-      shortLabel: 'Deliveries',
+      label: tr('nav:employee.deliveries', { defaultValue: 'Daily Sheet' }),
+      shortLabel: tr('nav:employee.deliveriesShort', { defaultValue: 'Deliveries' }),
       Icon: Truck,
     },
     {
       to: '/employee/profile',
-      label: 'My Profile',
-      shortLabel: 'Profile',
+      label: tr('nav:employee.profile', { defaultValue: 'My Profile' }),
+      shortLabel: tr('nav:employee.profileShort', { defaultValue: 'Profile' }),
       Icon: Users,
     },
   ];
 }
 
-export function getMobileBottomNavItemsForRole(role: AppRole): NavItem[] {
-  const navItems = getNavItemsForRole(role);
+export function getMobileBottomNavItemsForRole(
+  role: AppRole,
+  translate?: TranslateFn
+): NavItem[] {
+  const tr: TranslateFn =
+    translate ??
+    ((key, opts) =>
+      opts?.defaultValue !== undefined
+        ? i18n.t(key, { defaultValue: opts.defaultValue })
+        : i18n.t(key));
+  const navItems = getNavItemsForRole(role, tr);
   if (role === 'SHOP_OWNER') {
     return [
       ...navItems
@@ -208,8 +230,8 @@ export function getMobileBottomNavItemsForRole(role: AppRole): NavItem[] {
         .sort((a, b) => (a.mobileOrder ?? 99) - (b.mobileOrder ?? 99)),
       {
         to: '/shop/more',
-        label: 'More',
-        shortLabel: 'More',
+        label: tr('nav:shop.more', { defaultValue: 'More' }),
+        shortLabel: tr('nav:shop.moreShort', { defaultValue: 'More' }),
         Icon: MoreHorizontal,
       },
     ];

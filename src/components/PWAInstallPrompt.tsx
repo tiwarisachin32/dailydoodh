@@ -1,4 +1,5 @@
 import { Download, PlusSquare, Share, Smartphone, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallPromptProps {
@@ -8,6 +9,7 @@ interface PWAInstallPromptProps {
 export function PWAInstallPrompt({
   variant = 'banner',
 }: PWAInstallPromptProps) {
+  const { t } = useTranslation('pwa');
   const {
     isInstalled,
     isIosSafari,
@@ -52,17 +54,17 @@ export function PWAInstallPrompt({
                 id="ios-install-guide-title"
                 className="text-base font-bold text-slate-900"
               >
-                Install DailyDoodh on iPhone
+                {t('install.iosModalTitle')}
               </h2>
               <p className="text-xs text-slate-500">
-                Add to your Home Screen via Safari
+                {t('install.iosModalSubtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={closeIosGuide}
-            aria-label="Close install instructions"
+            aria-label={t('install.closeInstructionsAria')}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -76,15 +78,15 @@ export function PWAInstallPrompt({
             </span>
             <div className="min-w-0">
               <p className="font-semibold text-slate-900">
-                Tap the Share button in Safari
+                {t('install.iosStep1Title')}
               </p>
               <p className="mt-0.5 text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
-                <span>Look for</span>
+                <span>{t('install.iosStep1BeforeIcon')}</span>
                 <Share
                   className="inline h-4 w-4 text-teal-700"
                   aria-hidden="true"
                 />
-                <span>in the bottom or top Safari bar.</span>
+                <span>{t('install.iosStep1AfterIcon')}</span>
               </p>
             </div>
           </li>
@@ -95,15 +97,15 @@ export function PWAInstallPrompt({
             </span>
             <div className="min-w-0">
               <p className="font-semibold text-slate-900">
-                Choose “Add to Home Screen”
+                {t('install.iosStep2Title')}
               </p>
               <p className="mt-0.5 text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
-                <span>Scroll down and tap</span>
+                <span>{t('install.iosStep2BeforeIcon')}</span>
                 <PlusSquare
                   className="inline h-4 w-4 text-teal-700"
                   aria-hidden="true"
                 />
-                <span>Add to Home Screen.</span>
+                <span>{t('install.iosStep2AfterIcon')}</span>
               </p>
             </div>
           </li>
@@ -114,10 +116,10 @@ export function PWAInstallPrompt({
             </span>
             <div className="min-w-0">
               <p className="font-semibold text-slate-900">
-                Tap “Add” to finish
+                {t('install.iosStep3Title')}
               </p>
               <p className="mt-0.5 text-xs text-slate-600">
-                DailyDoodh will open in full-screen standalone mode right from your Home Screen.
+                {t('install.iosStep3Body')}
               </p>
             </div>
           </li>
@@ -129,14 +131,14 @@ export function PWAInstallPrompt({
             onClick={dismissInstallPrompt}
             className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
-            Don&apos;t show again for 7 days
+            {t('install.dontShow7Days')}
           </button>
           <button
             type="button"
             onClick={closeIosGuide}
             className="min-h-[44px] rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
           >
-            Got it
+            {t('install.gotIt')}
           </button>
         </div>
       </div>
@@ -161,18 +163,18 @@ export function PWAInstallPrompt({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900">
-                Install DailyDoodh App
+                {t('install.menuTitle')}
               </p>
               <p className="text-xs text-slate-500 truncate">
                 {isIosSafari
-                  ? 'Add to iPhone Home Screen via Safari'
-                  : 'Quick launch from your home screen'}
+                  ? t('install.iosMenuSubtitle')
+                  : t('install.androidMenuSubtitle')}
               </p>
             </div>
           </div>
           <span className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl bg-teal-700 px-3 text-xs font-semibold text-white">
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Install
+            {t('install.installShort')}
           </span>
         </button>
         {iosModal}
@@ -187,7 +189,7 @@ export function PWAInstallPrompt({
   return (
     <>
       <aside
-        aria-label="Install DailyDoodh App"
+        aria-label={t('install.bannerAria')}
         className="rounded-2xl border border-teal-200 bg-white p-3.5 sm:p-4 shadow-xs"
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -199,12 +201,12 @@ export function PWAInstallPrompt({
             />
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900">
-                Install DailyDoodh
+                {t('install.title')}
               </p>
               <p className="text-xs text-slate-600">
                 {isIosSafari
-                  ? 'Add to your iPhone Home Screen for fast full-screen access.'
-                  : 'Install on your home screen for faster daily deliveries & billing.'}
+                  ? t('install.iosBannerSubtitle')
+                  : t('install.androidBannerSubtitle')}
               </p>
             </div>
           </div>
@@ -214,7 +216,7 @@ export function PWAInstallPrompt({
               onClick={dismissInstallPrompt}
               className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
-              Not now
+              {t('install.notNow')}
             </button>
             <button
               type="button"
@@ -224,12 +226,12 @@ export function PWAInstallPrompt({
               {isIosSafari ? (
                 <>
                   <Share className="h-4 w-4" aria-hidden="true" />
-                  How to Install
+                  {t('install.howToInstall')}
                 </>
               ) : (
                 <>
                   <Download className="h-4 w-4" aria-hidden="true" />
-                  Install App
+                  {t('install.installApp')}
                 </>
               )}
             </button>

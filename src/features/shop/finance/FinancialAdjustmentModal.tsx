@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
 import type { AdjustmentKind, LedgerDirection } from '../../../types/api';
@@ -17,6 +18,7 @@ export function FinancialAdjustmentModal({
   customerName,
   onClose,
 }: FinancialAdjustmentModalProps) {
+  const { t } = useTranslation(['finance', 'common']);
   const queryClient = useQueryClient();
   const [operationId] = useState(() => crypto.randomUUID());
   const [adjustmentKind, setAdjustmentKind] = useState<AdjustmentKind>('DISCOUNT');
@@ -57,7 +59,9 @@ export function FinancialAdjustmentModal({
     },
     onError: (err) => {
       setErrorMsg(
-        err instanceof ApiClientError ? err.message : 'Unable to save adjustment.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('finance:accounts.adjustmentModal.validation.submitError')
       );
     },
   });
@@ -71,7 +75,7 @@ export function FinancialAdjustmentModal({
       return;
     }
     if (reason.trim().length < 3) {
-      setErrorMsg('Please provide a clear reason (at least 3 characters).');
+      setErrorMsg(t('finance:accounts.adjustmentModal.validation.reasonMinLength'));
       return;
     }
     mutation.mutate(parsed.pricePaise);
@@ -91,16 +95,16 @@ export function FinancialAdjustmentModal({
               id="adjustment-modal-title"
               className="text-base font-semibold text-slate-900"
             >
-              Post Ledger Adjustment — {customerName}
+              {t('finance:accounts.adjustmentModal.title', { name: customerName })}
             </h2>
             <p className="text-xs text-slate-500">
-              Adjustments post directly to the immutable customer ledger.
+              {t('finance:accounts.adjustmentModal.subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common:actions.close')}
             className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -117,7 +121,7 @@ export function FinancialAdjustmentModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Adjustment Kind
+                {t('finance:accounts.adjustmentModal.fields.adjustmentKind')}
               </label>
               <select
                 value={adjustmentKind}
@@ -130,25 +134,41 @@ export function FinancialAdjustmentModal({
                 }}
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
               >
-                <option value="DISCOUNT">Discount / Waiver</option>
-                <option value="ADDITIONAL_CHARGE">Additional Charge</option>
-                <option value="BILLING_CORRECTION">Billing Correction</option>
-                <option value="OUTSTANDING_CORRECTION">Outstanding Correction</option>
-                <option value="PROMOTIONAL_CREDIT">Promotional Credit</option>
-                <option value="OTHER">Other</option>
+                <option value="DISCOUNT">
+                  {t('finance:accounts.adjustmentKind.DISCOUNT')}
+                </option>
+                <option value="ADDITIONAL_CHARGE">
+                  {t('finance:accounts.adjustmentKind.ADDITIONAL_CHARGE')}
+                </option>
+                <option value="BILLING_CORRECTION">
+                  {t('finance:accounts.adjustmentKind.BILLING_CORRECTION')}
+                </option>
+                <option value="OUTSTANDING_CORRECTION">
+                  {t('finance:accounts.adjustmentKind.OUTSTANDING_CORRECTION')}
+                </option>
+                <option value="PROMOTIONAL_CREDIT">
+                  {t('finance:accounts.adjustmentKind.PROMOTIONAL_CREDIT')}
+                </option>
+                <option value="OTHER">
+                  {t('finance:accounts.adjustmentKind.OTHER')}
+                </option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Ledger Direction
+                {t('finance:accounts.adjustmentModal.fields.ledgerDirection')}
               </label>
               <select
                 value={direction}
                 onChange={(e) => setDirection(e.target.value as LedgerDirection)}
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium"
               >
-                <option value="CREDIT">Credit (Reduces Customer Due)</option>
-                <option value="DEBIT">Debit (Increases Customer Due)</option>
+                <option value="CREDIT">
+                  {t('finance:accounts.adjustmentModal.fields.creditOption')}
+                </option>
+                <option value="DEBIT">
+                  {t('finance:accounts.adjustmentModal.fields.debitOption')}
+                </option>
               </select>
             </div>
           </div>
@@ -156,7 +176,7 @@ export function FinancialAdjustmentModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Amount (₹) *
+                {t('finance:accounts.adjustmentModal.fields.amount')}
               </label>
               <input
                 type="text"
@@ -164,13 +184,13 @@ export function FinancialAdjustmentModal({
                 required
                 value={amountRupees}
                 onChange={(e) => setAmountRupees(e.target.value)}
-                placeholder="e.g., 100"
+                placeholder={t('finance:accounts.adjustmentModal.fields.amountPlaceholder')}
                 className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 font-mono text-sm font-semibold"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Effective Date
+                {t('finance:accounts.adjustmentModal.fields.effectiveDate')}
               </label>
               <input
                 type="date"
@@ -190,7 +210,9 @@ export function FinancialAdjustmentModal({
                   onChange={(e) => setAutoAllocate(e.target.checked)}
                   className="h-4 w-4 rounded accent-teal-700"
                 />
-                <span>Automatically apply credit to oldest open dues</span>
+                <span>
+                  {t('finance:accounts.adjustmentModal.fields.autoAllocate')}
+                </span>
               </label>
               <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                 <input
@@ -200,8 +222,7 @@ export function FinancialAdjustmentModal({
                   className="h-4 w-4 rounded accent-teal-700"
                 />
                 <span>
-                  Eligible for cash refund (unchecked keeps promotional/discount
-                  credits non-refundable)
+                  {t('finance:accounts.adjustmentModal.fields.isRefundableCredit')}
                 </span>
               </label>
             </div>
@@ -209,14 +230,14 @@ export function FinancialAdjustmentModal({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Reason *
+              {t('finance:accounts.adjustmentModal.fields.reasonLabel')}
             </label>
             <textarea
               rows={2}
               required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Explain why this adjustment is being posted"
+              placeholder={t('finance:accounts.adjustmentModal.fields.reasonPlaceholder')}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
             />
           </div>
@@ -227,14 +248,16 @@ export function FinancialAdjustmentModal({
               onClick={onClose}
               className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
               className="min-h-[42px] rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
             >
-              {mutation.isPending ? 'Posting...' : 'Post Adjustment'}
+              {mutation.isPending
+                ? t('finance:accounts.adjustmentModal.submitting')
+                : t('finance:accounts.adjustmentModal.submit')}
             </button>
           </div>
         </form>

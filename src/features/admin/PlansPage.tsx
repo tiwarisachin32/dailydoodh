@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LoadingState } from '../../components/LoadingState';
 import { AppShell } from '../../layouts/AppShell';
 import { adminApi } from '../../services/adminApi';
@@ -9,6 +10,7 @@ import type { PlanRecord } from '../../types/api';
 import { formatPaiseToInr } from '../../utils/formatters';
 
 function PlanEditorCard({ plan }: { plan: PlanRecord }) {
+  const { t } = useTranslation(['admin', 'common']);
   const queryClient = useQueryClient();
   const [name, setName] = useState(plan.name);
   const [description, setDescription] = useState(plan.description ?? '');
@@ -29,13 +31,13 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
       const parsedEmployees = Number.parseInt(maxEmployees, 10);
 
       if (!Number.isFinite(parsedRupees) || parsedRupees < 0) {
-        throw new Error('Enter a valid monthly price in INR.');
+        throw new Error(t('admin:plans.validPriceError'));
       }
       if (!Number.isInteger(parsedCustomers) || parsedCustomers < 1) {
-        throw new Error('Customer limit must be at least 1.');
+        throw new Error(t('admin:plans.validCustomerLimitError'));
       }
       if (!Number.isInteger(parsedEmployees) || parsedEmployees < 1) {
-        throw new Error('Employee limit must be at least 1.');
+        throw new Error(t('admin:plans.validEmployeeLimitError'));
       }
 
       const features = featuresText
@@ -57,14 +59,14 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
       void queryClient.invalidateQueries({ queryKey: ['admin-plans'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       setError(null);
-      setFeedback('Plan updated successfully.');
+      setFeedback(t('admin:plans.updatedSuccess'));
     },
     onError: (err) => {
       setFeedback(null);
       setError(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to update plan.'
+          : t('admin:plans.updateError')
       );
     },
   });
@@ -90,7 +92,7 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
           <p className="font-mono text-lg font-bold text-teal-700 tabular-nums">
             {formatPaiseToInr(plan.monthlyPricePaise)}
           </p>
-          <p className="text-xs text-slate-500">per month</p>
+          <p className="text-xs text-slate-500">{t('admin:plans.perMonth')}</p>
         </div>
       </div>
 
@@ -110,7 +112,7 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
 
       <div>
         <label className="block text-xs font-medium text-slate-700 mb-1">
-          Display Name
+          {t('admin:plans.displayNameLabel')}
         </label>
         <input
           type="text"
@@ -122,14 +124,14 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
 
       <div>
         <label className="block text-xs font-medium text-slate-700 mb-1">
-          Plan Description
+          {t('admin:plans.descriptionLabel')}
         </label>
         <input
           type="text"
           maxLength={300}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Short summary shown to shop owners"
+          placeholder={t('admin:plans.descriptionPlaceholder')}
           className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
         />
       </div>
@@ -137,7 +139,7 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
-            Monthly Price (INR)
+            {t('admin:plans.monthlyPriceLabel')}
           </label>
           <input
             type="number"
@@ -150,7 +152,7 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
-            Max Customers
+            {t('admin:plans.maxCustomersLabel')}
           </label>
           <input
             type="number"
@@ -162,7 +164,7 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
-            Max Employees
+            {t('admin:plans.maxEmployeesLabel')}
           </label>
           <input
             type="number"
@@ -176,7 +178,7 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
 
       <div>
         <label className="block text-xs font-medium text-slate-700 mb-1">
-          Included Features (one per line)
+          {t('admin:plans.featuresLabel')}
         </label>
         <textarea
           rows={3}
@@ -193,7 +195,7 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
           onChange={(e) => setIsActive(e.target.checked)}
           className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
         />
-        <span>Plan active for new subscriptions</span>
+        <span>{t('admin:plans.activeForNewLabel')}</span>
       </label>
 
       <div className="pt-2">
@@ -202,7 +204,9 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
           disabled={mutation.isPending}
           className="min-h-[44px] w-full rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
         >
-          {mutation.isPending ? 'Saving...' : 'Save Plan'}
+          {mutation.isPending
+            ? t('common:actions.saving')
+            : t('admin:plans.savePlan')}
         </button>
       </div>
     </form>
@@ -210,28 +214,27 @@ function PlanEditorCard({ plan }: { plan: PlanRecord }) {
 }
 
 export function PlansPage() {
+  const { t } = useTranslation(['admin', 'common']);
   const { data: plans, isLoading, isError, error } = useQuery({
     queryKey: ['admin-plans'],
     queryFn: () => adminApi.listPlans(),
   });
 
   return (
-    <AppShell title="Subscription Plans">
+    <AppShell title={t('admin:plans.pageTitle')}>
       <div className="space-y-6">
         <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900 flex items-start gap-2.5">
           <Info className="h-4 w-4 shrink-0 mt-0.5 text-sky-700" aria-hidden="true" />
-          <span>
-            Updating a plan changes rates and limits for future subscriptions
-            only. Existing paid subscription periods and negotiated shop
-            snapshots remain preserved.
-          </span>
+          <span>{t('admin:plans.futureOnlyNotice')}</span>
         </div>
 
-        {isLoading && <LoadingState label="Loading subscription plans" />}
+        {isLoading && <LoadingState label={t('admin:plans.loadingLabel')} />}
 
         {isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            {error instanceof Error ? error.message : 'Unable to load plans.'}
+            {error instanceof Error
+              ? error.message
+              : t('admin:plans.loadError')}
           </div>
         )}
 

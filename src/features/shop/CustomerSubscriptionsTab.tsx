@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -47,6 +48,7 @@ export function CustomerSubscriptionsTab({
   customer,
   isReadOnly,
 }: CustomerSubscriptionsTabProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const queryClient = useQueryClient();
   const currentMonth = getCurrentIstMonth();
   const todayIst = getTodayIstIsoDate();
@@ -100,7 +102,9 @@ export function CustomerSubscriptionsTab({
 
   const statusMutation = useMutation({
     mutationFn: () => {
-      if (!statusAction) throw new Error('No action selected.');
+      if (!statusAction) {
+        throw new Error(t('shop:subscriptions.tab.statusModal.noActionSelected'));
+      }
       return customerSubscriptionApi.updateStatus(statusAction.subscription._id, {
         status: statusAction.nextStatus,
         effectiveDate: actionEffectiveDate,
@@ -134,7 +138,7 @@ export function CustomerSubscriptionsTab({
       setActionError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to update subscription status.'
+          : t('shop:subscriptions.tab.statusModal.updateError')
       );
     },
   });
@@ -147,10 +151,10 @@ export function CustomerSubscriptionsTab({
     setActionEffectiveDate(todayIst);
     setActionReason(
       nextStatus === 'PAUSED'
-        ? 'Temporarily paused'
+        ? t('shop:subscriptions.tab.statusModal.defaultReasonPaused')
         : nextStatus === 'STOPPED'
-        ? 'Customer discontinued product'
-        : 'Subscription resumed'
+        ? t('shop:subscriptions.tab.statusModal.defaultReasonStopped')
+        : t('shop:subscriptions.tab.statusModal.defaultReasonResumed')
     );
     setActionError(null);
   };
@@ -170,11 +174,10 @@ export function CustomerSubscriptionsTab({
       <section className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
-            Recurring Milk & Dairy Subscriptions
+            {t('shop:subscriptions.tab.headerTitle')}
           </h3>
           <p className="mt-0.5 text-xs text-slate-600">
-            Configure one product and shift per line with effective-dated rate
-            and revision history.
+            {t('shop:subscriptions.tab.headerSubtitle')}
           </p>
         </div>
         {!isReadOnly && customer.status !== 'INACTIVE' && (
@@ -184,7 +187,7 @@ export function CustomerSubscriptionsTab({
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Add Subscription</span>
+            <span>{t('shop:subscriptions.tab.addSubscription')}</span>
           </button>
         )}
       </section>
@@ -193,30 +196,36 @@ export function CustomerSubscriptionsTab({
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-2.5 text-xs text-amber-950">
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
           <span>
-            Customer status is currently <strong>{customer.status}</strong>.
+            {t('shop:subscriptions.tab.customerStatusPrefix')}
+            <strong>
+              {t(`common:status.${customer.status}`, {
+                defaultValue: customer.status,
+              })}
+            </strong>
+            .
             {customer.status === 'PAUSED'
-              ? ' Daily forecasts exclude paused customers until resumed.'
-              : ' Inactive customers cannot start new subscriptions or receive deliveries until reactivated.'}
+              ? t('shop:subscriptions.tab.pausedNotice')
+              : t('shop:subscriptions.tab.inactiveNotice')}
           </span>
         </div>
       )}
 
       {subsQuery.isLoading && (
-        <LoadingState label="Loading customer subscriptions" />
+        <LoadingState label={t('shop:subscriptions.tab.loading')} />
       )}
 
       {subsQuery.isError && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
           {subsQuery.error instanceof Error
             ? subsQuery.error.message
-            : 'Unable to load customer subscriptions.'}
+            : t('shop:subscriptions.tab.loadError')}
         </div>
       )}
 
       {subsQuery.data && items.length === 0 && (
         <EmptyState
-          title="No milk subscriptions yet"
-          description="Add a recurring milk or dairy schedule for this customer to generate daily requirements and monthly estimates."
+          title={t('shop:subscriptions.tab.emptyTitle')}
+          description={t('shop:subscriptions.tab.emptyDescription')}
           action={
             !isReadOnly && customer.status !== 'INACTIVE' ? (
               <button
@@ -225,7 +234,7 @@ export function CustomerSubscriptionsTab({
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
-                <span>Add First Subscription</span>
+                <span>{t('shop:subscriptions.tab.addFirstSubscription')}</span>
               </button>
             ) : undefined
           }
@@ -247,10 +256,13 @@ export function CustomerSubscriptionsTab({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-mono text-xs text-slate-500">
-                      {sub.subscriptionCode} · {sub.deliveryShift}
+                      {sub.subscriptionCode} ·{' '}
+                      {t(`shop:staff.shifts.${sub.deliveryShift}`, {
+                        defaultValue: sub.deliveryShift,
+                      })}
                     </p>
                     <h4 className="mt-0.5 text-base font-bold text-slate-900">
-                      {prod?.name ?? 'Product'}
+                      {prod?.name ?? t('shop:subscriptions.overview.fallbacks.product')}
                     </h4>
                   </div>
                   <StatusText status={sub.status} />
@@ -258,7 +270,9 @@ export function CustomerSubscriptionsTab({
 
                 <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
                   <div>
-                    <dt className="text-slate-500">Quantity</dt>
+                    <dt className="text-slate-500">
+                      {t('shop:subscriptions.tab.card.quantity')}
+                    </dt>
                     <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
                       {rev && prod
                         ? formatQuantityWithUnit(
@@ -270,7 +284,9 @@ export function CustomerSubscriptionsTab({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Frequency</dt>
+                    <dt className="text-slate-500">
+                      {t('shop:subscriptions.tab.card.frequency')}
+                    </dt>
                     <dd className="mt-0.5 font-medium text-slate-900">
                       {rev
                         ? formatFrequencyLabel(
@@ -282,24 +298,28 @@ export function CustomerSubscriptionsTab({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Applicable Rate</dt>
+                    <dt className="text-slate-500">
+                      {t('shop:subscriptions.tab.card.applicableRate')}
+                    </dt>
                     <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
                       {sub.effectiveRate && prod
                         ? formatRatePerUnit(
                             sub.effectiveRate.pricePaise,
                             prod.baseUnit
                           )
-                        : 'Rate Not Set'}
+                        : t('shop:subscriptions.tab.card.rateNotSet')}
                     </dd>
                     <dd className="text-[11px] text-slate-500">
                       {rev?.pricingMode === 'CUSTOMER_FIXED_RATE'
-                        ? 'Customer Fixed'
-                        : 'Standard Rate'}
+                        ? t('shop:subscriptions.tab.card.customerFixed')
+                        : t('shop:subscriptions.tab.card.standardRate')}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-slate-500">
-                      Est. ({sub.monthEstimate?.month ?? currentMonth})
+                      {t('shop:subscriptions.tab.card.estLabel', {
+                        month: sub.monthEstimate?.month ?? currentMonth,
+                      })}
                     </dt>
                     <dd className="mt-0.5 font-mono font-bold text-teal-700 tabular-nums">
                       {sub.monthEstimate?.estimatedMonthlyChargesPaise !== null &&
@@ -310,7 +330,9 @@ export function CustomerSubscriptionsTab({
                         : '—'}
                     </dd>
                     <dd className="text-[11px] text-slate-500 tabular-nums">
-                      {sub.monthEstimate?.scheduledDeliveries ?? 0} days
+                      {t('shop:subscriptions.tab.card.daysCount', {
+                        count: sub.monthEstimate?.scheduledDeliveries ?? 0,
+                      })}
                       {prod && sub.monthEstimate
                         ? ` · ${formatQuantityWithUnit(
                             sub.monthEstimate.totalExpectedQuantityBase,
@@ -323,8 +345,15 @@ export function CustomerSubscriptionsTab({
                 </dl>
 
                 <p className="text-[11px] text-slate-500 font-mono">
-                  Started: {sub.initialStartDate ?? rev?.effectiveFromDate ?? '—'}
-                  {rev ? ` · Rev #${rev.revisionNumber} from ${rev.effectiveFromDate}` : ''}
+                  {t('shop:subscriptions.tab.card.startedLabel', {
+                    date: sub.initialStartDate ?? rev?.effectiveFromDate ?? '—',
+                  })}
+                  {rev
+                    ? t('shop:subscriptions.tab.card.revFrom', {
+                        num: rev.revisionNumber,
+                        date: rev.effectiveFromDate,
+                      })
+                    : ''}
                 </p>
 
                 <div className="flex flex-wrap gap-2">
@@ -334,7 +363,7 @@ export function CustomerSubscriptionsTab({
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                   >
                     <History className="h-3.5 w-3.5" />
-                    <span>History</span>
+                    <span>{t('shop:subscriptions.tab.actions.history')}</span>
                   </button>
 
                   {!isReadOnly && !isStopped && customer.status !== 'INACTIVE' && (
@@ -345,7 +374,7 @@ export function CustomerSubscriptionsTab({
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
-                        <span>Edit</span>
+                        <span>{t('shop:subscriptions.tab.actions.edit')}</span>
                       </button>
 
                       {sub.status === 'ACTIVE' && (
@@ -355,7 +384,7 @@ export function CustomerSubscriptionsTab({
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 cursor-pointer"
                         >
                           <PauseCircle className="h-3.5 w-3.5" />
-                          <span>Pause</span>
+                          <span>{t('shop:subscriptions.tab.actions.pause')}</span>
                         </button>
                       )}
 
@@ -366,7 +395,7 @@ export function CustomerSubscriptionsTab({
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
                         >
                           <PlayCircle className="h-3.5 w-3.5" />
-                          <span>Resume</span>
+                          <span>{t('shop:subscriptions.tab.actions.resume')}</span>
                         </button>
                       )}
 
@@ -376,7 +405,7 @@ export function CustomerSubscriptionsTab({
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                       >
                         <StopCircle className="h-3.5 w-3.5" />
-                        <span>Stop</span>
+                        <span>{t('shop:subscriptions.tab.actions.stop')}</span>
                       </button>
                     </>
                   )}
@@ -401,7 +430,7 @@ export function CustomerSubscriptionsTab({
             productsQuery.isError
               ? productsQuery.error instanceof Error
                 ? productsQuery.error.message
-                : 'Unable to load products.'
+                : t('shop:subscriptions.tab.productsLoadError')
               : null
           }
           onRetryProducts={() => {
@@ -422,7 +451,7 @@ export function CustomerSubscriptionsTab({
             productsQuery.isError
               ? productsQuery.error instanceof Error
                 ? productsQuery.error.message
-                : 'Unable to load products.'
+                : t('shop:subscriptions.tab.productsLoadError')
               : null
           }
           onRetryProducts={() => {
@@ -454,15 +483,15 @@ export function CustomerSubscriptionsTab({
                 className="text-base font-semibold text-slate-900"
               >
                 {statusAction.nextStatus === 'PAUSED'
-                  ? 'Pause Subscription'
+                  ? t('shop:subscriptions.tab.statusModal.pauseTitle')
                   : statusAction.nextStatus === 'STOPPED'
-                  ? 'Stop Subscription Permanently'
-                  : 'Resume Subscription'}
+                  ? t('shop:subscriptions.tab.statusModal.stopTitle')
+                  : t('shop:subscriptions.tab.statusModal.resumeTitle')}
               </h2>
               <button
                 type="button"
                 onClick={() => setStatusAction(null)}
-                aria-label="Close"
+                aria-label={t('common:actions.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -472,21 +501,24 @@ export function CustomerSubscriptionsTab({
             <form onSubmit={handleStatusSubmit} className="p-5 space-y-4">
               <p className="text-xs text-slate-700">
                 {statusAction.subscription.subscriptionCode} ·{' '}
-                {statusAction.subscription.product?.name ?? 'Product'} (
-                {statusAction.subscription.deliveryShift})
+                {statusAction.subscription.product?.name ??
+                  t('shop:subscriptions.overview.fallbacks.product')}{' '}
+                (
+                {t(`shop:staff.shifts.${statusAction.subscription.deliveryShift}`, {
+                  defaultValue: statusAction.subscription.deliveryShift,
+                })}
+                )
               </p>
 
               {statusAction.nextStatus === 'STOPPED' && (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
-                  Stopping a subscription permanently ends this schedule line
-                  from the effective date. Historical revisions remain intact;
-                  to restart later, create a new subscription.
+                  {t('shop:subscriptions.tab.statusModal.stoppedWarning')}
                 </div>
               )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Effective Date *
+                  {t('shop:subscriptions.tab.statusModal.effectiveDateLabel')}
                 </label>
                 <input
                   type="date"
@@ -500,7 +532,7 @@ export function CustomerSubscriptionsTab({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Reason / Notes
+                  {t('shop:subscriptions.tab.statusModal.reasonNotesLabel')}
                 </label>
                 <input
                   type="text"
@@ -526,7 +558,7 @@ export function CustomerSubscriptionsTab({
                   onClick={() => setStatusAction(null)}
                   className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
-                  Cancel
+                  {t('common:actions.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -538,12 +570,12 @@ export function CustomerSubscriptionsTab({
                   }`}
                 >
                   {statusMutation.isPending
-                    ? 'Updating...'
+                    ? t('shop:subscriptions.tab.statusModal.updating')
                     : statusAction.nextStatus === 'PAUSED'
-                    ? 'Confirm Pause'
+                    ? t('shop:subscriptions.tab.statusModal.confirmPause')
                     : statusAction.nextStatus === 'STOPPED'
-                    ? 'Stop Subscription'
-                    : 'Resume Subscription'}
+                    ? t('shop:subscriptions.tab.statusModal.stopSubscription')
+                    : t('shop:subscriptions.tab.statusModal.resumeSubscription')}
                 </button>
               </div>
             </form>

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { LoadingState } from '../../../components/LoadingState';
 import { useAuth } from '../../../hooks/useAuth';
@@ -34,6 +35,7 @@ import {
 } from './WhatsAppShareModal';
 
 export function InvoiceDetailPage() {
+  const { t } = useTranslation(['finance', 'common']);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { subscriptionState } = useAuth();
@@ -90,7 +92,9 @@ export function InvoiceDetailPage() {
     },
     onError: (err) => {
       setFeedback(
-        err instanceof ApiClientError ? err.message : 'Unable to void invoice.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('finance:invoices.detail.voidError')
       );
       setVoidModalOpen(false);
     },
@@ -109,7 +113,7 @@ export function InvoiceDetailPage() {
       setFeedback(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to reissue replacement invoice.'
+          : t('finance:invoices.detail.reissueError')
       );
     },
   });
@@ -128,7 +132,7 @@ export function InvoiceDetailPage() {
       setPdfError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to download monthly invoice PDF.'
+          : t('finance:invoices.detail.pdfDownloadError')
       );
     } finally {
       setPdfDownloading(false);
@@ -136,7 +140,7 @@ export function InvoiceDetailPage() {
   };
 
   return (
-    <AppShell title={inv?.invoiceNumber ?? 'Monthly Milk Bill'}>
+    <AppShell title={inv?.invoiceNumber ?? t('finance:invoices.detail.pageTitleFallback')}>
       <div className="max-w-4xl space-y-6">
         <div className="no-print flex flex-wrap items-center justify-between gap-3">
           <Link
@@ -144,7 +148,7 @@ export function InvoiceDetailPage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-teal-700"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Back to Monthly Bills</span>
+            <span>{t('finance:invoices.detail.backToBills')}</span>
           </Link>
 
           {inv && (
@@ -155,7 +159,7 @@ export function InvoiceDetailPage() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap cursor-pointer"
               >
                 <Eye className="h-4 w-4" />
-                <span>Preview PDF</span>
+                <span>{t('finance:invoices.detail.previewPdf')}</span>
               </button>
 
               <button
@@ -165,7 +169,11 @@ export function InvoiceDetailPage() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap cursor-pointer"
               >
                 <Download className="h-4 w-4" />
-                <span>{pdfDownloading ? 'Downloading...' : 'Download PDF'}</span>
+                <span>
+                  {pdfDownloading
+                    ? t('common:actions.downloading')
+                    : t('finance:invoices.detail.downloadPdf')}
+                </span>
               </button>
 
               <button
@@ -174,7 +182,7 @@ export function InvoiceDetailPage() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
               >
                 <Printer className="h-4 w-4" />
-                <span>Print A4</span>
+                <span>{t('finance:invoices.detail.printA4')}</span>
               </button>
 
               {inv.invoiceStatus === 'POSTED' && (
@@ -184,13 +192,17 @@ export function InvoiceDetailPage() {
                     setWhatsappTarget({
                       type: 'MONTHLY_INVOICE',
                       invoiceId: inv._id,
-                      titleHint: `Share ${inv.invoiceNumber ?? 'Monthly Bill'}`,
+                      titleHint: t('finance:invoices.detail.shareTitleHint', {
+                        bill:
+                          inv.invoiceNumber ??
+                          t('finance:invoices.detail.pageTitleFallback'),
+                      }),
                     })
                   }
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap cursor-pointer"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  <span>Share via WhatsApp</span>
+                  <span>{t('finance:invoices.detail.shareWhatsapp')}</span>
                 </button>
               )}
 
@@ -201,13 +213,15 @@ export function InvoiceDetailPage() {
                     setWhatsappTarget({
                       type: 'OUTSTANDING_REMINDER',
                       customerId: inv.customerId,
-                      titleHint: `Payment Reminder · ${inv.customerSnapshot.fullName}`,
+                      titleHint: t('finance:invoices.detail.reminderTitleHint', {
+                        name: inv.customerSnapshot.fullName,
+                      }),
                     })
                   }
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap cursor-pointer"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  <span>Remind Due</span>
+                  <span>{t('finance:invoices.detail.remindDue')}</span>
                 </button>
               )}
 
@@ -220,7 +234,7 @@ export function InvoiceDetailPage() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap cursor-pointer"
                   >
                     <Banknote className="h-4 w-4" />
-                    <span>Record Payment</span>
+                    <span>{t('finance:invoices.detail.recordPayment')}</span>
                   </button>
                 )}
 
@@ -235,7 +249,9 @@ export function InvoiceDetailPage() {
                   >
                     <FilePlus2 className="h-4 w-4" />
                     <span>
-                      Supplemental Bill ({detail?.unbilledDeliveriesInMonthCount})
+                      {t('finance:invoices.detail.supplementalBillBtn', {
+                        count: detail?.unbilledDeliveriesInMonthCount ?? 0,
+                      })}
                     </span>
                   </button>
                 )}
@@ -254,7 +270,7 @@ export function InvoiceDetailPage() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
-                    <span>Void Bill</span>
+                    <span>{t('finance:invoices.detail.voidBillBtn')}</span>
                   </button>
                 )}
 
@@ -268,8 +284,8 @@ export function InvoiceDetailPage() {
                   <RotateCcw className="h-4 w-4" />
                   <span>
                     {reissueMutation.isPending
-                      ? 'Reissuing...'
-                      : 'Reissue Replacement'}
+                      ? t('finance:invoices.detail.reissuing')
+                      : t('finance:invoices.detail.reissueReplacement')}
                   </span>
                 </button>
               )}
@@ -297,18 +313,20 @@ export function InvoiceDetailPage() {
               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Retry</span>
+              <span>{t('common:actions.retry')}</span>
             </button>
           </div>
         )}
 
-        {detailQuery.isLoading && <LoadingState label="Loading invoice detail" />}
+        {detailQuery.isLoading && (
+          <LoadingState label={t('finance:invoices.detail.loading')} />
+        )}
 
         {detailQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {detailQuery.error instanceof Error
               ? detailQuery.error.message
-              : 'Unable to load invoice.'}
+              : t('finance:invoices.detail.loadError')}
           </div>
         )}
 
@@ -318,8 +336,9 @@ export function InvoiceDetailPage() {
               inv.allocatedAmountPaise > 0 &&
               !isPeriodClosed && (
                 <div className="no-print rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-                  Note: This bill has {formatPaiseToInr(inv.allocatedAmountPaise)} in active
-                  allocations. Unallocate or reverse the linked payment allocation(s) first before voiding this bill
+                  {t('finance:invoices.detail.activeAllocationsNotePrefix', {
+                    amount: formatPaiseToInr(inv.allocatedAmountPaise),
+                  })}
                   {detail.allocations.some(
                     (al) =>
                       al.allocationStatus === 'ACTIVE' &&
@@ -341,7 +360,7 @@ export function InvoiceDetailPage() {
                               to={`/shop/payments/${al.creditSourceId}`}
                               className="font-semibold text-teal-700 underline"
                             >
-                              Open Payment Receipt
+                              {t('finance:invoices.detail.openPaymentReceipt')}
                             </Link>
                           </span>
                         ))}
@@ -356,8 +375,12 @@ export function InvoiceDetailPage() {
             <section className="print-sheet rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6">
               {inv.invoiceStatus === 'VOIDED' && (
                 <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-900">
-                  <span className="font-bold">VOIDED BILL</span> —{' '}
-                  {inv.voidReason || 'Voided by shop owner'}{' '}
+                  <span className="font-bold">
+                    {t('finance:invoices.detail.voidedBannerBadge')}
+                  </span>{' '}
+                  —{' '}
+                  {inv.voidReason ||
+                    t('finance:invoices.detail.voidedByOwnerFallback')}{' '}
                   {inv.voidedAt ? `(${formatIstDate(inv.voidedAt, true)})` : ''}
                 </div>
               )}
@@ -366,8 +389,8 @@ export function InvoiceDetailPage() {
                 <div>
                   <p className="text-xs font-semibold tracking-wide text-teal-800">
                     {inv.invoiceType === 'SUPPLEMENTAL'
-                      ? 'SUPPLEMENTAL MILK BILL'
-                      : 'MONTHLY MILK BILL'}
+                      ? t('finance:invoices.detail.supplementalMilkBill')
+                      : t('finance:invoices.detail.monthlyMilkBill')}
                   </p>
                   <h1 className="mt-1 text-xl font-bold text-slate-900">
                     {inv.shopSnapshot.shopName}
@@ -384,26 +407,39 @@ export function InvoiceDetailPage() {
 
                 <div className="text-left sm:text-right text-xs space-y-1">
                   <p className="font-mono text-base font-bold text-slate-900">
-                    {inv.invoiceNumber ?? 'Draft / Voided'}
+                    {inv.invoiceNumber ??
+                      t('finance:invoices.detail.draftVoided')}
                   </p>
                   <p className="text-slate-600 font-mono tabular-nums">
-                    Month: {inv.billingMonth}
+                    {t('finance:invoices.detail.monthMeta', {
+                      month: inv.billingMonth,
+                    })}
                   </p>
                   <p className="text-slate-600 font-mono tabular-nums">
-                    Issue: {inv.issueDate} · Due: {inv.dueDate}
+                    {t('finance:invoices.detail.issueDueMeta', {
+                      issue: inv.issueDate,
+                      due: inv.dueDate,
+                    })}
                   </p>
                   <p className="font-semibold text-slate-900">
-                    Status:{' '}
-                    {inv.invoiceStatus === 'VOIDED'
-                      ? 'VOIDED'
-                      : inv.paymentStatus.replace(/_/g, ' ')}
+                    {t('finance:invoices.detail.statusMeta', {
+                      status:
+                        inv.invoiceStatus === 'VOIDED'
+                          ? t('finance:invoices.invoiceStatus.VOIDED')
+                          : t(
+                              `finance:invoices.paymentStatus.${inv.paymentStatus}`,
+                              { defaultValue: inv.paymentStatus.replace(/_/g, ' ') }
+                            ),
+                    })}
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-xs">
                 <div>
-                  <p className="font-semibold text-slate-500">Billed To</p>
+                  <p className="font-semibold text-slate-500">
+                    {t('finance:invoices.detail.billedTo')}
+                  </p>
                   <p className="mt-1 text-sm font-bold text-slate-900">
                     <Link
                       to={`/shop/customers/${inv.customerId}`}
@@ -426,13 +462,19 @@ export function InvoiceDetailPage() {
                 </div>
 
                 <div className="sm:text-right">
-                  <p className="font-semibold text-slate-500">Delivery Summary</p>
+                  <p className="font-semibold text-slate-500">
+                    {t('finance:invoices.detail.deliverySummary')}
+                  </p>
                   <p className="mt-1 font-mono text-slate-800 tabular-nums">
-                    {inv.deliveredCalendarDaysCount} delivery day(s) ·{' '}
-                    {inv.deliveredVisitsCount} visit(s)
+                    {t('finance:invoices.detail.daysVisits', {
+                      days: inv.deliveredCalendarDaysCount,
+                      visits: inv.deliveredVisitsCount,
+                    })}
                   </p>
                   <p className="font-mono text-slate-600 tabular-nums">
-                    {inv.sourceDeliveryItemCount} billed delivery item(s)
+                    {t('finance:invoices.detail.billedItemsCount', {
+                      count: inv.sourceDeliveryItemCount,
+                    })}
                   </p>
                 </div>
               </div>
@@ -441,15 +483,17 @@ export function InvoiceDetailPage() {
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-3.5 py-2.5 font-semibold">Item / Description</th>
-                      <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Qty
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:invoices.detail.linesTable.itemDescription')}
                       </th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Rate
+                        {t('finance:invoices.detail.linesTable.qty')}
                       </th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Amount
+                        {t('finance:invoices.detail.linesTable.rate')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold text-right">
+                        {t('finance:invoices.detail.linesTable.amount')}
                       </th>
                     </tr>
                   </thead>
@@ -464,7 +508,10 @@ export function InvoiceDetailPage() {
                             line.lineType === 'DELIVERY_GROUP') &&
                             line.deliveredOccurrenceCount !== undefined && (
                               <p className="text-[11px] text-slate-500">
-                                {line.deliveredOccurrenceCount} delivery item(s)
+                                {t(
+                                  'finance:invoices.detail.linesTable.deliveryItemsSub',
+                                  { count: line.deliveredOccurrenceCount }
+                                )}
                               </p>
                             )}
                         </td>
@@ -498,11 +545,13 @@ export function InvoiceDetailPage() {
                   {inv.shopSnapshot.showPaymentInstructionsOnInvoice && (
                     <div className="space-y-1">
                       <p className="font-semibold text-slate-800">
-                        Payment Instructions
+                        {t('finance:invoices.detail.paymentInstructions')}
                       </p>
                       {inv.shopSnapshot.upiId && (
                         <p className="font-mono text-slate-800">
-                          UPI: {inv.shopSnapshot.upiId}
+                          {t('finance:invoices.detail.upiPrefix', {
+                            upiId: inv.shopSnapshot.upiId,
+                          })}
                           {inv.shopSnapshot.upiDisplayName
                             ? ` (${inv.shopSnapshot.upiDisplayName})`
                             : ''}
@@ -524,14 +573,18 @@ export function InvoiceDetailPage() {
 
                 <div className="rounded-xl bg-slate-50 p-4 space-y-1.5 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Delivery Subtotal</span>
+                    <span className="text-slate-600">
+                      {t('finance:invoices.detail.totals.deliverySubtotal')}
+                    </span>
                     <span className="font-mono font-semibold tabular-nums">
                       {formatPaiseToInr(inv.deliverySubtotalPaise)}
                     </span>
                   </div>
                   {inv.additionalChargePaise > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Additional Charge</span>
+                      <span className="text-slate-600">
+                        {t('finance:invoices.detail.totals.additionalCharge')}
+                      </span>
                       <span className="font-mono tabular-nums">
                         +{formatPaiseToInr(inv.additionalChargePaise)}
                       </span>
@@ -539,21 +592,27 @@ export function InvoiceDetailPage() {
                   )}
                   {inv.discountPaise > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Discount</span>
+                      <span className="text-slate-600">
+                        {t('finance:invoices.detail.totals.discount')}
+                      </span>
                       <span className="font-mono text-emerald-700 tabular-nums">
                         -{formatPaiseToInr(inv.discountPaise)}
                       </span>
                     </div>
                   )}
                   <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold text-slate-900">
-                    <span>Current Bill Total</span>
+                    <span>
+                      {t('finance:invoices.detail.totals.currentBillTotal')}
+                    </span>
                     <span className="font-mono tabular-nums">
                       {formatPaiseToInr(inv.invoiceTotalPaise)}
                     </span>
                   </div>
                   {inv.shopSnapshot.showPreviousBalanceOnInvoice && (
                     <div className="flex justify-between text-slate-600">
-                      <span>Previous Unpaid Dues (at issue)</span>
+                      <span>
+                        {t('finance:invoices.detail.totals.previousUnpaidDues')}
+                      </span>
                       <span className="font-mono tabular-nums">
                         {formatPaiseToInr(inv.previousBalanceSnapshotPaise)}
                       </span>
@@ -561,17 +620,23 @@ export function InvoiceDetailPage() {
                   )}
                   {inv.advanceAppliedPaiseAtIssue > 0 && (
                     <div className="flex justify-between text-emerald-700">
-                      <span>Advance Credit Applied at Issue</span>
+                      <span>
+                        {t(
+                          'finance:invoices.detail.totals.advanceCreditApplied'
+                        )}
+                      </span>
                       <span className="font-mono tabular-nums">
                         -{formatPaiseToInr(inv.advanceAppliedPaiseAtIssue)}
                       </span>
                     </div>
                   )}
                   <div className="flex justify-between border-t border-slate-200 pt-1.5 font-semibold text-teal-800">
-                    <span>Remaining Balance on This Bill</span>
+                    <span>
+                      {t('finance:invoices.detail.totals.remainingBalance')}
+                    </span>
                     <span className="font-mono tabular-nums">
                       {inv.invoiceStatus === 'VOIDED'
-                        ? '₹0'
+                        ? formatPaiseToInr(0)
                         : formatPaiseToInr(inv.remainingAmountPaise)}
                     </span>
                   </div>
@@ -583,7 +648,7 @@ export function InvoiceDetailPage() {
             {detail.supplementalInvoices.length > 0 && (
               <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 space-y-2.5">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Linked Supplemental Bills
+                  {t('finance:invoices.detail.linkedSupplemental')}
                 </h2>
                 <div className="space-y-1.5 text-xs">
                   {detail.supplementalInvoices.map((sup) => (
@@ -599,7 +664,9 @@ export function InvoiceDetailPage() {
                       </Link>
                       <span className="font-mono tabular-nums">
                         {sup.issueDate} · {formatPaiseToInr(sup.invoiceTotalPaise)} ·{' '}
-                        {sup.invoiceStatus}
+                        {t(`finance:invoices.invoiceStatus.${sup.invoiceStatus}`, {
+                          defaultValue: sup.invoiceStatus,
+                        })}
                       </span>
                     </div>
                   ))}
@@ -610,23 +677,31 @@ export function InvoiceDetailPage() {
             {/* Payment Allocations */}
             <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
               <h2 className="text-sm font-semibold text-slate-900">
-                Payment &amp; Credit Allocations ({detail.allocations.length})
+                {t('finance:invoices.detail.allocations.title', {
+                  count: detail.allocations.length,
+                })}
               </h2>
               {detail.allocations.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  No payments or credit allocations applied to this bill yet.
+                  {t('finance:invoices.detail.allocations.empty')}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2 font-semibold">Date</th>
-                        <th className="px-3 py-2 font-semibold">Source</th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Amount
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:invoices.detail.allocations.date')}
                         </th>
-                        <th className="px-3 py-2 font-semibold">Status</th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:invoices.detail.allocations.source')}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          {t('finance:invoices.detail.allocations.amount')}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:invoices.detail.allocations.status')}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -641,10 +716,20 @@ export function InvoiceDetailPage() {
                                 to={`/shop/payments/${al.creditSourceId}`}
                                 className="font-semibold text-teal-700 hover:underline"
                               >
-                                Payment Receipt
+                                {t(
+                                  'finance:invoices.detail.allocations.paymentReceipt'
+                                )}
                               </Link>
                             ) : (
-                              al.creditSourceType.replace(/_/g, ' ')
+                              t(
+                                `finance:invoices.creditSourceType.${al.creditSourceType}`,
+                                {
+                                  defaultValue: al.creditSourceType.replace(
+                                    /_/g,
+                                    ' '
+                                  ),
+                                }
+                              )
                             )}
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
@@ -658,7 +743,10 @@ export function InvoiceDetailPage() {
                                   : 'text-slate-500'
                               }
                             >
-                              {al.allocationStatus}
+                              {t(
+                                `finance:invoices.allocationStatus.${al.allocationStatus}`,
+                                { defaultValue: al.allocationStatus }
+                              )}
                             </span>
                           </td>
                         </tr>
@@ -673,14 +761,20 @@ export function InvoiceDetailPage() {
             <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Billed Delivery Items ({detail.sourceDeliveries.length})
+                  {t('finance:invoices.detail.sourceDeliveries.title', {
+                    count: detail.sourceDeliveries.length,
+                  })}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowSourceDeliveries((v) => !v)}
                   className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
                 >
-                  {showSourceDeliveries ? 'Hide Items' : 'Show All Items'}
+                  {showSourceDeliveries
+                    ? t('finance:invoices.detail.sourceDeliveries.hideItems')
+                    : t(
+                        'finance:invoices.detail.sourceDeliveries.showAllItems'
+                      )}
                 </button>
               </div>
               {showSourceDeliveries && (
@@ -688,14 +782,24 @@ export function InvoiceDetailPage() {
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2 font-semibold">Date / Shift</th>
-                        <th className="px-3 py-2 font-semibold">Product</th>
-                        <th className="px-3 py-2 font-semibold">Type</th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Delivered Qty
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
+                            'finance:invoices.detail.sourceDeliveries.dateShift'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:invoices.detail.sourceDeliveries.product')}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:invoices.detail.sourceDeliveries.type')}
                         </th>
                         <th className="px-3 py-2 font-semibold text-right">
-                          Amount
+                          {t(
+                            'finance:invoices.detail.sourceDeliveries.deliveredQty'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          {t('finance:invoices.detail.sourceDeliveries.amount')}
                         </th>
                       </tr>
                     </thead>
@@ -703,15 +807,22 @@ export function InvoiceDetailPage() {
                       {detail.sourceDeliveries.map((src) => (
                         <tr key={src._id}>
                           <td className="px-3 py-2 font-mono tabular-nums">
-                            {src.deliveryDate} · {src.deliveryShift}
+                            {src.deliveryDate} ·{' '}
+                            {t(`common:shifts.${src.deliveryShift}`, {
+                              defaultValue: src.deliveryShift,
+                            })}
                           </td>
                           <td className="px-3 py-2 font-medium text-slate-900">
                             {src.productNameSnapshot}
                           </td>
                           <td className="px-3 py-2 text-slate-600">
                             {src.sourceType === 'EXTRA_ORDER'
-                              ? 'Extra Order'
-                              : 'Recurring'}
+                              ? t(
+                                  'finance:invoices.detail.sourceDeliveries.extraOrder'
+                                )
+                              : t(
+                                  'finance:invoices.detail.sourceDeliveries.recurring'
+                                )}
                           </td>
                           <td className="px-3 py-2 text-right font-mono tabular-nums">
                             {formatQuantityWithUnit(
@@ -734,7 +845,7 @@ export function InvoiceDetailPage() {
             {/* Audit History */}
             <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
               <h2 className="text-sm font-semibold text-slate-900">
-                Financial Audit Trail
+                {t('finance:invoices.detail.auditTrail')}
               </h2>
               <div className="space-y-2 text-xs">
                 {detail.auditHistory.map((ev) => (
@@ -803,7 +914,9 @@ export function InvoiceDetailPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Void Bill ({inv.invoiceNumber})
+                {t('finance:invoices.detail.voidModal.title', {
+                  bill: inv.invoiceNumber ?? '',
+                })}
               </h3>
               <button
                 type="button"
@@ -814,12 +927,11 @@ export function InvoiceDetailPage() {
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              Voiding unlocks the linked deliveries and posts a reversing ledger
-              entry. You can immediately reissue a replacement bill afterward.
+              {t('finance:invoices.detail.voidModal.description')}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Void Reason *
+                {t('finance:invoices.detail.voidModal.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -828,7 +940,9 @@ export function InvoiceDetailPage() {
                 maxLength={300}
                 value={voidReason}
                 onChange={(e) => setVoidReason(e.target.value)}
-                placeholder="e.g., Missing discount or wrong delivery quantity corrected"
+                placeholder={t(
+                  'finance:invoices.detail.voidModal.reasonPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
@@ -839,7 +953,7 @@ export function InvoiceDetailPage() {
                 onChange={(e) => setVoidConfirm(e.target.checked)}
                 className="mt-0.5 h-4 w-4 accent-red-700"
               />
-              <span>I confirm voiding this monthly milk bill.</span>
+              <span>{t('finance:invoices.detail.voidModal.confirmLabel')}</span>
             </label>
             <div className="flex justify-end gap-2">
               <button
@@ -847,7 +961,7 @@ export function InvoiceDetailPage() {
                 onClick={() => setVoidModalOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
@@ -858,7 +972,9 @@ export function InvoiceDetailPage() {
                 }
                 className="min-h-[40px] rounded-xl bg-red-700 px-4 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50 cursor-pointer"
               >
-                {voidMutation.isPending ? 'Voiding...' : 'Confirm Void'}
+                {voidMutation.isPending
+                  ? t('finance:invoices.detail.voidModal.voiding')
+                  : t('finance:invoices.detail.voidModal.confirmVoid')}
               </button>
             </div>
           </form>

@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LoadingState } from '../../components/LoadingState';
 import { customerSubscriptionApi } from '../../services/customerSubscriptionApi';
 import type {
@@ -30,6 +31,7 @@ interface CustomerMonthlyCalendarPanelProps {
 
 function getEligibilityStyle(
   status: CalendarLineStatus,
+  t: (key: string) => string,
   isQuantityOverride?: boolean
 ): {
   label: string;
@@ -38,7 +40,7 @@ function getEligibilityStyle(
 } {
   if (status === 'SCHEDULED' && isQuantityOverride) {
     return {
-      label: 'Qty Override',
+      label: t('shop:subscriptions.calendarPanel.eligibility.QTY_OVERRIDE'),
       textClass: 'text-sky-700',
       Icon: SlidersHorizontal,
     };
@@ -46,67 +48,67 @@ function getEligibilityStyle(
   switch (status) {
     case 'SCHEDULED':
       return {
-        label: 'Scheduled',
+        label: t('shop:subscriptions.calendarPanel.eligibility.SCHEDULED'),
         textClass: 'text-emerald-700',
         Icon: CheckCircle2,
       };
     case 'VACATION_SKIPPED':
       return {
-        label: 'Vacation',
+        label: t('shop:subscriptions.calendarPanel.eligibility.VACATION_SKIPPED'),
         textClass: 'text-amber-700',
         Icon: Palmtree,
       };
     case 'DELIVERY_SKIPPED':
       return {
-        label: 'Skipped',
+        label: t('shop:subscriptions.calendarPanel.eligibility.DELIVERY_SKIPPED'),
         textClass: 'text-slate-600',
         Icon: CalendarOff,
       };
     case 'SHOP_HOLIDAY':
       return {
-        label: 'Shop Holiday',
+        label: t('shop:subscriptions.calendarPanel.eligibility.SHOP_HOLIDAY'),
         textClass: 'text-amber-800',
         Icon: CalendarOff,
       };
     case 'PLANNED_EXTRA':
       return {
-        label: 'Planned Extra',
+        label: t('shop:subscriptions.calendarPanel.eligibility.PLANNED_EXTRA'),
         textClass: 'text-teal-700',
         Icon: Plus,
       };
     case 'SUBSCRIPTION_PAUSED':
       return {
-        label: 'Sub Paused',
+        label: t('shop:subscriptions.calendarPanel.eligibility.SUBSCRIPTION_PAUSED'),
         textClass: 'text-amber-700',
         Icon: AlertTriangle,
       };
     case 'SUBSCRIPTION_STOPPED':
       return {
-        label: 'Sub Stopped',
+        label: t('shop:subscriptions.calendarPanel.eligibility.SUBSCRIPTION_STOPPED'),
         textClass: 'text-slate-500',
         Icon: CalendarOff,
       };
     case 'CUSTOMER_INACTIVE':
       return {
-        label: 'Customer Inactive',
+        label: t('shop:subscriptions.calendarPanel.eligibility.CUSTOMER_INACTIVE'),
         textClass: 'text-amber-800',
         Icon: AlertTriangle,
       };
     case 'PRODUCT_UNAVAILABLE':
       return {
-        label: 'Product Inactive',
+        label: t('shop:subscriptions.calendarPanel.eligibility.PRODUCT_UNAVAILABLE'),
         textClass: 'text-red-700',
         Icon: AlertTriangle,
       };
     case 'RATE_UNAVAILABLE':
       return {
-        label: 'Rate Missing',
+        label: t('shop:subscriptions.calendarPanel.eligibility.RATE_UNAVAILABLE'),
         textClass: 'text-red-700',
         Icon: AlertTriangle,
       };
     default:
       return {
-        label: 'Not Scheduled',
+        label: t('shop:subscriptions.calendarPanel.eligibility.NOT_SCHEDULED'),
         textClass: 'text-slate-500',
         Icon: CalendarOff,
       };
@@ -117,6 +119,7 @@ export function CustomerMonthlyCalendarPanel({
   customerId,
   products,
 }: CustomerMonthlyCalendarPanelProps) {
+  const { t } = useTranslation(['shop', 'common']);
   const [month, setMonth] = useState(getCurrentIstMonth());
   const [productFilter, setProductFilter] = useState('');
   const [shiftFilter, setShiftFilter] = useState<
@@ -159,31 +162,31 @@ export function CustomerMonthlyCalendarPanel({
               aria-hidden="true"
             />
             <h3 className="text-sm font-semibold text-slate-900">
-              Read-Only Monthly Expected Delivery Calendar & Estimate
+              {t('shop:subscriptions.calendarPanel.title')}
             </h3>
           </div>
           <p className="mt-0.5 text-xs text-slate-600">
-            Preview expected scheduled deliveries across 28/29/30/31 calendar
-            days. Excludes opening balances, dues, payments, and actual
-            deliveries.
+            {t('shop:subscriptions.calendarPanel.subtitle')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="month"
-            aria-label="Select calendar month"
+            aria-label={t('shop:subscriptions.calendarPanel.monthAria')}
             value={month}
             onChange={(e) => setMonth(e.target.value)}
             className="min-h-[40px] rounded-xl border border-slate-300 px-3 py-1.5 font-mono text-xs bg-white"
           />
           <select
-            aria-label="Filter calendar by product"
+            aria-label={t('shop:subscriptions.calendarPanel.productAria')}
             value={productFilter}
             onChange={(e) => setProductFilter(e.target.value)}
             className="min-h-[40px] rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white"
           >
-            <option value="">All Products</option>
+            <option value="">
+              {t('shop:subscriptions.calendarPanel.allProducts')}
+            </option>
             {products.map((p) => (
               <option key={p._id} value={p._id}>
                 {p.name}
@@ -191,7 +194,7 @@ export function CustomerMonthlyCalendarPanel({
             ))}
           </select>
           <select
-            aria-label="Filter calendar by shift"
+            aria-label={t('shop:subscriptions.calendarPanel.shiftAria')}
             value={shiftFilter}
             onChange={(e) =>
               setShiftFilter(
@@ -200,22 +203,24 @@ export function CustomerMonthlyCalendarPanel({
             }
             className="min-h-[40px] rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white"
           >
-            <option value="ALL">All Shifts</option>
-            <option value="MORNING">Morning</option>
-            <option value="EVENING">Evening</option>
+            <option value="ALL">
+              {t('shop:subscriptions.calendarPanel.allShifts')}
+            </option>
+            <option value="MORNING">{t('shop:staff.shifts.MORNING')}</option>
+            <option value="EVENING">{t('shop:staff.shifts.EVENING')}</option>
           </select>
         </div>
       </div>
 
       {calendarQuery.isLoading && (
-        <LoadingState label="Generating monthly schedule preview" />
+        <LoadingState label={t('shop:subscriptions.calendarPanel.loading')} />
       )}
 
       {calendarQuery.isError && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
           {calendarQuery.error instanceof Error
             ? calendarQuery.error.message
-            : 'Unable to load monthly calendar.'}
+            : t('shop:subscriptions.calendarPanel.loadError')}
         </div>
       )}
 
@@ -231,23 +236,25 @@ export function CustomerMonthlyCalendarPanel({
                 {formatPaiseToInr(data.estimatedMonthlyChargesPaise)}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Recurring estimate only (excl. balances & invoices)
+                {t('shop:subscriptions.calendarPanel.recurringEstimateNote')}
               </p>
             </div>
             <div>
               <p className="text-[11px] font-medium text-slate-500">
-                Scheduled Deliveries
+                {t('shop:subscriptions.calendarPanel.scheduledDeliveries')}
               </p>
               <p className="mt-1 font-mono text-xl font-bold text-teal-700 tabular-nums">
                 {data.scheduledOccurrencesCount}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Calendar days in month: {data.daysInMonth}
+                {t('shop:subscriptions.calendarPanel.calendarDays', {
+                  count: data.daysInMonth,
+                })}
               </p>
             </div>
             <div>
               <p className="text-[11px] font-medium text-slate-500">
-                Missing Rate Occurrences
+                {t('shop:subscriptions.calendarPanel.missingRateOccurrences')}
               </p>
               <p
                 className={`mt-1 font-mono text-xl font-bold tabular-nums ${
@@ -260,8 +267,8 @@ export function CustomerMonthlyCalendarPanel({
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
                 {data.hasMissingRates
-                  ? 'Estimate excludes unpriced dates'
-                  : 'All scheduled dates priced'}
+                  ? t('shop:subscriptions.calendarPanel.excludeUnpriced')
+                  : t('shop:subscriptions.calendarPanel.allPriced')}
               </p>
             </div>
           </div>
@@ -281,7 +288,7 @@ export function CustomerMonthlyCalendarPanel({
           {data.breakdownByUnit && data.breakdownByUnit.length > 0 && (
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2 text-xs">
               <p className="font-semibold text-slate-800">
-                Monthly Quantity Adjustments Breakdown
+                {t('shop:subscriptions.calendarPanel.adjustmentsTitle')}
               </p>
               <div className="space-y-1.5">
                 {data.breakdownByUnit.map((bu) => {
@@ -297,43 +304,45 @@ export function CustomerMonthlyCalendarPanel({
                       className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-slate-700"
                     >
                       <span>
-                        Recurring:{' '}
+                        {t('shop:subscriptions.calendarPanel.breakdown.recurring')}{' '}
                         <strong>
                           {formatQuantityWithUnit(bu.originalRecurringQuantityBase, bu.baseUnit, du)}
                         </strong>
                       </span>
                       {bu.vacationReductionBase > 0 && (
                         <span className="text-amber-800">
-                          − Vacation:{' '}
+                          {t('shop:subscriptions.calendarPanel.breakdown.vacation')}{' '}
                           {formatQuantityWithUnit(bu.vacationReductionBase, bu.baseUnit, du)}
                         </span>
                       )}
                       {bu.skipReductionBase > 0 && (
                         <span className="text-slate-600">
-                          − Skips:{' '}
+                          {t('shop:subscriptions.calendarPanel.breakdown.skips')}{' '}
                           {formatQuantityWithUnit(bu.skipReductionBase, bu.baseUnit, du)}
                         </span>
                       )}
                       {bu.holidayReductionBase > 0 && (
                         <span className="text-amber-900">
-                          − Holidays:{' '}
+                          {t('shop:subscriptions.calendarPanel.breakdown.holidays')}{' '}
                           {formatQuantityWithUnit(bu.holidayReductionBase, bu.baseUnit, du)}
                         </span>
                       )}
                       {bu.overrideDeltaBase !== 0 && (
                         <span className="text-sky-800">
-                          {bu.overrideDeltaBase > 0 ? '+ Override:' : '− Override:'}{' '}
+                          {bu.overrideDeltaBase > 0
+                            ? t('shop:subscriptions.calendarPanel.breakdown.plusOverride')
+                            : t('shop:subscriptions.calendarPanel.breakdown.minusOverride')}{' '}
                           {formatQuantityWithUnit(Math.abs(bu.overrideDeltaBase), bu.baseUnit, du)}
                         </span>
                       )}
                       {bu.plannedExtraQuantityBase > 0 && (
                         <span className="text-teal-800">
-                          + Planned Extra:{' '}
+                          {t('shop:subscriptions.calendarPanel.breakdown.plannedExtra')}{' '}
                           {formatQuantityWithUnit(bu.plannedExtraQuantityBase, bu.baseUnit, du)}
                         </span>
                       )}
                       <span className="font-bold text-slate-900">
-                        = Final Expected:{' '}
+                        {t('shop:subscriptions.calendarPanel.breakdown.finalExpected')}{' '}
                         {formatQuantityWithUnit(bu.finalExpectedQuantityBase, bu.baseUnit, du)}
                       </span>
                     </div>
@@ -349,13 +358,17 @@ export function CustomerMonthlyCalendarPanel({
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-3.5 py-2.5 font-semibold">Product</th>
-                    <th className="px-3.5 py-2.5 font-semibold">Deliveries</th>
                     <th className="px-3.5 py-2.5 font-semibold">
-                      Expected Quantity
+                      {t('shop:subscriptions.calendarPanel.totalsTable.product')}
+                    </th>
+                    <th className="px-3.5 py-2.5 font-semibold">
+                      {t('shop:subscriptions.calendarPanel.totalsTable.deliveries')}
+                    </th>
+                    <th className="px-3.5 py-2.5 font-semibold">
+                      {t('shop:subscriptions.calendarPanel.totalsTable.expectedQty')}
                     </th>
                     <th className="px-3.5 py-2.5 font-semibold text-right">
-                      Estimated Charges
+                      {t('shop:subscriptions.calendarPanel.totalsTable.estimatedCharges')}
                     </th>
                   </tr>
                 </thead>
@@ -371,7 +384,9 @@ export function CustomerMonthlyCalendarPanel({
                       <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-700">
                         {pt.scheduledDeliveries}
                         {pt.missingRateDeliveries > 0
-                          ? ` (${pt.missingRateDeliveries} unpriced)`
+                          ? t('shop:subscriptions.calendarPanel.totalsTable.unpricedCount', {
+                              count: pt.missingRateDeliveries,
+                            })
                           : ''}
                       </td>
                       <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-800">
@@ -394,20 +409,27 @@ export function CustomerMonthlyCalendarPanel({
           {/* Toggle empty days */}
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-600">
-              Showing {visibleDays.length} of {data.days.length} calendar days
+              {t('shop:subscriptions.calendarPanel.showingDays', {
+                visible: visibleDays.length,
+                total: data.days.length,
+              })}
             </span>
             <button
               type="button"
               onClick={() => setShowAllDays((prev) => !prev)}
               className="font-semibold text-teal-700 hover:underline cursor-pointer"
             >
-              {showAllDays ? 'Show only active schedule dates' : 'Show all calendar days'}
+              {showAllDays
+                ? t('shop:subscriptions.calendarPanel.showActiveOnly')
+                : t('shop:subscriptions.calendarPanel.showAllDays')}
             </button>
           </div>
 
           {visibleDays.length === 0 ? (
             <p className="rounded-xl border border-slate-200 p-4 text-center text-xs text-slate-500">
-              No scheduled deliveries or revisions found for {data.month}.
+              {t('shop:subscriptions.calendarPanel.emptyMonth', {
+                month: data.month,
+              })}
             </p>
           ) : (
             <>
@@ -416,16 +438,26 @@ export function CustomerMonthlyCalendarPanel({
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-3.5 py-2.5 font-semibold">Date</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Product</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Shift</th>
                       <th className="px-3.5 py-2.5 font-semibold">
-                        Expected Qty
+                        {t('shop:subscriptions.calendarPanel.table.date')}
                       </th>
-                      <th className="px-3.5 py-2.5 font-semibold">Rate</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Status</th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.calendarPanel.table.product')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.calendarPanel.table.shift')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.calendarPanel.table.expectedQty')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.calendarPanel.table.rate')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('shop:subscriptions.calendarPanel.table.status')}
+                      </th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Estimated Amount
+                        {t('shop:subscriptions.calendarPanel.table.estimatedAmount')}
                       </th>
                     </tr>
                   </thead>
@@ -435,16 +467,20 @@ export function CustomerMonthlyCalendarPanel({
                         ? [
                             <tr key={day.date} className="text-slate-400">
                               <td className="px-3.5 py-2 font-mono tabular-nums">
-                                {day.date} · {day.weekday.slice(0, 3)}
+                                {day.date} ·{' '}
+                                {t(
+                                  `common:weekdaysShort.${day.weekday.slice(0, 3) as 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN'}`
+                                )}
                               </td>
                               <td colSpan={6} className="px-3.5 py-2">
-                                No subscription lines on this date
+                                {t('shop:subscriptions.calendarPanel.table.noLines')}
                               </td>
                             </tr>,
                           ]
                         : day.lines.map((line, idx) => {
                             const statusMeta = getEligibilityStyle(
                               line.eligibilityStatus,
+                              t,
                               line.isQuantityOverride
                             );
                             const StatusIcon = statusMeta.Icon;
@@ -454,18 +490,23 @@ export function CustomerMonthlyCalendarPanel({
                                 className="hover:bg-slate-50/70"
                               >
                                 <td className="px-3.5 py-2 font-mono tabular-nums text-slate-800 whitespace-nowrap">
-                                  {day.date} · {day.weekday.slice(0, 3)}
+                                  {day.date} ·{' '}
+                                  {t(
+                                    `common:weekdaysShort.${day.weekday.slice(0, 3) as 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN'}`
+                                  )}
                                 </td>
                                 <td className="px-3.5 py-2 font-medium text-slate-900">
                                   {line.productName}
                                   {line.isPlannedExtra && (
                                     <span className="ml-1.5 text-[10px] font-semibold text-teal-700">
-                                      (Planned Extra)
+                                      {t('shop:subscriptions.calendarPanel.table.plannedExtraTag')}
                                     </span>
                                   )}
                                 </td>
                                 <td className="px-3.5 py-2 text-slate-700">
-                                  {line.deliveryShift}
+                                  {t(`shop:staff.shifts.${line.deliveryShift}`, {
+                                    defaultValue: line.deliveryShift,
+                                  })}
                                 </td>
                                 <td className="px-3.5 py-2 font-mono tabular-nums text-slate-800">
                                   {line.isQuantityOverride &&
@@ -534,14 +575,20 @@ export function CustomerMonthlyCalendarPanel({
                     className="rounded-xl border border-slate-200 p-3 text-xs space-y-2"
                   >
                     <p className="font-mono font-semibold text-slate-900">
-                      {day.date} · {day.weekday.slice(0, 3)}
+                      {day.date} ·{' '}
+                      {t(
+                        `common:weekdaysShort.${day.weekday.slice(0, 3) as 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN'}`
+                      )}
                     </p>
                     {day.lines.length === 0 ? (
-                      <p className="text-slate-400">No subscription lines</p>
+                      <p className="text-slate-400">
+                        {t('shop:subscriptions.calendarPanel.table.noLinesMobile')}
+                      </p>
                     ) : (
                       day.lines.map((line, idx) => {
                         const statusMeta = getEligibilityStyle(
                           line.eligibilityStatus,
+                          t,
                           line.isQuantityOverride
                         );
                         const StatusIcon = statusMeta.Icon;
@@ -552,14 +599,19 @@ export function CustomerMonthlyCalendarPanel({
                           >
                             <div>
                               <p className="font-semibold text-slate-900">
-                                {line.productName} · {line.deliveryShift}
-                                {line.isPlannedExtra ? ' · Planned Extra' : ''}
+                                {line.productName} ·{' '}
+                                {t(`shop:staff.shifts.${line.deliveryShift}`, {
+                                  defaultValue: line.deliveryShift,
+                                })}
+                                {line.isPlannedExtra
+                                  ? t('shop:subscriptions.calendarPanel.table.plannedExtraMobile')
+                                  : ''}
                               </p>
                               <p className="text-slate-600 tabular-nums flex flex-wrap items-center gap-1.5">
                                 {line.isQuantityOverride &&
                                 line.regularQuantityBase !== undefined ? (
                                   <span className="font-mono text-sky-800">
-                                    Regular{' '}
+                                    {t('shop:subscriptions.calendarPanel.table.regularPrefix')}{' '}
                                     {formatQuantityWithUnit(
                                       line.regularQuantityBase,
                                       line.baseUnit,

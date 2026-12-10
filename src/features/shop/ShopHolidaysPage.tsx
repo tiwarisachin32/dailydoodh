@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingState } from '../../components/LoadingState';
 import { StatusText } from '../../components/StatusText';
@@ -30,6 +31,7 @@ import {
 } from '../../utils/formatters';
 
 export function ShopHolidaysPage() {
+  const { t } = useTranslation(['shop', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
   const queryClient = useQueryClient();
@@ -123,7 +125,9 @@ export function ShopHolidaysPage() {
     onError: (err) => {
       setPreviewData(null);
       setFormError(
-        err instanceof ApiClientError ? err.message : 'Unable to preview holiday impact.'
+        err instanceof ApiClientError
+          ? err.message
+          : t('shop:operations.holidays.banners.previewError')
       );
     },
   });
@@ -131,7 +135,7 @@ export function ShopHolidaysPage() {
   const saveMutation = useMutation({
     mutationFn: () => {
       if (!holidayName.trim()) {
-        throw new Error('Holiday name is required.');
+        throw new Error(t('shop:operations.holidays.banners.nameRequired'));
       }
       if (editingHoliday) {
         return operationsApi.updateShopHoliday(editingHoliday._id, {
@@ -160,8 +164,8 @@ export function ShopHolidaysPage() {
       setBanner({
         type: 'success',
         text: editingHoliday
-          ? 'Shop holiday updated and reconciled.'
-          : 'Shop holiday scheduled and deliveries reconciled.',
+          ? t('shop:operations.holidays.banners.updated')
+          : t('shop:operations.holidays.banners.created'),
       });
       await invalidateAll();
     },
@@ -169,7 +173,7 @@ export function ShopHolidaysPage() {
       setFormError(
         err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to save shop holiday.'
+          : t('shop:operations.holidays.banners.saveError')
       );
     },
   });
@@ -177,21 +181,24 @@ export function ShopHolidaysPage() {
   const cancelMutation = useMutation({
     mutationFn: () =>
       operationsApi.cancelShopHoliday(cancelTarget!._id, {
-        reason: cancelReason.trim() || 'Holiday cancelled by shop owner',
+        reason: cancelReason.trim() || t('shop:operations.holidays.cancelModal.defaultReason'),
         expectedVersion: cancelTarget!.version,
       }),
     onSuccess: async () => {
       setCancelTarget(null);
       setBanner({
         type: 'success',
-        text: 'Shop holiday cancelled and eligible deliveries restored.',
+        text: t('shop:operations.holidays.banners.cancelled'),
       });
       await invalidateAll();
     },
     onError: (err) => {
       setBanner({
         type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'Unable to cancel holiday.',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : t('shop:operations.holidays.banners.cancelError'),
       });
     },
   });
@@ -208,7 +215,7 @@ export function ShopHolidaysPage() {
   const items = holidaysQuery.data?.items ?? [];
 
   return (
-    <AppShell title="Shop Holidays & Closures">
+    <AppShell title={t('shop:operations.holidays.pageTitle')}>
       <div className="space-y-5">
         {banner && (
           <div
@@ -220,7 +227,12 @@ export function ShopHolidaysPage() {
             }`}
           >
             <span>{banner.text}</span>
-            <button type="button" onClick={() => setBanner(null)} className="cursor-pointer">
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              aria-label={t('common:actions.close')}
+              className="cursor-pointer"
+            >
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -231,27 +243,26 @@ export function ShopHolidaysPage() {
             <div className="flex items-center gap-2">
               <CalendarOff className="h-4 w-4 text-teal-700" aria-hidden="true" />
               <h2 className="text-base font-semibold text-slate-900">
-                Shop Holidays &amp; Closure Schedule
+                {t('shop:operations.holidays.headerTitle')}
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-600">
-              Announce festival or maintenance closures for all shifts or a single shift. Suppresses
-              forecast demand and cancels uncompleted pending delivery items cleanly.
+              {t('shop:operations.holidays.headerSubtitle')}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Filter holidays by status"
+              aria-label={t('shop:operations.holidays.filterStatusAria')}
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'ALL' | 'SCHEDULED' | 'CANCELLED')
               }
               className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="SCHEDULED">Scheduled</option>
-              <option value="CANCELLED">Cancelled</option>
+              <option value="ALL">{t('shop:operations.holidays.allStatuses')}</option>
+              <option value="SCHEDULED">{t('shop:operations.holidays.scheduled')}</option>
+              <option value="CANCELLED">{t('shop:operations.holidays.cancelled')}</option>
             </select>
             {!isReadOnly && (
               <button
@@ -260,26 +271,28 @@ export function ShopHolidaysPage() {
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Schedule Shop Holiday</span>
+                <span>{t('shop:operations.holidays.scheduleHolidayBtn')}</span>
               </button>
             )}
           </div>
         </section>
 
-        {holidaysQuery.isLoading && <LoadingState label="Loading shop holidays" />}
+        {holidaysQuery.isLoading && (
+          <LoadingState label={t('shop:operations.holidays.loading')} />
+        )}
 
         {holidaysQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {holidaysQuery.error instanceof Error
               ? holidaysQuery.error.message
-              : 'Unable to load shop holidays.'}
+              : t('shop:operations.holidays.loadError')}
           </div>
         )}
 
         {holidaysQuery.data && items.length === 0 && (
           <EmptyState
-            title="No shop holidays scheduled"
-            description="Your dairy shop delivers on its regular schedule. Use Schedule Shop Holiday to record a shop closure."
+            title={t('shop:operations.holidays.emptyTitle')}
+            description={t('shop:operations.holidays.emptyDescription')}
           />
         )}
 
@@ -310,13 +323,19 @@ export function ShopHolidaysPage() {
                   </div>
 
                   <p className="text-xs text-slate-700">
-                    Reason: <span className="font-medium">{h.reason}</span>
-                    {h.notes ? ` · Note: ${h.notes}` : ''}
+                    {t('shop:operations.holidays.card.reasonPrefix')}{' '}
+                    <span className="font-medium">{h.reason}</span>
+                    {h.notes
+                      ? t('shop:operations.holidays.card.noteSuffix', { note: h.notes })
+                      : ''}
                   </p>
 
                   {h.status === 'CANCELLED' && h.cancellationReason && (
                     <p className="text-[11px] text-slate-500">
-                      Cancelled: {h.cancellationReason} ({formatIstDate(h.cancelledAt, true)})
+                      {t('shop:operations.holidays.card.cancelledMeta', {
+                        reason: h.cancellationReason,
+                        date: formatIstDate(h.cancelledAt, true),
+                      })}
                     </p>
                   )}
 
@@ -327,7 +346,7 @@ export function ShopHolidaysPage() {
                       className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <History className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Audit History</span>
+                      <span>{t('shop:operations.holidays.card.auditHistory')}</span>
                     </button>
                     {canMutate && (
                       <>
@@ -337,7 +356,7 @@ export function ShopHolidaysPage() {
                           className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
                           <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Edit</span>
+                          <span>{t('shop:operations.holidays.card.edit')}</span>
                         </button>
                         <button
                           type="button"
@@ -347,7 +366,7 @@ export function ShopHolidaysPage() {
                           }}
                           className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                         >
-                          <span>Cancel Holiday</span>
+                          <span>{t('shop:operations.holidays.card.cancelHoliday')}</span>
                         </button>
                       </>
                     )}
@@ -369,11 +388,14 @@ export function ShopHolidaysPage() {
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200">
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
               <h2 className="text-base font-semibold text-slate-900">
-                {editingHoliday ? 'Edit Shop Holiday' : 'Schedule Shop Holiday'}
+                {editingHoliday
+                  ? t('shop:operations.holidays.modal.editTitle')
+                  : t('shop:operations.holidays.modal.createTitle')}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
+                aria-label={t('common:actions.close')}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -389,14 +411,14 @@ export function ShopHolidaysPage() {
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Holiday Name
+                  {t('shop:operations.holidays.modal.holidayNameLabel')}
                 </label>
                 <input
                   type="text"
                   required
                   value={holidayName}
                   onChange={(e) => setHolidayName(e.target.value)}
-                  placeholder="e.g. Diwali Morning Closure"
+                  placeholder={t('shop:operations.holidays.modal.holidayNamePlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -404,7 +426,7 @@ export function ShopHolidaysPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Start Date
+                    {t('shop:operations.holidays.modal.startDateLabel')}
                   </label>
                   <input
                     type="date"
@@ -420,7 +442,7 @@ export function ShopHolidaysPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    End Date (Inclusive)
+                    {t('shop:operations.holidays.modal.endDateLabel')}
                   </label>
                   <input
                     type="date"
@@ -438,7 +460,7 @@ export function ShopHolidaysPage() {
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Affected Shift
+                  {t('shop:operations.holidays.modal.affectedShiftLabel')}
                 </label>
                 <select
                   value={applicableShift}
@@ -448,28 +470,34 @@ export function ShopHolidaysPage() {
                   }}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
-                  <option value="ALL_SHIFTS">All Shifts (Full Day Closure)</option>
-                  <option value="MORNING">Morning Shift Only</option>
-                  <option value="EVENING">Evening Shift Only</option>
+                  <option value="ALL_SHIFTS">
+                    {t('shop:operations.holidays.modal.shiftOptions.ALL_SHIFTS')}
+                  </option>
+                  <option value="MORNING">
+                    {t('shop:operations.holidays.modal.shiftOptions.MORNING')}
+                  </option>
+                  <option value="EVENING">
+                    {t('shop:operations.holidays.modal.shiftOptions.EVENING')}
+                  </option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Reason
+                  {t('shop:operations.holidays.modal.reasonLabel')}
                 </label>
                 <input
                   type="text"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="e.g. Festival holiday"
+                  placeholder={t('shop:operations.holidays.modal.reasonPlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Notes (Optional)
+                  {t('shop:operations.holidays.modal.notesLabel')}
                 </label>
                 <input
                   type="text"
@@ -483,23 +511,52 @@ export function ShopHolidaysPage() {
                 <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 space-y-2 text-xs">
                   <div className="flex items-center gap-1.5 font-semibold text-teal-900">
                     <CheckCircle2 className="h-4 w-4 text-teal-700" aria-hidden="true" />
-                    <span>Holiday Closure Impact Preview</span>
+                    <span>{t('shop:operations.holidays.preview.title')}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-slate-800">
-                    <p>Affected Days: {previewData.affectedDaysCount}</p>
-                    <p>Customer Visits: {previewData.affectedCustomerVisitsCount}</p>
-                    <p>Recurring Lines: {previewData.affectedOccurrencesCount}</p>
-                    <p>Planned Extras: {previewData.affectedPlannedExtrasCount}</p>
-                    <p>Already Suppressed: {previewData.alreadySuppressedOccurrencesCount}</p>
                     <p>
-                      Est. Charge Impact:{' '}
-                      {formatPaiseToInr(previewData.estimatedChargeReductionPaise)}
+                      {t('shop:operations.holidays.preview.affectedDays', {
+                        count: previewData.affectedDaysCount,
+                      })}
                     </p>
-                    <p>Pending Items Today: {previewData.existingPendingItemsCount}</p>
-                    <p>Protected Delivered: {previewData.existingProtectedCompletedItemsCount}</p>
+                    <p>
+                      {t('shop:operations.holidays.preview.customerVisits', {
+                        count: previewData.affectedCustomerVisitsCount,
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:operations.holidays.preview.recurringLines', {
+                        count: previewData.affectedOccurrencesCount,
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:operations.holidays.preview.plannedExtras', {
+                        count: previewData.affectedPlannedExtrasCount,
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:operations.holidays.preview.alreadySuppressed', {
+                        count: previewData.alreadySuppressedOccurrencesCount,
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:operations.holidays.preview.estChargeImpact', {
+                        amount: formatPaiseToInr(previewData.estimatedChargeReductionPaise),
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:operations.holidays.preview.pendingToday', {
+                        count: previewData.existingPendingItemsCount,
+                      })}
+                    </p>
+                    <p>
+                      {t('shop:operations.holidays.preview.protectedDelivered', {
+                        count: previewData.existingProtectedCompletedItemsCount,
+                      })}
+                    </p>
                   </div>
                   <p className="font-mono text-slate-900">
-                    Total Expected Reduction:{' '}
+                    {t('shop:operations.holidays.preview.totalExpectedReduction')}{' '}
                     <strong>
                       {formatUnitTotalsSummary(
                         previewData.quantityReductionByUnit.map((q) => ({
@@ -513,7 +570,7 @@ export function ShopHolidaysPage() {
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-amber-950">
                       <p className="font-semibold flex items-center gap-1">
                         <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-                        <span>Overlapping Shop Holiday</span>
+                        <span>{t('shop:operations.holidays.preview.overlappingTitle')}</span>
                       </p>
                       {previewData.overlappingHolidays.map((oh) => (
                         <p key={oh._id} className="text-[11px]">
@@ -531,7 +588,7 @@ export function ShopHolidaysPage() {
                   onClick={() => setModalOpen(false)}
                   className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
                 >
-                  Cancel
+                  {t('common:actions.cancel')}
                 </button>
                 <button
                   type="button"
@@ -540,10 +597,10 @@ export function ShopHolidaysPage() {
                   className="min-h-[40px] rounded-xl border border-teal-700 bg-white px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"
                 >
                   {previewMutation.isPending
-                    ? 'Calculating...'
+                    ? t('shop:operations.holidays.modal.calculating')
                     : previewData
-                    ? 'Refresh Preview'
-                    : 'Preview Impact'}
+                    ? t('shop:operations.holidays.modal.refreshPreview')
+                    : t('shop:operations.holidays.modal.previewImpact')}
                 </button>
                 {previewData && (
                   <button
@@ -551,7 +608,9 @@ export function ShopHolidaysPage() {
                     disabled={saveMutation.isPending}
                     className="min-h-[40px] rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
                   >
-                    {saveMutation.isPending ? 'Saving...' : 'Confirm Holiday'}
+                    {saveMutation.isPending
+                      ? t('shop:operations.holidays.modal.saving')
+                      : t('shop:operations.holidays.modal.confirmHoliday')}
                   </button>
                 )}
               </div>
@@ -569,17 +628,18 @@ export function ShopHolidaysPage() {
         >
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900">
-              Cancel Shop Holiday ({cancelTarget.holidayName})
+              {t('shop:operations.holidays.cancelModal.title', {
+                name: cancelTarget.holidayName,
+              })}
             </h2>
             <p className="text-xs text-slate-600">
-              Cancelling restores eligible pending delivery items on today&apos;s sheet if already
-              generated, without disturbing completed deliveries.
+              {t('shop:operations.holidays.cancelModal.description')}
             </p>
             <input
               type="text"
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="Reason (optional)"
+              placeholder={t('shop:operations.holidays.cancelModal.placeholder')}
               className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
             <div className="flex justify-end gap-2">
@@ -588,7 +648,7 @@ export function ShopHolidaysPage() {
                 onClick={() => setCancelTarget(null)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Keep Holiday
+                {t('shop:operations.holidays.cancelModal.keepHoliday')}
               </button>
               <button
                 type="button"
@@ -596,7 +656,7 @@ export function ShopHolidaysPage() {
                 onClick={() => cancelMutation.mutate()}
                 className="min-h-[40px] rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                Confirm Cancel
+                {t('shop:operations.holidays.cancelModal.confirmCancel')}
               </button>
             </div>
           </div>
@@ -612,16 +672,21 @@ export function ShopHolidaysPage() {
         >
           <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">Holiday Audit Trail</h2>
+              <h2 className="text-base font-semibold text-slate-900">
+                {t('shop:operations.holidays.auditModal.title')}
+              </h2>
               <button
                 type="button"
                 onClick={() => setAuditHolidayId(null)}
+                aria-label={t('common:actions.close')}
                 className="cursor-pointer text-slate-500"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {auditQuery.isLoading && <LoadingState label="Loading holiday audit events" />}
+            {auditQuery.isLoading && (
+              <LoadingState label={t('shop:operations.holidays.auditModal.loading')} />
+            )}
             {auditQuery.data && (
               <div className="space-y-2.5 text-xs">
                 {auditQuery.data.events.map((ev) => (

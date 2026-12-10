@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { LoadingState } from '../../../components/LoadingState';
 import { useAuth } from '../../../hooks/useAuth';
@@ -32,6 +33,7 @@ import {
 } from './WhatsAppShareModal';
 
 export function PaymentDetailPage() {
+  const { t } = useTranslation(['finance', 'common']);
   const { id } = useParams<{ id: string }>();
   const { subscriptionState } = useAuth();
   const isReadOnly = Boolean(subscriptionState?.isReadOnly);
@@ -117,7 +119,10 @@ export function PaymentDetailPage() {
       setAllocateOpen(false);
       setFeedback({
         type: 'success',
-        text: `Allocated ${formatPaiseToInr(res.allocatedAmountPaise)} (${formatPaiseToInr(res.remainingUnappliedPaise)} remaining unapplied).`,
+        text: t('finance:payments.detail.feedback.allocated', {
+          allocated: formatPaiseToInr(res.allocatedAmountPaise),
+          remaining: formatPaiseToInr(res.remainingUnappliedPaise),
+        }),
       });
       await invalidateAll();
     },
@@ -127,7 +132,7 @@ export function PaymentDetailPage() {
         text:
           err instanceof ApiClientError || err instanceof Error
             ? err.message
-            : 'Unable to allocate unapplied payment credit.',
+            : t('finance:payments.detail.feedback.allocateError'),
       });
       setAllocateOpen(false);
     },
@@ -147,7 +152,7 @@ export function PaymentDetailPage() {
       setReverseConfirm(false);
       setFeedback({
         type: 'success',
-        text: 'Payment reversed and linked allocations reopened.',
+        text: t('finance:payments.detail.feedback.reversed'),
       });
       await invalidateAll();
     },
@@ -157,7 +162,7 @@ export function PaymentDetailPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to reverse payment.',
+            : t('finance:payments.detail.feedback.reverseError'),
       });
       setReverseOpen(false);
     },
@@ -180,7 +185,10 @@ export function PaymentDetailPage() {
       setSelectedAllocationIds([]);
       setFeedback({
         type: 'success',
-        text: `Unallocated ${res.unallocatedCount} allocation(s) (${formatPaiseToInr(res.unallocatedAmountPaise)} returned to unapplied credit).`,
+        text: t('finance:payments.detail.feedback.unallocated', {
+          count: res.unallocatedCount,
+          amount: formatPaiseToInr(res.unallocatedAmountPaise),
+        }),
       });
       await invalidateAll();
     },
@@ -190,7 +198,7 @@ export function PaymentDetailPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to unallocate payment.',
+            : t('finance:payments.detail.feedback.unallocateError'),
       });
       setUnallocateOpen(false);
     },
@@ -218,7 +226,7 @@ export function PaymentDetailPage() {
         text:
           err instanceof ApiClientError
             ? err.message
-            : 'Unable to download receipt PDF.',
+            : t('finance:payments.detail.feedback.pdfError'),
       });
     } finally {
       setPdfDownloadingId(null);
@@ -226,7 +234,9 @@ export function PaymentDetailPage() {
   };
 
   return (
-    <AppShell title={p?.paymentNumber ?? 'Payment Receipt'}>
+    <AppShell
+      title={p?.paymentNumber ?? t('finance:payments.detail.pageTitleFallback')}
+    >
       <div className="max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
@@ -234,7 +244,7 @@ export function PaymentDetailPage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-teal-700"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Back to Customer Payments</span>
+            <span>{t('finance:payments.detail.backLink')}</span>
           </Link>
 
           {detail && p && (
@@ -253,7 +263,7 @@ export function PaymentDetailPage() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Eye className="h-4 w-4" aria-hidden="true" />
-                <span>Preview Receipt</span>
+                <span>{t('finance:payments.detail.actions.previewReceipt')}</span>
               </button>
 
               <button
@@ -264,7 +274,9 @@ export function PaymentDetailPage() {
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {pdfDownloadingId === p._id ? 'Downloading...' : 'Download PDF'}
+                  {pdfDownloadingId === p._id
+                    ? t('finance:payments.detail.actions.downloading')
+                    : t('finance:payments.detail.actions.downloadPdf')}
                 </span>
               </button>
 
@@ -275,13 +287,15 @@ export function PaymentDetailPage() {
                     setWhatsappTarget({
                       type: 'PAYMENT_RECEIPT',
                       paymentId: p._id,
-                      titleHint: `Share ${p.paymentNumber}`,
+                      titleHint: t('finance:payments.detail.actions.shareHint', {
+                        number: p.paymentNumber,
+                      }),
                     })
                   }
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>Share via WhatsApp</span>
+                  <span>{t('finance:payments.detail.actions.shareWhatsapp')}</span>
                 </button>
               )}
 
@@ -299,7 +313,7 @@ export function PaymentDetailPage() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />
-                <span>Print A4</span>
+                <span>{t('finance:payments.detail.actions.printA4')}</span>
               </button>
 
               {!isReadOnly && p.paymentStatus === 'POSTED' && (
@@ -316,7 +330,9 @@ export function PaymentDetailPage() {
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <GitMerge className="h-4 w-4" />
-                        <span>Allocate Unapplied Credit</span>
+                        <span>
+                          {t('finance:payments.detail.actions.allocateCredit')}
+                        </span>
                       </button>
                     )}
 
@@ -332,7 +348,9 @@ export function PaymentDetailPage() {
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <RotateCcw className="h-4 w-4" />
-                      <span>Unallocate Allocations</span>
+                      <span>
+                        {t('finance:payments.detail.actions.unallocate')}
+                      </span>
                     </button>
                   )}
 
@@ -347,7 +365,9 @@ export function PaymentDetailPage() {
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <RotateCcw className="h-4 w-4" />
-                      <span>Reverse Payment</span>
+                      <span>
+                        {t('finance:payments.detail.actions.reversePayment')}
+                      </span>
                     </button>
                   )}
                 </>
@@ -373,13 +393,15 @@ export function PaymentDetailPage() {
           </div>
         )}
 
-        {detailQuery.isLoading && <LoadingState label="Loading payment receipt" />}
+        {detailQuery.isLoading && (
+          <LoadingState label={t('finance:payments.detail.loading')} />
+        )}
 
         {detailQuery.isError && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             {detailQuery.error instanceof Error
               ? detailQuery.error.message
-              : 'Unable to load payment receipt.'}
+              : t('finance:payments.detail.loadError')}
           </div>
         )}
 
@@ -387,8 +409,9 @@ export function PaymentDetailPage() {
           <>
             {p.paymentStatus === 'POSTED' && p.refundedAmountPaise > 0 && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-                Note: This payment has {formatPaiseToInr(p.refundedAmountPaise)} in linked
-                refunds and cannot be reversed.
+                {t('finance:payments.detail.linkedRefundNote', {
+                  amount: formatPaiseToInr(p.refundedAmountPaise),
+                })}
               </div>
             )}
 
@@ -399,13 +422,14 @@ export function PaymentDetailPage() {
                     {p.paymentNumber}
                   </p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Customer:{' '}
+                    {t('finance:payments.detail.customerPrefix')}{' '}
                     <Link
                       to={`/shop/customers/${p.customerId}`}
                       className="font-semibold text-teal-700 hover:underline"
                     >
-                      {detail.customer?.fullName ?? 'Customer'} (
-                      {detail.customer?.customerCode ?? ''})
+                      {detail.customer?.fullName ??
+                        t('finance:payments.detail.customerFallback')}{' '}
+                      ({detail.customer?.customerCode ?? ''})
                     </Link>
                   </p>
                 </div>
@@ -417,10 +441,14 @@ export function PaymentDetailPage() {
                         : 'text-red-700'
                     }`}
                   >
-                    {p.paymentStatus}
+                    {t(`finance:payments.paymentStatus.${p.paymentStatus}`, {
+                      defaultValue: p.paymentStatus,
+                    })}
                   </p>
                   <p className="font-mono text-slate-600 mt-0.5">
-                    Date: {p.paymentDate}
+                    {t('finance:payments.detail.datePrefix', {
+                      date: p.paymentDate,
+                    })}
                   </p>
                 </div>
               </div>
@@ -428,7 +456,7 @@ export function PaymentDetailPage() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Receipt Amount
+                    {t('finance:payments.detail.kpi.receiptAmount')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                     {formatPaiseToInr(p.amountPaise)}
@@ -436,7 +464,7 @@ export function PaymentDetailPage() {
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Allocated
+                    {t('finance:payments.detail.kpi.allocated')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
                     {formatPaiseToInr(p.allocatedAmountPaise)}
@@ -444,7 +472,7 @@ export function PaymentDetailPage() {
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Refunded
+                    {t('finance:payments.detail.kpi.refunded')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-amber-800 tabular-nums">
                     {formatPaiseToInr(p.refundedAmountPaise)}
@@ -452,7 +480,7 @@ export function PaymentDetailPage() {
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">
-                    Unapplied Advance
+                    {t('finance:payments.detail.kpi.unappliedAdvance')}
                   </p>
                   <p className="mt-1 font-mono text-lg font-bold text-sky-700 tabular-nums">
                     {formatPaiseToInr(p.unappliedAmountPaise)}
@@ -462,50 +490,68 @@ export function PaymentDetailPage() {
 
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs pt-1">
                 <div>
-                  <dt className="text-slate-500">Payment Method</dt>
+                  <dt className="text-slate-500">
+                    {t('finance:payments.detail.meta.paymentMethod')}
+                  </dt>
                   <dd className="mt-0.5 font-semibold text-slate-900">
                     {formatPaymentMethodLabel(p.paymentMethod)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Reference Number</dt>
+                  <dt className="text-slate-500">
+                    {t('finance:payments.detail.meta.referenceNumber')}
+                  </dt>
                   <dd className="mt-0.5 font-mono text-slate-900">
                     {p.referenceNumber || '—'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Notes</dt>
+                  <dt className="text-slate-500">
+                    {t('finance:payments.detail.meta.notes')}
+                  </dt>
                   <dd className="mt-0.5 text-slate-700">{p.notes || '—'}</dd>
                 </div>
               </dl>
 
               {p.paymentStatus === 'REVERSED' && (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
-                  Reversed: {p.reversalReason || 'Reversed'} (
-                  {formatIstDate(p.reversedAt, true)})
+                  {t('finance:payments.detail.reversedBanner', {
+                    reason:
+                      p.reversalReason ||
+                      t('finance:payments.detail.reversedFallback'),
+                    date: formatIstDate(p.reversedAt, true),
+                  })}
                 </div>
               )}
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
               <h2 className="text-sm font-semibold text-slate-900">
-                Allocations ({detail.allocations.length})
+                {t('finance:payments.detail.allocations.heading', {
+                  count: detail.allocations.length,
+                })}
               </h2>
               {detail.allocations.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  No allocations applied from this payment yet.
+                  {t('finance:payments.detail.allocations.empty')}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2 font-semibold">Date</th>
-                        <th className="px-3 py-2 font-semibold">Applied To</th>
-                        <th className="px-3 py-2 font-semibold text-right">
-                          Amount
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:payments.detail.allocations.date')}
                         </th>
-                        <th className="px-3 py-2 font-semibold">Status</th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:payments.detail.allocations.appliedTo')}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-right">
+                          {t('finance:payments.detail.allocations.amount')}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t('finance:payments.detail.allocations.status')}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -524,7 +570,9 @@ export function PaymentDetailPage() {
                                 {al.invoice.billingMonth})
                               </Link>
                             ) : (
-                              al.targetType.replace(/_/g, ' ')
+                              t(`finance:payments.targetTypes.${al.targetType}`, {
+                                defaultValue: al.targetType.replace(/_/g, ' '),
+                              })
                             )}
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
@@ -538,7 +586,10 @@ export function PaymentDetailPage() {
                                   : 'text-slate-500'
                               }
                             >
-                              {al.allocationStatus}
+                              {t(
+                                `finance:invoices.allocationStatus.${al.allocationStatus}`,
+                                { defaultValue: al.allocationStatus }
+                              )}
                             </span>
                           </td>
                         </tr>
@@ -552,7 +603,9 @@ export function PaymentDetailPage() {
             {detail.refunds.length > 0 && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Linked Refunds ({detail.refunds.length})
+                  {t('finance:payments.detail.refunds.heading', {
+                    count: detail.refunds.length,
+                  })}
                 </h2>
                 <div className="space-y-2 text-xs">
                   {detail.refunds.map((rf) => (
@@ -587,7 +640,9 @@ export function PaymentDetailPage() {
                           className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>View Refund Receipt</span>
+                          <span>
+                            {t('finance:payments.detail.refunds.viewReceipt')}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -597,7 +652,9 @@ export function PaymentDetailPage() {
                         >
                           <Download className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
-                            {pdfDownloadingId === rf._id ? 'Saving...' : 'PDF'}
+                            {pdfDownloadingId === rf._id
+                              ? t('finance:payments.detail.refunds.saving')
+                              : t('finance:payments.detail.refunds.pdf')}
                           </span>
                         </button>
                         {rf.refundStatus === 'POSTED' && (
@@ -607,14 +664,22 @@ export function PaymentDetailPage() {
                               setWhatsappTarget({
                                 type: 'REFUND_RECEIPT',
                                 refundId: rf._id,
-                                titleHint: `Share ${rf.refundNumber}`,
+                                titleHint: t(
+                                  'finance:payments.detail.actions.shareHint',
+                                  { number: rf.refundNumber }
+                                ),
                               })
                             }
-                            aria-label={`Share ${rf.refundNumber} on WhatsApp`}
+                            aria-label={t(
+                              'finance:payments.detail.refunds.whatsappAria',
+                              { number: rf.refundNumber }
+                            )}
                             className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>WhatsApp</span>
+                            <span>
+                              {t('finance:payments.detail.refunds.whatsapp')}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -626,7 +691,7 @@ export function PaymentDetailPage() {
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
               <h2 className="text-sm font-semibold text-slate-900">
-                Audit Trail
+                {t('finance:payments.detail.auditTrail')}
               </h2>
               <div className="space-y-2 text-xs">
                 {detail.auditHistory.map((ev) => (
@@ -668,7 +733,9 @@ export function PaymentDetailPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Allocate Unapplied Credit ({formatPaiseToInr(p.unappliedAmountPaise)})
+                {t('finance:payments.detail.allocateModal.title', {
+                  amount: formatPaiseToInr(p.unappliedAmountPaise),
+                })}
               </h3>
               <button
                 type="button"
@@ -680,7 +747,7 @@ export function PaymentDetailPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Allocation Strategy
+                {t('finance:payments.detail.allocateModal.strategyLabel')}
               </label>
               <select
                 value={strategy}
@@ -689,8 +756,12 @@ export function PaymentDetailPage() {
                 }
                 className="w-full min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
               >
-                <option value="OLDEST_DUE_FIRST">Oldest Due First (Auto)</option>
-                <option value="MANUAL">Manual Per-Bill Allocation</option>
+                <option value="OLDEST_DUE_FIRST">
+                  {t('finance:payments.detail.allocateModal.strategyAuto')}
+                </option>
+                <option value="MANUAL">
+                  {t('finance:payments.detail.allocateModal.strategyManual')}
+                </option>
               </select>
             </div>
 
@@ -704,7 +775,9 @@ export function PaymentDetailPage() {
                     <div>
                       <p className="font-semibold text-slate-900">{ob.label}</p>
                       <p className="font-mono text-slate-500">
-                        Open: {formatPaiseToInr(ob.remainingAmountPaise)}
+                        {t('finance:payments.detail.allocateModal.openAmount', {
+                          amount: formatPaiseToInr(ob.remainingAmountPaise),
+                        })}
                       </p>
                     </div>
                     <input
@@ -731,7 +804,7 @@ export function PaymentDetailPage() {
                 onClick={() => setAllocateOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
@@ -739,8 +812,8 @@ export function PaymentDetailPage() {
                 className="min-h-[40px] rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
               >
                 {allocateMutation.isPending
-                  ? 'Allocating...'
-                  : 'Apply Allocation'}
+                  ? t('finance:payments.detail.allocateModal.submitting')
+                  : t('finance:payments.detail.allocateModal.submit')}
               </button>
             </div>
           </form>
@@ -763,7 +836,9 @@ export function PaymentDetailPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Reverse Payment ({p.paymentNumber})
+                {t('finance:payments.detail.reverseModal.title', {
+                  number: p.paymentNumber,
+                })}
               </h3>
               <button
                 type="button"
@@ -774,12 +849,11 @@ export function PaymentDetailPage() {
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              Reversing cancels all active allocations from this receipt and posts
-              a reversing ledger debit.
+              {t('finance:payments.detail.reverseModal.description')}
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Reversal Reason *
+                {t('finance:payments.detail.reverseModal.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -788,7 +862,9 @@ export function PaymentDetailPage() {
                 maxLength={300}
                 value={reverseReason}
                 onChange={(e) => setReverseReason(e.target.value)}
-                placeholder="e.g., Cheque bounced or duplicate UPI entry"
+                placeholder={t(
+                  'finance:payments.detail.reverseModal.reasonPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
@@ -799,7 +875,9 @@ export function PaymentDetailPage() {
                 onChange={(e) => setReverseConfirm(e.target.checked)}
                 className="mt-0.5 h-4 w-4 accent-red-700"
               />
-              <span>I confirm reversing this payment receipt.</span>
+              <span>
+                {t('finance:payments.detail.reverseModal.confirmLabel')}
+              </span>
             </label>
             <div className="flex justify-end gap-2">
               <button
@@ -807,7 +885,7 @@ export function PaymentDetailPage() {
                 onClick={() => setReverseOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
@@ -819,8 +897,8 @@ export function PaymentDetailPage() {
                 className="min-h-[40px] rounded-xl bg-red-700 px-4 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50 cursor-pointer"
               >
                 {reverseMutation.isPending
-                  ? 'Reversing...'
-                  : 'Confirm Reversal'}
+                  ? t('finance:payments.detail.reverseModal.submitting')
+                  : t('finance:payments.detail.reverseModal.submit')}
               </button>
             </div>
           </form>
@@ -843,7 +921,9 @@ export function PaymentDetailPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
-                Unallocate Payment ({p.paymentNumber})
+                {t('finance:payments.detail.unallocateModal.title', {
+                  number: p.paymentNumber,
+                })}
               </h3>
               <button
                 type="button"
@@ -854,14 +934,12 @@ export function PaymentDetailPage() {
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              Unallocating keeps this payment receipt POSTED while freeing the
-              selected invoice or opening-due allocations back to unapplied
-              customer credit (so invoices can be voided or reallocated).
+              {t('finance:payments.detail.unallocateModal.description')}
             </p>
             {activeAllocations.length > 0 && (
               <div className="space-y-1.5 rounded-xl border border-slate-200 p-3 text-xs">
                 <p className="font-semibold text-slate-800">
-                  Select allocations (leave all unchecked to unallocate all):
+                  {t('finance:payments.detail.unallocateModal.selectPrompt')}
                 </p>
                 {activeAllocations.map((al) => {
                   const checked = selectedAllocationIds.includes(al._id);
@@ -886,7 +964,9 @@ export function PaymentDetailPage() {
                         <span>
                           {al.targetType === 'INVOICE' && al.invoice
                             ? `${al.invoice.invoiceNumber ?? al.targetId} (${al.invoice.billingMonth})`
-                            : al.targetType.replace(/_/g, ' ')}
+                            : t(`finance:payments.targetTypes.${al.targetType}`, {
+                                defaultValue: al.targetType.replace(/_/g, ' '),
+                              })}
                         </span>
                       </span>
                       <span className="font-mono font-semibold tabular-nums">
@@ -899,7 +979,7 @@ export function PaymentDetailPage() {
             )}
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Unallocation Reason *
+                {t('finance:payments.detail.unallocateModal.reasonLabel')}
               </label>
               <input
                 type="text"
@@ -908,7 +988,9 @@ export function PaymentDetailPage() {
                 maxLength={300}
                 value={unallocateReason}
                 onChange={(e) => setUnallocateReason(e.target.value)}
-                placeholder="e.g., Need to void and reissue monthly invoice"
+                placeholder={t(
+                  'finance:payments.detail.unallocateModal.reasonPlaceholder'
+                )}
                 className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
               />
             </div>
@@ -920,11 +1002,15 @@ export function PaymentDetailPage() {
                 className="mt-0.5 h-4 w-4 accent-amber-700"
               />
               <span>
-                I confirm unallocating the{' '}
-                {selectedAllocationIds.length > 0
-                  ? `${selectedAllocationIds.length} selected`
-                  : 'all active'}{' '}
-                allocation(s) from this payment.
+                {t('finance:payments.detail.unallocateModal.confirmLabel', {
+                  scope:
+                    selectedAllocationIds.length > 0
+                      ? t(
+                          'finance:payments.detail.unallocateModal.scopeSelected',
+                          { count: selectedAllocationIds.length }
+                        )
+                      : t('finance:payments.detail.unallocateModal.scopeAll'),
+                })}
               </span>
             </label>
             <div className="flex justify-end gap-2">
@@ -933,7 +1019,7 @@ export function PaymentDetailPage() {
                 onClick={() => setUnallocateOpen(false)}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {t('common:actions.cancel')}
               </button>
               <button
                 type="submit"
@@ -945,8 +1031,8 @@ export function PaymentDetailPage() {
                 className="min-h-[40px] rounded-xl bg-amber-700 px-4 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-50 cursor-pointer"
               >
                 {unallocateMutation.isPending
-                  ? 'Unallocating...'
-                  : 'Confirm Unallocate'}
+                  ? t('finance:payments.detail.unallocateModal.submitting')
+                  : t('finance:payments.detail.unallocateModal.submit')}
               </button>
             </div>
           </form>

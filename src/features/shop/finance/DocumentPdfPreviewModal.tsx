@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../../services/apiClient';
 
 interface DocumentPdfPreviewModalProps {
@@ -38,6 +39,7 @@ export function DocumentPdfPreviewModal({
   onClose,
   onPrintFallback,
 }: DocumentPdfPreviewModalProps) {
+  const { t } = useTranslation(['finance', 'common']);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const blobUrlRef = useRef<string | null>(null);
   const loadedBlobRef = useRef<{ blob: Blob; filename: string } | null>(null);
@@ -176,7 +178,11 @@ export function DocumentPdfPreviewModal({
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>{downloading ? 'Downloading...' : 'Download PDF'}</span>
+              <span>
+                {downloading
+                  ? t('common:actions.downloading')
+                  : t('finance:shared.pdfModal.downloadPdf')}
+              </span>
             </button>
 
             <button
@@ -186,13 +192,13 @@ export function DocumentPdfPreviewModal({
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>Print A4</span>
+              <span>{t('finance:shared.pdfModal.printA4')}</span>
             </button>
 
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close PDF preview"
+              aria-label={t('finance:shared.pdfModal.closeAria')}
               className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
             >
               <X className="h-5 w-5" />
@@ -222,14 +228,14 @@ export function DocumentPdfPreviewModal({
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Retry</span>
+                  <span>{t('common:actions.retry')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
                   className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                 >
-                  Close
+                  {t('common:actions.close')}
                 </button>
               </div>
             </div>
@@ -238,8 +244,13 @@ export function DocumentPdfPreviewModal({
           {!loading && !error && blobUrl && (
             <div className="flex flex-1 flex-col gap-2.5 min-h-0">
               <div className="sm:hidden rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900">
-                Tap <span className="font-semibold">Download PDF</span> above to open or save{' '}
-                <span className="font-mono break-all">{filename}</span> cleanly on mobile browsers.
+                {t('finance:shared.pdfModal.mobileHintTap')}{' '}
+                <span className="font-semibold">
+                  {t('finance:shared.pdfModal.downloadPdf')}
+                </span>{' '}
+                {t('finance:shared.pdfModal.mobileHintToSave')}{' '}
+                <span className="font-mono break-all">{filename}</span>{' '}
+                {t('finance:shared.pdfModal.mobileHintCleanly')}
               </div>
               <iframe
                 ref={iframeRef}

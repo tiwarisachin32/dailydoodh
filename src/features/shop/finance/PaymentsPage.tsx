@@ -8,6 +8,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
@@ -28,6 +29,7 @@ import {
 } from './WhatsAppShareModal';
 
 export function PaymentsPage() {
+  const { t } = useTranslation(['finance', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = Boolean(subscriptionState?.isReadOnly);
 
@@ -58,7 +60,7 @@ export function PaymentsPage() {
       setPdfError(
         err instanceof ApiClientError
           ? err.message
-          : 'Unable to download payment receipt PDF.'
+          : t('finance:payments.page.pdfError')
       );
     } finally {
       setDownloadingId(null);
@@ -96,16 +98,16 @@ export function PaymentsPage() {
   });
 
   return (
-    <AppShell title="Customer Payments">
+    <AppShell title={t('finance:payments.page.pageTitle')}>
       <div className="space-y-6">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-base font-semibold text-slate-900">
-                Payment Receipts &amp; Collections
+                {t('finance:payments.page.heading')}
               </h1>
               <p className="text-xs text-slate-600">
-                Track Cash, UPI, Bank Transfer &amp; Cheque payments, allocations, and advance credits.
+                {t('finance:payments.page.subtitle')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -125,7 +127,7 @@ export function PaymentsPage() {
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Export CSV</span>
+                <span>{t('finance:payments.page.exportCsv')}</span>
               </button>
               {!isReadOnly && (
                 <button
@@ -134,7 +136,7 @@ export function PaymentsPage() {
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Record Payment</span>
+                  <span>{t('finance:payments.page.recordPayment')}</span>
                 </button>
               )}
             </div>
@@ -147,7 +149,7 @@ export function PaymentsPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search receipt #, ref #, customer..."
+                placeholder={t('finance:payments.page.filters.searchPlaceholder')}
                 className="min-h-[40px] w-full rounded-xl border border-slate-300 pl-9 pr-3 text-xs"
               />
             </div>
@@ -158,7 +160,7 @@ export function PaymentsPage() {
                 setFromDate(e.target.value);
                 setPage(1);
               }}
-              aria-label="From date"
+              aria-label={t('finance:payments.page.filters.fromDateAria')}
               className="min-h-[40px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
             />
             <input
@@ -168,7 +170,7 @@ export function PaymentsPage() {
                 setToDate(e.target.value);
                 setPage(1);
               }}
-              aria-label="To date"
+              aria-label={t('finance:payments.page.filters.toDateAria')}
               className="min-h-[40px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
             />
             <div className="grid grid-cols-2 gap-2">
@@ -180,12 +182,18 @@ export function PaymentsPage() {
                 }}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-2.5 text-xs bg-white"
               >
-                <option value="ALL">All Modes</option>
-                <option value="CASH">Cash</option>
-                <option value="UPI">UPI</option>
-                <option value="BANK_TRANSFER">Bank</option>
-                <option value="CHEQUE">Cheque</option>
-                <option value="OTHER">Other</option>
+                <option value="ALL">
+                  {t('finance:payments.page.filters.allModes')}
+                </option>
+                <option value="CASH">{t('common:paymentMethods.CASH')}</option>
+                <option value="UPI">{t('common:paymentMethods.UPI')}</option>
+                <option value="BANK_TRANSFER">
+                  {t('finance:payments.page.filters.bankShort')}
+                </option>
+                <option value="CHEQUE">
+                  {t('common:paymentMethods.CHEQUE')}
+                </option>
+                <option value="OTHER">{t('common:paymentMethods.OTHER')}</option>
               </select>
               <select
                 value={paymentStatus}
@@ -195,14 +203,22 @@ export function PaymentsPage() {
                 }}
                 className="min-h-[40px] rounded-xl border border-slate-300 px-2.5 text-xs bg-white"
               >
-                <option value="ALL">All Status</option>
-                <option value="POSTED">Posted</option>
-                <option value="REVERSED">Reversed</option>
+                <option value="ALL">
+                  {t('finance:payments.page.filters.allStatus')}
+                </option>
+                <option value="POSTED">
+                  {t('finance:payments.paymentStatus.POSTED')}
+                </option>
+                <option value="REVERSED">
+                  {t('finance:payments.paymentStatus.REVERSED')}
+                </option>
               </select>
             </div>
           </div>
 
-          {paymentsQuery.isLoading && <LoadingState label="Loading payments" />}
+          {paymentsQuery.isLoading && (
+            <LoadingState label={t('finance:payments.page.loading')} />
+          )}
 
           {pdfError && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
@@ -214,14 +230,14 @@ export function PaymentsPage() {
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
               {paymentsQuery.error instanceof Error
                 ? paymentsQuery.error.message
-                : 'Unable to load payments.'}
+                : t('finance:payments.page.loadError')}
             </div>
           )}
 
           {paymentsQuery.data && paymentsQuery.data.items.length === 0 && (
             <EmptyState
-              title="No customer payments recorded"
-              description="Record Cash, UPI, or Bank payments from customers to clear monthly bills or add advance credits."
+              title={t('finance:payments.page.empty.title')}
+              description={t('finance:payments.page.empty.description')}
             />
           )}
 
@@ -231,22 +247,32 @@ export function PaymentsPage() {
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-3.5 py-2.5 font-semibold">Receipt #</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Date</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Customer</th>
-                      <th className="px-3.5 py-2.5 font-semibold">Mode / Ref</th>
-                      <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Amount
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:payments.page.table.receiptNumber')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:payments.page.table.date')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:payments.page.table.customer')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:payments.page.table.modeRef')}
                       </th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Allocated
+                        {t('finance:payments.page.table.amount')}
                       </th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Unapplied
+                        {t('finance:payments.page.table.allocated')}
                       </th>
-                      <th className="px-3.5 py-2.5 font-semibold">Status</th>
                       <th className="px-3.5 py-2.5 font-semibold text-right">
-                        Receipt PDF
+                        {t('finance:payments.page.table.unapplied')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold">
+                        {t('finance:payments.page.table.status')}
+                      </th>
+                      <th className="px-3.5 py-2.5 font-semibold text-right">
+                        {t('finance:payments.page.table.receiptPdf')}
                       </th>
                     </tr>
                   </thead>
@@ -269,7 +295,8 @@ export function PaymentsPage() {
                             to={`/shop/customers/${p.customerId}`}
                             className="font-semibold text-slate-900 hover:text-teal-700"
                           >
-                            {p.customer?.fullName ?? 'Customer'}
+                            {p.customer?.fullName ??
+                              t('finance:payments.page.table.customerFallback')}
                           </Link>
                           <p className="font-mono text-[11px] text-slate-500">
                             {p.customer?.customerCode ?? ''}
@@ -302,7 +329,9 @@ export function PaymentsPage() {
                                 : 'font-semibold text-slate-500'
                             }
                           >
-                            {p.paymentStatus === 'POSTED' ? 'Posted' : 'Reversed'}
+                            {p.paymentStatus === 'POSTED'
+                              ? t('finance:payments.paymentStatus.POSTED')
+                              : t('finance:payments.paymentStatus.REVERSED')}
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5 text-right">
@@ -315,18 +344,25 @@ export function PaymentsPage() {
                               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Preview</span>
+                              <span>
+                                {t('finance:payments.page.actions.preview')}
+                              </span>
                             </button>
                             <button
                               type="button"
                               disabled={downloadingId === p._id}
                               onClick={() => void handleDownloadPdf(p)}
-                              aria-label={`Download receipt PDF for ${p.paymentNumber}`}
+                              aria-label={t(
+                                'finance:payments.page.actions.downloadAria',
+                                { number: p.paymentNumber }
+                              )}
                               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <Download className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>
-                                {downloadingId === p._id ? 'Saving...' : 'PDF'}
+                                {downloadingId === p._id
+                                  ? t('finance:payments.page.actions.saving')
+                                  : t('finance:payments.page.actions.pdf')}
                               </span>
                             </button>
                             <button
@@ -334,11 +370,16 @@ export function PaymentsPage() {
                               onClick={() =>
                                 setPreviewTarget({ payment: p, autoPrint: true })
                               }
-                              aria-label={`Print A4 receipt for ${p.paymentNumber}`}
+                              aria-label={t(
+                                'finance:payments.page.actions.printAria',
+                                { number: p.paymentNumber }
+                              )}
                               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Print</span>
+                              <span>
+                                {t('finance:payments.page.actions.print')}
+                              </span>
                             </button>
                             {p.paymentStatus === 'POSTED' && (
                               <button
@@ -347,14 +388,22 @@ export function PaymentsPage() {
                                   setWhatsappTarget({
                                     type: 'PAYMENT_RECEIPT',
                                     paymentId: p._id,
-                                    titleHint: `Share ${p.paymentNumber}`,
+                                    titleHint: t(
+                                      'finance:payments.page.actions.shareHint',
+                                      { number: p.paymentNumber }
+                                    ),
                                   })
                                 }
-                                aria-label={`Share ${p.paymentNumber} on WhatsApp`}
+                                aria-label={t(
+                                  'finance:payments.page.actions.whatsappAria',
+                                  { number: p.paymentNumber }
+                                )}
                                 className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
                               >
                                 <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>WhatsApp</span>
+                                <span>
+                                  {t('finance:payments.page.actions.whatsapp')}
+                                </span>
                               </button>
                             )}
                           </div>
@@ -368,9 +417,11 @@ export function PaymentsPage() {
               {paymentsQuery.data.pagination.totalPages > 1 && (
                 <div className="flex items-center justify-between pt-2 text-xs text-slate-600">
                   <span className="tabular-nums">
-                    Page {paymentsQuery.data.pagination.page} of{' '}
-                    {paymentsQuery.data.pagination.totalPages} (
-                    {paymentsQuery.data.pagination.total} receipts)
+                    {t('finance:payments.page.pagination.summary', {
+                      page: paymentsQuery.data.pagination.page,
+                      totalPages: paymentsQuery.data.pagination.totalPages,
+                      count: paymentsQuery.data.pagination.total,
+                    })}
                   </span>
                   <div className="flex gap-2">
                     <button
@@ -379,7 +430,7 @@ export function PaymentsPage() {
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                       className="min-h-[36px] rounded-lg border border-slate-300 px-3 font-semibold disabled:opacity-40 cursor-pointer"
                     >
-                      Previous
+                      {t('finance:payments.page.pagination.previous')}
                     </button>
                     <button
                       type="button"
@@ -387,7 +438,7 @@ export function PaymentsPage() {
                       onClick={() => setPage((p) => p + 1)}
                       className="min-h-[36px] rounded-lg border border-slate-300 px-3 font-semibold disabled:opacity-40 cursor-pointer"
                     >
-                      Next
+                      {t('finance:payments.page.pagination.next')}
                     </button>
                   </div>
                 </div>
