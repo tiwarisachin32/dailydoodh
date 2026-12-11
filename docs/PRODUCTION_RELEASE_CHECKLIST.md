@@ -30,7 +30,7 @@
 | **TypeScript Type Check** | `npm run lint` (`tsc --noEmit`) | **PASSED** | Zero TypeScript errors across client, server, and test files. |
 | **Production Build & PWA** | `npm run build` (`vite build`) | **PASSED** | Vite + Tailwind CSS + `vite-plugin-pwa` v2.0.0 (`generateSW`); 100 precache entries (4189.41 KiB), `dist/sw.js` generated. |
 | **Build Artifact Hygiene** | `dist/` directory inspection | **PASSED** | Zero `assets/aistudio/`, `src/assets/aistudio/`, `.env*`, or `*.log` files present in `dist/`. |
-| **Multilingual Parity & Keys** | `en-IN`, `hi-IN`, `te-IN` across 8 namespaces | **PASSED** | **3,984 flattened keys** checked: 0 missing keys, 0 extra keys, 0 `{{var}}` interpolation mismatches, 0 cross-script contamination, **4,020 static `t()` lookups** resolved cleanly. |
+| **Multilingual Parity & Keys** | `en-IN`, `hi-IN`, `te-IN` across 8 namespaces | **PASSED** | **3,984 flattened keys** checked: 0 missing keys, 0 extra keys, 0 `{{var}}` interpolation mismatches, 0 cross-script contamination, **4,020 static `t()` lookups** resolved cleanly. (`submitUtrIntroPrefix` is intentionally `""` in `hi-IN`/`te-IN` for natural subject-object-verb phrasing where the formatted INR amount leads the sentence; `i18next` defaults `returnEmptyString: true`.) |
 | **Secret & Unsafe Pattern Scan** | `src/`, `server/`, `server.ts`, `vite.config.ts` | **PASSED** | Zero hardcoded credentials, private keys, `dangerouslySetInnerHTML`, `.innerHTML`, `eval()`, or shell execution found in runtime code (only redacted synthetic test fixtures inside `server/tests/`). |
 
 ### 2.2 Failed Checks
@@ -48,7 +48,7 @@
 | Check | Reason Unexecuted in Workspace | Required Action |
 |---|---|---|
 | **11 Live MongoDB Integration Tests** (`server/tests/liveIntegration.test.ts`) | `MONGODB_TEST_URI` and `MONGODB_TEST_DB_NAME=dailydoodh_test` are unset in the workspace environment. | Execute against an isolated `dailydoodh_test` database using Section 5.2 before promoting release. |
-| **Pre-Deploy Logical Backup & Isolated Restore Verification** | Production Atlas credentials are intentionally absent from workspace. | Execute Section 5.1 against Atlas before triggering Render deploy. |
+| **Pre-Deploy Logical Backup & Isolated Restore Verification** | Production Atlas credentials are intentionally absent from workspace. | Execute Section 5.2 against Atlas before triggering Render deploy. |
 | **Live Hosted Smoke & Pilot Acceptance** (`https://dailydoodh-staging.onrender.com`) | Automatic deployment is disabled and production credentials are held outside workspace. | Execute Section 6 after manual Render deploy. |
 
 ---
