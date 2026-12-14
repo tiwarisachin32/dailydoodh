@@ -22,6 +22,7 @@ import type {
   FinanceDashboardResponse,
   FinancialAdjustmentRecord,
   FinancialReconciliationReportResponse,
+  FulfilmentOperationsReportResponse,
   InvoiceDetailResponse,
   InvoicePreviewResponse,
   InvoiceRecord,
@@ -33,6 +34,7 @@ import type {
   PaymentDetailResponse,
   PaymentMethod,
   PaymentPreviewResponse,
+  ReportFulfilmentModeFilter,
   UnbilledDeliveriesReportResponse,
   WhatsAppSharePrepareResponse,
   WhatsAppShareType,
@@ -264,6 +266,7 @@ export const financeApi = {
     customerId?: string;
     invoiceStatus?: string;
     paymentStatus?: string;
+    fulfilmentMode?: ReportFulfilmentModeFilter;
     overdueOnly?: boolean;
     search?: string;
     page?: number;
@@ -274,6 +277,7 @@ export const financeApi = {
       customerId: params?.customerId,
       invoiceStatus: params?.invoiceStatus,
       paymentStatus: params?.paymentStatus,
+      fulfilmentMode: params?.fulfilmentMode,
       overdueOnly: params?.overdueOnly ? 'true' : undefined,
       search: params?.search,
       page: params?.page,
@@ -297,6 +301,7 @@ export const financeApi = {
     customerId?: string;
     invoiceStatus?: string;
     paymentStatus?: string;
+    fulfilmentMode?: ReportFulfilmentModeFilter;
     overdueOnly?: boolean;
     search?: string;
   }) {
@@ -305,6 +310,7 @@ export const financeApi = {
       customerId: params?.customerId,
       invoiceStatus: params?.invoiceStatus,
       paymentStatus: params?.paymentStatus,
+      fulfilmentMode: params?.fulfilmentMode,
       overdueOnly: params?.overdueOnly ? 'true' : undefined,
       search: params?.search,
     });
@@ -964,10 +970,14 @@ export const financeApi = {
     return res.data;
   },
 
-  async getBillingReport(billingMonth?: string) {
-    const q = buildQs({ billingMonth });
+  async getBillingReport(
+    billingMonth?: string,
+    fulfilmentMode?: ReportFulfilmentModeFilter
+  ) {
+    const q = buildQs({ billingMonth, fulfilmentMode });
     const res = await apiRequest<{
       billingMonth: string;
+      fulfilmentMode?: ReportFulfilmentModeFilter;
       summary: {
         postedCount: number;
         voidedCount: number;
@@ -975,9 +985,27 @@ export const financeApi = {
         totalAllocatedPaise: number;
         totalRemainingPaise: number;
       };
+      fulfilmentBreakdown?: {
+        homeDeliverySubtotalPaise: number;
+        storePickupSubtotalPaise: number;
+        homeDeliveryInvoicesCount: number;
+        storePickupInvoicesCount: number;
+        mixedInvoicesCount: number;
+      };
       items: InvoiceRecord[];
     }>(`/api/shop/reports/billing${q}`);
     return res.data;
+  },
+
+  async exportBillingReportCsv(
+    billingMonth?: string,
+    fulfilmentMode?: ReportFulfilmentModeFilter
+  ) {
+    const q = buildQs({ billingMonth, fulfilmentMode });
+    await downloadAuthenticatedCsv(
+      `/api/shop/reports/billing/export${q}`,
+      `dailydoodh-billing-report-${billingMonth || 'current'}.csv`
+    );
   },
 
   async getOutstandingDuesReport() {
@@ -1040,19 +1068,55 @@ export const financeApi = {
     );
   },
 
-  async getUnbilledDeliveriesReport(billingMonth?: string) {
-    const q = buildQs({ billingMonth });
+  async getUnbilledDeliveriesReport(
+    billingMonth?: string,
+    fulfilmentMode?: ReportFulfilmentModeFilter
+  ) {
+    const q = buildQs({ billingMonth, fulfilmentMode });
     const res = await apiRequest<UnbilledDeliveriesReportResponse>(
       `/api/shop/reports/unbilled-deliveries${q}`
     );
     return res.data;
   },
 
-  async exportUnbilledDeliveriesCsv(billingMonth?: string) {
-    const q = buildQs({ billingMonth });
+  async exportUnbilledDeliveriesCsv(
+    billingMonth?: string,
+    fulfilmentMode?: ReportFulfilmentModeFilter
+  ) {
+    const q = buildQs({ billingMonth, fulfilmentMode });
     await downloadAuthenticatedCsv(
       `/api/shop/reports/unbilled-deliveries/export${q}`,
       'dailydoodh-unbilled-deliveries.csv'
+    );
+  },
+
+  async getFulfilmentOperationsReport(params?: {
+    fromDate?: string;
+    toDate?: string;
+    month?: string;
+    fulfilmentMode?: ReportFulfilmentModeFilter;
+    shift?: 'ALL' | 'MORNING' | 'EVENING';
+    search?: string;
+  }) {
+    const q = buildQs({ ...params });
+    const res = await apiRequest<FulfilmentOperationsReportResponse>(
+      `/api/shop/reports/fulfilment-operations${q}`
+    );
+    return res.data;
+  },
+
+  async exportFulfilmentOperationsCsv(params?: {
+    fromDate?: string;
+    toDate?: string;
+    month?: string;
+    fulfilmentMode?: ReportFulfilmentModeFilter;
+    shift?: 'ALL' | 'MORNING' | 'EVENING';
+    search?: string;
+  }) {
+    const q = buildQs({ ...params });
+    await downloadAuthenticatedCsv(
+      `/api/shop/reports/fulfilment-operations/export${q}`,
+      `dailydoodh-operations-report-${params?.fromDate || 'from'}-to-${params?.toDate || 'to'}.csv`
     );
   },
 

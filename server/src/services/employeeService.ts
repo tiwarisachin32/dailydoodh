@@ -7,6 +7,7 @@ import {
   USER_ROLES,
   USER_STATUS,
   type DeliveryShift,
+  type EmployeeResponsibilityMode,
 } from '../constants/domain.ts';
 import { AuditLogModel } from '../models/AuditLog.ts';
 import { CustomerModel } from '../models/Customer.ts';
@@ -20,7 +21,12 @@ import { UserModel } from '../models/User.ts';
 import { getIstBusinessDateString } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import { hashPassword, validatePasswordStrength } from '../utils/password.ts';
-import { normalizeEmployeePermissions } from '../utils/permissions.ts';
+import {
+  deriveEmployeeResponsibility,
+  mergeAndValidateEmployeePermissions,
+  normalizeEmployeePermissions,
+  type EmployeePermissionsPatch,
+} from '../utils/permissions.ts';
 import {
   escapeCsvCell,
   escapeRegex,
@@ -71,6 +77,7 @@ export async function listEmployees(
     search?: string;
     status?: 'ALL' | 'ACTIVE' | 'INACTIVE';
     shift?: 'ALL' | DeliveryShift;
+    responsibility?: 'ALL' | EmployeeResponsibilityMode;
     page?: number;
     limit?: number;
   }
@@ -102,13 +109,23 @@ export async function listEmployees(
   const limit = Math.min(100, Math.max(1, query.limit ?? 50));
   const skip = (page - 1) * limit;
 
-  const [employees, total, customers, routes] = await Promise.all([
-    EmployeeProfileModel.find(filter)
-      .sort({ status: 1, employeeCode: 1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-    EmployeeProfileModel.countDocuments(filter),
+  const filterByResponsibility =
+    query.responsibility && query.responsibility !== 'ALL'
+      ? query.responsibility
+      : null;
+
+  const baseQuery = EmployeeProfileModel.find(filter).sort({
+    status: 1,
+    employeeCode: 1,
+  });
+
+  const [employees, rawTotal, customers, routes] = await Promise.all([
+    filterByResponsibility
+      ? baseQuery.lean()
+      : baseQuery.skip(skip).limit(limit).lean(),
+    filterByResponsibility
+      ? Promise.resolve(0)
+      : EmployeeProfileModel.countDocuments(filter),
     CustomerModel.find({
       shopId,
       assignedEmployeeId: { $ne: null },
@@ -141,7 +158,7 @@ export async function listEmployees(
 
   const routeMap = new Map(routes.map((r) => [String(r._id), r]));
 
-  const items = employees.map((emp) => {
+  const mappedItems = employees.map((emp) => {
     const id = String(emp._id);
     const assignedCounts = countsByEmployee.get(id) ?? {
       active: 0,
@@ -151,13 +168,28 @@ export async function listEmployees(
     const assignedRoutes = (emp.assignedRouteIds ?? [])
       .map((rid) => routeMap.get(String(rid)))
       .filter(Boolean);
+    const normalizedPermissions = normalizeEmployeePermissions(emp.permissions);
     return {
       ...emp,
-      permissions: normalizeEmployeePermissions(emp.permissions),
+      permissions: normalizedPermissions,
+      operationalResponsibility: deriveEmployeeResponsibility(
+        normalizedPermissions
+      ),
       assignedCustomerCounts: assignedCounts,
       assignedRoutes,
     };
   });
+
+  const filteredItems = filterByResponsibility
+    ? mappedItems.filter(
+        (item) => item.operationalResponsibility === filterByResponsibility
+      )
+    : mappedItems;
+
+  const total = filterByResponsibility ? filteredItems.length : rawTotal;
+  const items = filterByResponsibility
+    ? filteredItems.slice(skip, skip + limit)
+    : filteredItems;
 
   return {
     items,
@@ -184,7 +216,8 @@ export async function createEmployee(
     preferredShift: DeliveryShift;
     assignedRouteIds?: string[];
     notes?: string | null;
-    permissions?: Partial<IEmployeePermissions>;
+    operationalResponsibility?: EmployeeResponsibilityMode;
+    permissions?: EmployeePermissionsPatch;
     initialPassword?: string;
     generateTempPassword?: boolean;
   }
@@ -248,10 +281,16 @@ export async function createEmployee(
 
   const passwordHash = await hashPassword(plainPassword);
   const joiningDate = input.joiningDate?.trim() || getIstBusinessDateString();
-  const permissions: IEmployeePermissions = {
-    ...EMPLOYEE_DEFAULT_PERMISSIONS,
-    ...(input.permissions ?? {}),
-  };
+  const permissions: IEmployeePermissions = mergeAndValidateEmployeePermissions(
+    EMPLOYEE_DEFAULT_PERMISSIONS,
+    {
+      ...(input.permissions ?? {}),
+      ...(input.operationalResponsibility
+        ? { operationalResponsibility: input.operationalResponsibility }
+        : {}),
+    }
+  );
+  const operationalResponsibility = deriveEmployeeResponsibility(permissions);
 
   return runCapacityTransaction(async (session) => {
     const { employeeCode } = await reserveEmployeeCapacityAndCode(
@@ -316,12 +355,20 @@ export async function createEmployee(
           employeeCode,
           preferredShift: profile.preferredShift,
           assignedRouteCount: routeIds.length,
+          operationalResponsibility,
+          canHandleHomeDelivery: permissions.canHandleHomeDelivery,
+          canHandleStorePickup: permissions.canHandleStorePickup,
         },
         session,
       });
 
+      const employeeJson = profile.toJSON() as unknown as Record<string, unknown>;
       return {
-        employee: profile.toJSON(),
+        employee: {
+          ...employeeJson,
+          permissions,
+          operationalResponsibility,
+        },
         temporaryPassword: generatedPassword,
       };
     } catch (error) {
@@ -370,10 +417,16 @@ export async function getEmployeeDetail(
       }),
     ]);
 
+  const normalizedPermissions = normalizeEmployeePermissions(
+    profile.permissions
+  );
   return {
     employee: {
       ...profile,
-      permissions: normalizeEmployeePermissions(profile.permissions),
+      permissions: normalizedPermissions,
+      operationalResponsibility: deriveEmployeeResponsibility(
+        normalizedPermissions
+      ),
     },
     account: user,
     assignedRoutes: routes,
@@ -530,7 +583,7 @@ export async function updateEmployeePermissions(
   shopId: Types.ObjectId | string,
   employeeProfileId: string,
   actorUserId: Types.ObjectId | string,
-  permissionsPatch: Partial<IEmployeePermissions>
+  permissionsPatch: EmployeePermissionsPatch
 ) {
   const profile = await EmployeeProfileModel.findOne({
     _id: employeeProfileId,
@@ -540,32 +593,15 @@ export async function updateEmployeePermissions(
     throw new AppError(404, 'EMPLOYEE_NOT_FOUND', 'Delivery employee not found.');
   }
 
-  const current = normalizeEmployeePermissions(profile.permissions);
-  const nextPermissions: IEmployeePermissions = {
-    canViewAssignedCustomers:
-      permissionsPatch.canViewAssignedCustomers ??
-      current.canViewAssignedCustomers,
-    canMarkDelivery:
-      permissionsPatch.canMarkDelivery ?? current.canMarkDelivery,
-    canUpdateDeliveredQuantity:
-      permissionsPatch.canUpdateDeliveredQuantity ??
-      current.canUpdateDeliveredQuantity,
-    canRecordCustomerCancellation:
-      permissionsPatch.canRecordCustomerCancellation ??
-      current.canRecordCustomerCancellation,
-    canCollectPayment:
-      permissionsPatch.canCollectPayment ?? current.canCollectPayment,
-    canViewAssignedCustomerBalance:
-      permissionsPatch.canViewAssignedCustomerBalance ??
-      current.canViewAssignedCustomerBalance,
-    canAddExtraDeliveryItems:
-      permissionsPatch.canAddExtraDeliveryItems ??
-      current.canAddExtraDeliveryItems,
-    canUndoOwnDelivery:
-      permissionsPatch.canUndoOwnDelivery ?? current.canUndoOwnDelivery,
-    canBulkMarkDelivery:
-      permissionsPatch.canBulkMarkDelivery ?? current.canBulkMarkDelivery,
-  };
+  const previousPermissions = normalizeEmployeePermissions(profile.permissions);
+  const previousResponsibility =
+    deriveEmployeeResponsibility(previousPermissions);
+  const nextPermissions = mergeAndValidateEmployeePermissions(
+    previousPermissions,
+    permissionsPatch
+  );
+  const operationalResponsibility =
+    deriveEmployeeResponsibility(nextPermissions);
 
   profile.permissions = nextPermissions;
   await profile.save();
@@ -578,11 +614,19 @@ export async function updateEmployeePermissions(
     entityId: String(profile._id),
     metadata: {
       employeeCode: profile.employeeCode,
+      previousResponsibility,
+      operationalResponsibility,
+      previousPermissions,
       permissions: nextPermissions,
     },
   });
 
-  return profile.toJSON();
+  const employeeJson = profile.toJSON() as unknown as Record<string, unknown>;
+  return {
+    ...employeeJson,
+    permissions: nextPermissions,
+    operationalResponsibility,
+  };
 }
 
 export async function updateEmployeeStatus(
@@ -961,6 +1005,7 @@ export async function exportEmployeesCsv(
     'joining_date',
     'assigned_routes',
     'assigned_customers',
+    'operational_responsibility',
   ];
 
   const rows = [headers.join(',')];
@@ -969,6 +1014,7 @@ export async function exportEmployeesCsv(
       .map((id) => routeMap.get(String(id)))
       .filter(Boolean)
       .join('; ');
+    const responsibility = deriveEmployeeResponsibility(emp.permissions);
     rows.push(
       [
         escapeCsvCell(emp.employeeCode),
@@ -982,6 +1028,7 @@ export async function exportEmployeesCsv(
         escapeCsvCell(emp.joiningDate),
         escapeCsvCell(routeNames),
         escapeCsvCell(countMap.get(String(emp._id)) ?? 0),
+        escapeCsvCell(responsibility),
       ].join(',')
     );
   }

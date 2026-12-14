@@ -13,15 +13,23 @@ import { EmployeeProfileModel } from '../models/EmployeeProfile.ts';
 import { ProductModel } from '../models/Product.ts';
 import { ShopModel } from '../models/Shop.ts';
 import { getEmployeeDeliverySummary } from '../services/deliveryQueryService.ts';
+import { getEmployeeTodayPickupSummary } from '../services/pickupService.ts';
 import {
   getEmployeeOwnLeaves,
   getEmployeeTemporaryAssignments,
 } from '../services/employeeLeaveService.ts';
 import { getDailyRequirementsForecast } from '../services/subscriptionScheduleService.ts';
 import { getIstBusinessDateString } from '../utils/dateTime.ts';
-import { OPERATIONAL_EXCEPTION_STATUS } from '../constants/domain.ts';
+import {
+  OPERATIONAL_EXCEPTION_STATUS,
+  PICKUP_AUDIT_ACTIONS,
+} from '../constants/domain.ts';
 import { AppError } from '../utils/errors.ts';
-import { normalizeEmployeePermissions } from '../utils/permissions.ts';
+import {
+  deriveEmployeeResponsibility,
+  extractStorePickupPermissions,
+  normalizeEmployeePermissions,
+} from '../utils/permissions.ts';
 import { sendSuccess } from '../utils/response.ts';
 import { escapeRegex, normalizeMobile } from '../utils/sanitize.ts';
 import { findRevisionCoveringDate } from '../utils/scheduleMath.ts';
@@ -56,16 +64,25 @@ export async function getEmployeeProfile(
           .lean()
       : [];
 
-  const normalizedProfile = profile
+  const normalizedPermissions = profile
+    ? normalizeEmployeePermissions(profile.permissions)
+    : null;
+  const operationalResponsibility = normalizedPermissions
+    ? deriveEmployeeResponsibility(normalizedPermissions)
+    : null;
+
+  const normalizedProfile = profile && normalizedPermissions
     ? {
         ...profile,
-        permissions: normalizeEmployeePermissions(profile.permissions),
+        permissions: normalizedPermissions,
+        operationalResponsibility,
       }
     : null;
 
   sendSuccess(res, {
     employee: req.auth!.user.toJSON(),
     employeeProfile: normalizedProfile,
+    operationalResponsibility,
     assignedRoutes,
     shop,
   });
@@ -91,59 +108,72 @@ export async function getEmployeeDashboard(
 
   const { allowEmployeePaymentCollection, ...shop } = shopDoc;
 
+  const normalizedPermissions = profile
+    ? normalizeEmployeePermissions(profile.permissions)
+    : null;
+  const operationalResponsibility = normalizedPermissions
+    ? deriveEmployeeResponsibility(normalizedPermissions)
+    : null;
+  const canHandleHomeDelivery = Boolean(
+    normalizedPermissions?.canHandleHomeDelivery
+  );
+  const canHandleStorePickup = Boolean(
+    normalizedPermissions?.canHandleStorePickup
+  );
+
+  const emptyDeliverySummary = {
+    date: getIstBusinessDateString(),
+    shift: 'ALL' as const,
+    stops: { total: 0, pending: 0, completed: 0, delivered: 0, exceptions: 0 },
+    items: { total: 0, pending: 0, delivered: 0, notDelivered: 0, cancelled: 0 },
+    productTotals: [],
+  };
+
   const [
     assignedRoutes,
     assignedActiveCustomerCount,
     assignedPausedCustomerCount,
     todayDeliverySummary,
-  ] = profile
-    ? await Promise.all([
-        profile.assignedRouteIds.length > 0
-          ? DeliveryRouteModel.find({
-              _id: { $in: profile.assignedRouteIds },
-              shopId: req.tenantShopId,
-            })
-              .select('routeCode routeName locality status')
-              .lean()
-          : Promise.resolve([]),
-        CustomerModel.countDocuments({
-          shopId: req.tenantShopId,
-          assignedEmployeeId: profile._id,
-          status: CUSTOMER_STATUS.ACTIVE,
-        }),
-        CustomerModel.countDocuments({
-          shopId: req.tenantShopId,
-          assignedEmployeeId: profile._id,
-          status: CUSTOMER_STATUS.PAUSED,
-        }),
-        getEmployeeDeliverySummary({
-          shopId: req.tenantShopId!,
-          actorUserId: req.auth!.user._id,
-          shift: 'ALL',
-        }),
-      ])
-    : [
-        [],
-        0,
-        0,
-        {
-          date: getIstBusinessDateString(),
-          shift: 'ALL' as const,
-          stops: { total: 0, pending: 0, completed: 0, delivered: 0, exceptions: 0 },
-          items: { total: 0, pending: 0, delivered: 0, notDelivered: 0, cancelled: 0 },
-          productTotals: [],
-        },
-      ];
+  ] =
+    profile && canHandleHomeDelivery
+      ? await Promise.all([
+          profile.assignedRouteIds.length > 0
+            ? DeliveryRouteModel.find({
+                _id: { $in: profile.assignedRouteIds },
+                shopId: req.tenantShopId,
+              })
+                .select('routeCode routeName locality status')
+                .lean()
+            : Promise.resolve([]),
+          CustomerModel.countDocuments({
+            shopId: req.tenantShopId,
+            assignedEmployeeId: profile._id,
+            status: CUSTOMER_STATUS.ACTIVE,
+          }),
+          CustomerModel.countDocuments({
+            shopId: req.tenantShopId,
+            assignedEmployeeId: profile._id,
+            status: CUSTOMER_STATUS.PAUSED,
+          }),
+          getEmployeeDeliverySummary({
+            shopId: req.tenantShopId!,
+            actorUserId: req.auth!.user._id,
+            shift: 'ALL',
+          }),
+        ])
+      : [[], 0, 0, emptyDeliverySummary];
 
-  const normalizedProfile = profile
-    ? {
-        ...profile,
-        permissions: normalizeEmployeePermissions(profile.permissions),
-      }
-    : null;
+  const normalizedProfile =
+    profile && normalizedPermissions
+      ? {
+          ...profile,
+          permissions: normalizedPermissions,
+          operationalResponsibility,
+        }
+      : null;
 
   const todayIst = getIstBusinessDateString();
-  const [ownUpcomingLeaves, tempCoverageResult] = profile
+  const [ownUpcomingLeaves, tempCoverageResult, todayPickupSummary] = profile
     ? await Promise.all([
         EmployeeLeaveModel.find({
           shopId: req.tenantShopId,
@@ -154,12 +184,21 @@ export async function getEmployeeDashboard(
           .sort({ startDate: 1 })
           .select('startDate endDateInclusive applicableShift leaveType reason status')
           .lean(),
-        getEmployeeTemporaryAssignments({
-          shopId: req.tenantShopId!,
-          actorUserId: req.auth!.user._id,
-        }),
+        canHandleHomeDelivery
+          ? getEmployeeTemporaryAssignments({
+              shopId: req.tenantShopId!,
+              actorUserId: req.auth!.user._id,
+            })
+          : Promise.resolve({ items: [] }),
+        canHandleStorePickup
+          ? getEmployeeTodayPickupSummary({
+              shopId: req.tenantShopId!,
+              actorUserId: req.auth!.user._id,
+              date: todayIst,
+            })
+          : Promise.resolve(null),
       ])
-    : [[], { items: [] }];
+    : [[], { items: [] }, null];
 
   const temporaryAssignmentsUpcoming = tempCoverageResult.items;
   const temporaryAssignmentsTodayCount = temporaryAssignmentsUpcoming.filter(
@@ -170,10 +209,12 @@ export async function getEmployeeDashboard(
   sendSuccess(res, {
     employee: req.auth!.user.toJSON(),
     employeeProfile: normalizedProfile,
+    operationalResponsibility,
     assignedRoutes,
     assignedActiveCustomerCount,
     assignedPausedCustomerCount,
     todayDeliverySummary,
+    todayPickupSummary,
     ownUpcomingLeaves: ownUpcomingLeaves.map((l) => ({
       _id: String(l._id),
       startDate: l.startDate,
@@ -187,12 +228,15 @@ export async function getEmployeeDashboard(
     temporaryAssignmentsUpcoming,
     shop,
     operationsAvailable: Boolean(req.subscriptionState?.canMutateBusinessData),
+    deliveryAccessAvailable: canHandleHomeDelivery,
+    pickupAccessAvailable: canHandleStorePickup,
     paymentCollectionAvailable: Boolean(
       allowEmployeePaymentCollection &&
         normalizedProfile?.permissions.canCollectPayment &&
         req.subscriptionState?.canMutateBusinessData
     ),
-    deliveryModuleStatus: 'ACTIVE',
+    deliveryModuleStatus: canHandleHomeDelivery ? 'ACTIVE' : 'RESTRICTED',
+    pickupModuleStatus: canHandleStorePickup ? 'ACTIVE' : 'RESTRICTED',
   });
 }
 
@@ -646,5 +690,31 @@ export async function getEmployeeTemporaryAssignmentsHandler(
   });
   sendSuccess(res, result);
 }
+
+/**
+ * Phase 8.13.1 foundation endpoint guarded by requireStorePickupAccess().
+ * Returns only the authenticated employee's tenant-scoped pickup capabilities
+ * with zero pricing, invoice, or financial data. Actual pickup queue and
+ * confirmation workflows will be mounted alongside this route in Phase 8.13.2.
+ */
+export async function getEmployeePickupCapabilitiesHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const ctx = req.employeeContext!;
+  sendSuccess(res, {
+    shopId: String(ctx.shopId),
+    employeeProfileId: String(ctx.profileId),
+    employeeCode: ctx.employeeCode,
+    employeeName: ctx.fullName,
+    operationalResponsibility: ctx.responsibility,
+    permissions: extractStorePickupPermissions(ctx.permissions),
+    operationsAvailable: Boolean(req.subscriptionState?.canMutateBusinessData),
+    invoiceLockEnforced: true,
+    auditActions: Object.values(PICKUP_AUDIT_ACTIONS),
+    pickupModuleStatus: 'ACTIVE',
+  });
+}
+
 
 

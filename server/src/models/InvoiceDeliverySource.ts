@@ -1,11 +1,15 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
   DELIVERY_ITEM_SOURCE_TYPES,
+  FULFILMENT_MODES,
   INVOICE_DELIVERY_SOURCE_STATUS,
+  PICKUP_ITEM_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
   SUBSCRIPTION_PRICING_MODES,
   type DeliveryItemSourceType,
+  type FulfilmentMode,
   type InvoiceDeliverySourceStatus,
+  type PickupItemStatus,
   type SubscriptionDeliveryShift,
   type SubscriptionPricingMode,
 } from '../constants/domain.ts';
@@ -22,6 +26,9 @@ export interface IInvoiceDeliverySource extends Document {
   deliveryDate: string; // YYYY-MM-DD
   deliveryShift: SubscriptionDeliveryShift;
   sourceType: DeliveryItemSourceType;
+  fulfilmentMode?: FulfilmentMode;
+  pickupStatusSnapshot?: PickupItemStatus | null;
+  extraQuantityBase?: number;
   productId: Types.ObjectId;
   deliveredQuantityBase: number;
   ratePaise: number;
@@ -84,6 +91,25 @@ const invoiceDeliverySourceSchema = new Schema<IInvoiceDeliverySource>(
       type: String,
       enum: Object.values(DELIVERY_ITEM_SOURCE_TYPES),
       required: true,
+    },
+    fulfilmentMode: {
+      type: String,
+      enum: Object.values(FULFILMENT_MODES),
+      default: FULFILMENT_MODES.HOME_DELIVERY,
+    },
+    pickupStatusSnapshot: {
+      type: String,
+      enum: [...Object.values(PICKUP_ITEM_STATUS), null],
+      default: undefined,
+    },
+    extraQuantityBase: {
+      type: Number,
+      default: undefined,
+      min: 0,
+      validate: {
+        validator: (v: unknown) => v === undefined || Number.isInteger(v),
+        message: 'extraQuantityBase must be an integer.',
+      },
     },
     productId: {
       type: Schema.Types.ObjectId,

@@ -335,11 +335,29 @@ export async function getShopDashboard(
     },
     phase4Summary: {
       todayDate: todayIst,
+      pickupEnabled: Boolean(
+        (shop as { storePickupSettings?: { enabled?: boolean } }).storePickupSettings
+          ?.enabled
+      ),
+      hasPickupActivity:
+        todayDeliverySummary.pickup.stops.total > 0 ||
+        todayDeliverySummary.pickup.items.total > 0,
       stops: todayDeliverySummary.stops,
       items: todayDeliverySummary.items,
+      pickup: todayDeliverySummary.pickup,
+      quantities: todayDeliverySummary.quantities,
       estimatedAmountPaiseTotal: todayDeliverySummary.estimatedAmountPaiseTotal,
       actualDeliveredAmountPaiseTotal:
         todayDeliverySummary.actualDeliveredAmountPaiseTotal,
+      storePickupEstimatedAmountPaiseTotal:
+        todayDeliverySummary.storePickupEstimatedAmountPaiseTotal,
+      storePickupActualCollectedAmountPaiseTotal:
+        todayDeliverySummary.storePickupActualCollectedAmountPaiseTotal,
+      combinedEstimatedAmountPaiseTotal:
+        todayDeliverySummary.combinedEstimatedAmountPaiseTotal,
+      combinedSupplyValuePaiseTotal:
+        todayDeliverySummary.combinedSupplyValuePaiseTotal,
+      productTotals: todayDeliverySummary.productTotals,
     },
     phase5Summary,
     phase6FinanceSummary,

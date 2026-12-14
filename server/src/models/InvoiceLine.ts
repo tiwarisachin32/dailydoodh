@@ -1,9 +1,11 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
+  FULFILMENT_MODES,
   INVOICE_LINE_TYPES,
   PRODUCT_BASE_UNITS,
   PRODUCT_DISPLAY_UNITS,
   SUBSCRIPTION_PRICING_MODES,
+  type FulfilmentMode,
   type InvoiceLineType,
   type ProductBaseUnit,
   type ProductDisplayUnit,
@@ -15,6 +17,7 @@ export interface IInvoiceLine extends Document {
   shopId: Types.ObjectId;
   invoiceId: Types.ObjectId;
   lineType: InvoiceLineType;
+  fulfilmentMode?: FulfilmentMode;
   productId?: Types.ObjectId | null;
   productNameSnapshot?: string | null;
   productCodeSnapshot?: string | null;
@@ -47,6 +50,11 @@ const invoiceLineSchema = new Schema<IInvoiceLine>(
       type: String,
       enum: Object.values(INVOICE_LINE_TYPES),
       required: true,
+    },
+    fulfilmentMode: {
+      type: String,
+      enum: Object.values(FULFILMENT_MODES),
+      default: undefined,
     },
     productId: {
       type: Schema.Types.ObjectId,

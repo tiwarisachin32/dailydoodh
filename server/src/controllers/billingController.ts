@@ -112,6 +112,7 @@ export async function handleListInvoices(req: Request, res: Response) {
     customerId?: string;
     invoiceStatus?: string;
     paymentStatus?: string;
+    fulfilmentMode?: 'ALL' | 'HOME_DELIVERY' | 'STORE_PICKUP';
     overdueOnly?: string;
     search?: string;
     page?: number;
@@ -123,6 +124,7 @@ export async function handleListInvoices(req: Request, res: Response) {
     customerId: q.customerId,
     invoiceStatus: q.invoiceStatus,
     paymentStatus: q.paymentStatus,
+    fulfilmentMode: q.fulfilmentMode,
     overdueOnly: q.overdueOnly === 'true',
     search: q.search,
     page: q.page ? Number(q.page) : undefined,
@@ -142,6 +144,7 @@ export async function handleExportInvoicesCsv(req: Request, res: Response) {
     customerId?: string;
     invoiceStatus?: string;
     paymentStatus?: string;
+    fulfilmentMode?: 'ALL' | 'HOME_DELIVERY' | 'STORE_PICKUP';
     overdueOnly?: string;
     search?: string;
   }>(req);
@@ -151,6 +154,7 @@ export async function handleExportInvoicesCsv(req: Request, res: Response) {
     customerId: q.customerId,
     invoiceStatus: q.invoiceStatus,
     paymentStatus: q.paymentStatus,
+    fulfilmentMode: q.fulfilmentMode,
     overdueOnly: q.overdueOnly === 'true',
     search: q.search,
     page: 1,

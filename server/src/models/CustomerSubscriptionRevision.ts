@@ -4,14 +4,17 @@ import {
   MAX_PRODUCT_PRICE_PAISE,
   SUBSCRIPTION_DELIVERY_SHIFTS,
   SUBSCRIPTION_FREQUENCIES,
+  SUBSCRIPTION_FULFILMENT_MODES,
   SUBSCRIPTION_PRICING_MODES,
   WEEKDAYS,
   type CustomerSubscriptionStatus,
   type SubscriptionDeliveryShift,
   type SubscriptionFrequency,
+  type SubscriptionFulfilmentMode,
   type SubscriptionPricingMode,
   type WeekdayName,
 } from '../constants/domain.ts';
+import type { HybridFulfilmentSchedule } from '../utils/fulfilmentResolver.ts';
 
 export interface ICustomerSubscriptionRevision extends Document {
   _id: Types.ObjectId;
@@ -29,6 +32,8 @@ export interface ICustomerSubscriptionRevision extends Document {
   intervalDays?: number | null;
   recurrenceAnchorDate: string; // YYYY-MM-DD (Asia/Kolkata)
   deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode: SubscriptionFulfilmentMode;
+  hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
   pricingMode: SubscriptionPricingMode;
   fixedPricePaise?: number | null;
   fixedPricingQuantityBase?: number | null;
@@ -122,6 +127,17 @@ const customerSubscriptionRevisionSchema =
         type: String,
         enum: Object.values(SUBSCRIPTION_DELIVERY_SHIFTS),
         required: true,
+      },
+      fulfilmentMode: {
+        type: String,
+        enum: Object.values(SUBSCRIPTION_FULFILMENT_MODES),
+        default: SUBSCRIPTION_FULFILMENT_MODES.HOME_DELIVERY,
+        required: true,
+      },
+      hybridFulfilmentSchedule: {
+        type: Schema.Types.Mixed,
+        required: false,
+        default: undefined,
       },
       pricingMode: {
         type: String,

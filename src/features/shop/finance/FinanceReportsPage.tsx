@@ -16,9 +16,11 @@ import { useAuth } from '../../../hooks/useAuth';
 import { AppShell } from '../../../layouts/AppShell';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
+import type { ReportFulfilmentModeFilter } from '../../../types/api';
 import {
   formatPaiseToInr,
   formatPaymentMethodLabel,
+  formatQuantityWithUnit,
   getCurrentIstMonth,
   getPreviousIstMonth,
   getTodayIstIsoDate,
@@ -34,6 +36,7 @@ import {
 
 type ReportTab =
   | 'billing'
+  | 'fulfilment-operations'
   | 'outstanding-dues'
   | 'collections'
   | 'advances'
@@ -45,6 +48,7 @@ type ReportTab =
 
 const TAB_KEYS: ReportTab[] = [
   'billing',
+  'fulfilment-operations',
   'outstanding-dues',
   'collections',
   'advances',
@@ -114,6 +118,14 @@ export function FinanceReportsPage() {
   const [statementCustomer, setStatementCustomer] =
     useState<AccountStatementCustomerTarget | null>(null);
   const [unbilledMonth, setUnbilledMonth] = useState('');
+  const [billingFulfilmentMode, setBillingFulfilmentMode] =
+    useState<ReportFulfilmentModeFilter>('ALL');
+  const [unbilledFulfilmentMode, setUnbilledFulfilmentMode] =
+    useState<ReportFulfilmentModeFilter>('ALL');
+  const [opsFulfilmentMode, setOpsFulfilmentMode] =
+    useState<ReportFulfilmentModeFilter>('ALL');
+  const [opsShift, setOpsShift] = useState<'ALL' | 'MORNING' | 'EVENING'>('ALL');
+  const [opsSearch, setOpsSearch] = useState('');
   const [fromDate, setFromDate] = useState(`${currentMonth}-01`);
   const [toDate, setToDate] = useState(getTodayIstIsoDate());
 
@@ -124,9 +136,30 @@ export function FinanceReportsPage() {
   } | null>(null);
 
   const billingReportQuery = useQuery({
-    queryKey: ['report-billing', billingMonth],
-    queryFn: () => financeApi.getBillingReport(billingMonth),
+    queryKey: ['report-billing', billingMonth, billingFulfilmentMode],
+    queryFn: () =>
+      financeApi.getBillingReport(billingMonth, billingFulfilmentMode),
     enabled: tab === 'billing',
+  });
+
+  const opsReportQuery = useQuery({
+    queryKey: [
+      'report-fulfilment-operations',
+      fromDate,
+      toDate,
+      opsFulfilmentMode,
+      opsShift,
+      opsSearch,
+    ],
+    queryFn: () =>
+      financeApi.getFulfilmentOperationsReport({
+        fromDate,
+        toDate,
+        fulfilmentMode: opsFulfilmentMode,
+        shift: opsShift,
+        search: opsSearch.trim() || undefined,
+      }),
+    enabled: tab === 'fulfilment-operations',
   });
 
   const duesQuery = useQuery({
@@ -160,9 +193,12 @@ export function FinanceReportsPage() {
   });
 
   const unbilledQuery = useQuery({
-    queryKey: ['report-unbilled', unbilledMonth],
+    queryKey: ['report-unbilled', unbilledMonth, unbilledFulfilmentMode],
     queryFn: () =>
-      financeApi.getUnbilledDeliveriesReport(unbilledMonth || undefined),
+      financeApi.getUnbilledDeliveriesReport(
+        unbilledMonth || undefined,
+        unbilledFulfilmentMode
+      ),
     enabled: tab === 'unbilled',
   });
 
@@ -238,14 +274,55 @@ export function FinanceReportsPage() {
               <h2 className="text-base font-semibold text-slate-900">
                 {t('finance:expensesReports.reports.billing.heading')}
               </h2>
-              <input
-                type="month"
-                value={billingMonth}
-                onChange={(e) => {
-                  if (e.target.value) setBillingMonth(e.target.value);
-                }}
-                className="min-h-[38px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
-              />
+              <div className="flex flex-wrap gap-2">
+                <select
+                  aria-label={t(
+                    'finance:expensesReports.reports.fulfilmentFilterAria'
+                  )}
+                  value={billingFulfilmentMode}
+                  onChange={(e) =>
+                    setBillingFulfilmentMode(
+                      e.target.value as ReportFulfilmentModeFilter
+                    )
+                  }
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs font-medium bg-white"
+                >
+                  <option value="ALL">
+                    {t('finance:expensesReports.reports.fulfilmentModes.ALL')}
+                  </option>
+                  <option value="HOME_DELIVERY">
+                    {t(
+                      'finance:expensesReports.reports.fulfilmentModes.HOME_DELIVERY'
+                    )}
+                  </option>
+                  <option value="STORE_PICKUP">
+                    {t(
+                      'finance:expensesReports.reports.fulfilmentModes.STORE_PICKUP'
+                    )}
+                  </option>
+                </select>
+                <input
+                  type="month"
+                  value={billingMonth}
+                  onChange={(e) => {
+                    if (e.target.value) setBillingMonth(e.target.value);
+                  }}
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    void financeApi.exportBillingReportCsv(
+                      billingMonth,
+                      billingFulfilmentMode
+                    )
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>{t('finance:expensesReports.reports.exportCsv')}</span>
+                </button>
+              </div>
             </div>
 
             {billingReportQuery.isLoading && (
@@ -311,6 +388,77 @@ export function FinanceReportsPage() {
                   </div>
                 </div>
 
+                {billingReportQuery.data.fulfilmentBreakdown &&
+                  (billingReportQuery.data.fulfilmentBreakdown
+                    .storePickupSubtotalPaise > 0 ||
+                    billingReportQuery.data.fulfilmentBreakdown
+                      .storePickupInvoicesCount > 0 ||
+                    billingReportQuery.data.fulfilmentBreakdown
+                      .mixedInvoicesCount > 0) && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                      <p className="text-[11px] text-slate-500">
+                        {t(
+                          'finance:expensesReports.reports.billing.homeDeliverySubtotal'
+                        )}
+                      </p>
+                      <p className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
+                        {formatPaiseToInr(
+                          billingReportQuery.data.fulfilmentBreakdown
+                            .homeDeliverySubtotalPaise
+                        )}
+                      </p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        {t(
+                          'finance:expensesReports.reports.billing.invoicesCountSub',
+                          {
+                            count:
+                              billingReportQuery.data.fulfilmentBreakdown
+                                .homeDeliveryInvoicesCount,
+                          }
+                        )}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-3.5">
+                      <p className="text-[11px] text-slate-600">
+                        {t(
+                          'finance:expensesReports.reports.billing.storePickupSubtotal'
+                        )}
+                      </p>
+                      <p className="mt-1 font-mono text-base font-bold text-teal-800 tabular-nums">
+                        {formatPaiseToInr(
+                          billingReportQuery.data.fulfilmentBreakdown
+                            .storePickupSubtotalPaise
+                        )}
+                      </p>
+                      <p className="text-[11px] text-slate-600 tabular-nums">
+                        {t(
+                          'finance:expensesReports.reports.billing.pickupMixedCountSub',
+                          {
+                            pickup:
+                              billingReportQuery.data.fulfilmentBreakdown
+                                .storePickupInvoicesCount,
+                            mixed:
+                              billingReportQuery.data.fulfilmentBreakdown
+                                .mixedInvoicesCount,
+                          }
+                        )}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                      <p className="text-[11px] text-slate-500">
+                        {t(
+                          'finance:expensesReports.reports.billing.mixedInvoices'
+                        )}
+                      </p>
+                      <p className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
+                        {billingReportQuery.data.fulfilmentBreakdown
+                          .mixedInvoicesCount}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {billingReportQuery.data.items.length === 0 ? (
                   <EmptyState
                     title={t('finance:expensesReports.reports.billing.emptyTitle', {
@@ -330,6 +478,9 @@ export function FinanceReportsPage() {
                           </th>
                           <th className="px-3 py-2 font-semibold">
                             {t('finance:expensesReports.reports.billing.table.customer')}
+                          </th>
+                          <th className="px-3 py-2 font-semibold">
+                            {t('finance:expensesReports.reports.billing.table.fulfilment')}
                           </th>
                           <th className="px-3 py-2 font-semibold text-right">
                             {t('finance:expensesReports.reports.billing.table.total')}
@@ -351,6 +502,8 @@ export function FinanceReportsPage() {
                               : Number(inv.allocatedAmountPaise ?? 0) > 0
                               ? 'PARTIALLY_PAID'
                               : 'UNPAID');
+                          const composition =
+                            inv.fulfilmentComposition ?? 'HOME_DELIVERY';
                           return (
                             <tr key={inv._id}>
                               <td className="px-3 py-2 font-mono">
@@ -364,6 +517,20 @@ export function FinanceReportsPage() {
                               <td className="px-3 py-2">
                                 {inv.customerSnapshot?.fullName ??
                                   t('finance:expensesReports.reports.customerFallback')}
+                              </td>
+                              <td className="px-3 py-2 text-[11px] text-slate-700">
+                                <div>
+                                  {t(
+                                    `finance:expensesReports.reports.fulfilmentModes.${composition}`,
+                                    { defaultValue: composition }
+                                  )}
+                                </div>
+                                {(inv.storePickupItemCount ?? 0) > 0 && (
+                                  <div className="font-mono text-[10px] text-slate-500 tabular-nums">
+                                    {inv.homeDeliveryItemCount ?? 0}H /{' '}
+                                    {inv.storePickupItemCount ?? 0}P
+                                  </div>
+                                )}
                               </td>
                               <td className="px-3 py-2 text-right font-mono tabular-nums">
                                 {formatPaiseToInr(inv.invoiceTotalPaise)}
@@ -394,6 +561,633 @@ export function FinanceReportsPage() {
                   </div>
                 )}
               </>
+            )}
+          </section>
+        )}
+
+        {/* 1B. Fulfilment & Operations Report */}
+        {tab === 'fulfilment-operations' && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  {t('finance:expensesReports.reports.operations.heading')}
+                </h2>
+                <p className="text-xs text-slate-600">
+                  {t('finance:expensesReports.reports.operations.subtitle')}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="date"
+                  aria-label={t('finance:expensesReports.expenses.page.filters.fromDateAria')}
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
+                />
+                <input
+                  type="date"
+                  aria-label={t('finance:expensesReports.expenses.page.filters.toDateAria')}
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
+                />
+                <select
+                  aria-label={t('finance:expensesReports.reports.fulfilmentFilterAria')}
+                  value={opsFulfilmentMode}
+                  onChange={(e) =>
+                    setOpsFulfilmentMode(
+                      e.target.value as ReportFulfilmentModeFilter
+                    )
+                  }
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs font-medium bg-white"
+                >
+                  <option value="ALL">
+                    {t('finance:expensesReports.reports.fulfilmentModes.ALL')}
+                  </option>
+                  <option value="HOME_DELIVERY">
+                    {t('finance:expensesReports.reports.fulfilmentModes.HOME_DELIVERY')}
+                  </option>
+                  <option value="STORE_PICKUP">
+                    {t('finance:expensesReports.reports.fulfilmentModes.STORE_PICKUP')}
+                  </option>
+                </select>
+                <select
+                  aria-label={t('finance:expensesReports.reports.operations.shiftFilterAria')}
+                  value={opsShift}
+                  onChange={(e) =>
+                    setOpsShift(e.target.value as 'ALL' | 'MORNING' | 'EVENING')
+                  }
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs font-medium bg-white"
+                >
+                  <option value="ALL">
+                    {t('finance:expensesReports.reports.operations.shifts.ALL')}
+                  </option>
+                  <option value="MORNING">
+                    {t('finance:expensesReports.reports.operations.shifts.MORNING')}
+                  </option>
+                  <option value="EVENING">
+                    {t('finance:expensesReports.reports.operations.shifts.EVENING')}
+                  </option>
+                </select>
+                <input
+                  type="search"
+                  value={opsSearch}
+                  onChange={(e) => setOpsSearch(e.target.value)}
+                  placeholder={t(
+                    'finance:expensesReports.reports.operations.searchPlaceholder'
+                  )}
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    void financeApi.exportFulfilmentOperationsCsv({
+                      fromDate,
+                      toDate,
+                      fulfilmentMode: opsFulfilmentMode,
+                      shift: opsShift,
+                      search: opsSearch.trim() || undefined,
+                    })
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>{t('finance:expensesReports.reports.exportCsv')}</span>
+                </button>
+              </div>
+            </div>
+
+            {opsReportQuery.isLoading && (
+              <LoadingState
+                label={t('finance:expensesReports.reports.operations.loading')}
+              />
+            )}
+
+            {opsReportQuery.isError && (
+              <ReportErrorAlert
+                error={opsReportQuery.error}
+                fallbackMessage={t(
+                  'finance:expensesReports.reports.operations.loadError'
+                )}
+                onRetry={() => void opsReportQuery.refetch()}
+              />
+            )}
+
+            {opsReportQuery.data && (
+              <div className="space-y-6">
+                {/* Operational & Supply Value KPIs */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-3.5">
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.operations.homeSummaryCard')}
+                    </p>
+                    <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
+                      {opsReportQuery.data.summary.homeDeliveryDeliveredCount} /{' '}
+                      {opsReportQuery.data.summary.homeDeliveryScheduledCount}
+                    </p>
+                    <p className="text-[11px] text-slate-500 tabular-nums">
+                      {t('finance:expensesReports.reports.operations.homeSummarySub', {
+                        pending: opsReportQuery.data.summary.homeDeliveryPendingCount,
+                        notDeliv:
+                          opsReportQuery.data.summary.homeDeliveryNotDeliveredCount,
+                      })}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-teal-50/50 p-3.5">
+                    <p className="text-[11px] text-slate-600">
+                      {t('finance:expensesReports.reports.operations.pickupSummaryCard')}
+                    </p>
+                    <p className="mt-1 font-mono text-lg font-bold text-teal-800 tabular-nums">
+                      {opsReportQuery.data.summary.pickupCollectedCount +
+                        opsReportQuery.data.summary.pickupPartiallyCollectedCount}{' '}
+                      / {opsReportQuery.data.summary.pickupScheduledCount}
+                    </p>
+                    <p className="text-[11px] text-slate-600 tabular-nums">
+                      {t('finance:expensesReports.reports.operations.pickupSummarySub', {
+                        partial:
+                          opsReportQuery.data.summary.pickupPartiallyCollectedCount,
+                        pending: opsReportQuery.data.summary.pickupPendingCount,
+                        notColl: opsReportQuery.data.summary.pickupNotCollectedCount,
+                      })}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3.5">
+                    <p className="text-[11px] text-slate-500">
+                      {t('finance:expensesReports.reports.operations.supplyValueCard')}
+                    </p>
+                    <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
+                      {formatPaiseToInr(
+                        opsReportQuery.data.summary.combinedMilkSupplyValuePaise
+                      )}
+                    </p>
+                    <p className="text-[11px] text-slate-500 tabular-nums">
+                      {t('finance:expensesReports.reports.operations.supplyValueSub', {
+                        home: formatPaiseToInr(
+                          opsReportQuery.data.summary.homeDeliverySupplyValuePaise
+                        ),
+                        pickup: formatPaiseToInr(
+                          opsReportQuery.data.summary.storePickupSupplyValuePaise
+                        ),
+                      })}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-amber-50/50 p-3.5">
+                    <p className="text-[11px] text-slate-600">
+                      {t('finance:expensesReports.reports.operations.subsModeCard')}
+                    </p>
+                    <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
+                      {
+                        opsReportQuery.data.subscriptionModes.totals
+                          .totalActiveOrPaused
+                      }
+                    </p>
+                    <p className="text-[11px] text-slate-600 tabular-nums">
+                      {t('finance:expensesReports.reports.operations.subsModeSub', {
+                        home:
+                          opsReportQuery.data.subscriptionModes.totals
+                            .homeDeliveryCount,
+                        pickup:
+                          opsReportQuery.data.subscriptionModes.totals
+                            .storePickupCount,
+                        hybrid:
+                          opsReportQuery.data.subscriptionModes.totals.hybridCount,
+                      })}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Product Consumption Breakdown */}
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {t(
+                      'finance:expensesReports.reports.operations.productConsumptionTitle'
+                    )}
+                  </h3>
+                  {opsReportQuery.data.productConsumption.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      {t('finance:expensesReports.reports.operations.noRecords')}
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.product'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.scheduled'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.homeDelivered'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.pickupCollected'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.combinedActual'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.extraIncluded'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.uncollectedCancelled'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold text-right">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.supplyValue'
+                              )}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {opsReportQuery.data.productConsumption.map((p) => (
+                            <tr key={p.productId}>
+                              <td className="px-3 py-2 font-medium text-slate-900">
+                                {p.productName}
+                              </td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {formatQuantityWithUnit(
+                                  p.scheduledQuantityBase,
+                                  p.baseUnit,
+                                  p.displayUnit
+                                )}
+                              </td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {formatQuantityWithUnit(
+                                  p.homeDeliveredQuantityBase,
+                                  p.baseUnit,
+                                  p.displayUnit
+                                )}
+                              </td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {formatQuantityWithUnit(
+                                  p.pickupCollectedQuantityBase,
+                                  p.baseUnit,
+                                  p.displayUnit
+                                )}
+                              </td>
+                              <td className="px-3 py-2 font-mono font-semibold text-emerald-800 tabular-nums">
+                                {formatQuantityWithUnit(
+                                  p.combinedActualQuantityBase,
+                                  p.baseUnit,
+                                  p.displayUnit
+                                )}
+                              </td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {p.extraIncludedQuantityBase > 0
+                                  ? formatQuantityWithUnit(
+                                      p.extraIncludedQuantityBase,
+                                      p.baseUnit,
+                                      p.displayUnit
+                                    )
+                                  : '—'}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-[11px] tabular-nums">
+                                {formatQuantityWithUnit(
+                                  p.notDeliveredQuantityBase +
+                                    p.notCollectedQuantityBase,
+                                  p.baseUnit,
+                                  p.displayUnit
+                                )}{' '}
+                                /{' '}
+                                {formatQuantityWithUnit(
+                                  p.cancelledQuantityBase,
+                                  p.baseUnit,
+                                  p.displayUnit
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                                {formatPaiseToInr(p.supplyValuePaise)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Daily Operations Series */}
+                {opsReportQuery.data.dailySeries.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {t(
+                        'finance:expensesReports.reports.operations.dailySeriesTitle'
+                      )}
+                    </h3>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2 font-semibold">
+                              {t('finance:expensesReports.reports.operations.cols.date')}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.homeCounts'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.pickupCounts'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.pendingExcCanc'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold text-right">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.supplyValue'
+                              )}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {opsReportQuery.data.dailySeries.map((day) => (
+                            <tr key={day.date}>
+                              <td className="px-3 py-2 font-mono">{day.date}</td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {day.homeDeliveryDeliveredCount} /{' '}
+                                {day.homeDeliveryScheduledCount}
+                              </td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {day.pickupCollectedCount +
+                                  day.pickupPartiallyCollectedCount}{' '}
+                                / {day.pickupScheduledCount} (
+                                {day.pickupPartiallyCollectedCount})
+                              </td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {day.pendingCount} /{' '}
+                                {day.notCollectedOrDeliveredCount} /{' '}
+                                {day.cancelledCount}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                                {formatPaiseToInr(day.supplyValuePaise)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {/* Employee Delivery & Pickup Activity (Non-Financial) */}
+                {opsReportQuery.data.employeeActivity.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {t(
+                        'finance:expensesReports.reports.operations.employeeActivityTitle'
+                      )}
+                    </h3>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.staff'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.responsibility'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.homeActivity'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.pickupActivity'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold text-right">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.totalActions'
+                              )}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {opsReportQuery.data.employeeActivity.map((emp) => (
+                            <tr key={emp.userId}>
+                              <td className="px-3 py-2">
+                                <span className="font-medium text-slate-900">
+                                  {emp.fullName}
+                                </span>{' '}
+                                <span className="font-mono text-[11px] text-slate-500">
+                                  ({emp.employeeCode})
+                                </span>
+                              </td>
+                              <td className="px-3 py-2 text-[11px] text-slate-700">
+                                {emp.operationalResponsibility.replace(/_/g, ' ')}
+                              </td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {emp.homeDeliveryCompletedCount} deliv ·{' '}
+                                {emp.homeDeliveryNotDeliveredCount} exc
+                              </td>
+                              <td className="px-3 py-2 font-mono tabular-nums">
+                                {emp.pickupCollectedCount} coll ·{' '}
+                                {emp.pickupPartiallyCollectedCount} part ·{' '}
+                                {emp.pickupNotCollectedCount} missed
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                                {emp.totalActionsCount}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {/* Pending & Uncollected Quantities */}
+                {opsReportQuery.data.pendingAndUncollected.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {t(
+                        'finance:expensesReports.reports.operations.pendingUncollectedTitle'
+                      )}
+                    </h3>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.unbilled.table.dateShift'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.unbilled.table.customer'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.unbilled.table.product'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.billing.table.fulfilment'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.billing.table.status'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold text-right">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.pendingQty'
+                              )}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {opsReportQuery.data.pendingAndUncollected
+                            .slice(0, 100)
+                            .map((row) => (
+                              <tr key={row.itemId}>
+                                <td className="px-3 py-2 font-mono">
+                                  {row.deliveryDate} ·{' '}
+                                  {t(`common:shifts.${row.deliveryShift}`, {
+                                    defaultValue: row.deliveryShift,
+                                  })}
+                                </td>
+                                <td className="px-3 py-2">
+                                  {row.customerName}{' '}
+                                  <span className="font-mono text-[11px] text-slate-500">
+                                    ({row.customerCode})
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2">{row.productName}</td>
+                                <td className="px-3 py-2 text-[11px]">
+                                  {t(
+                                    `finance:expensesReports.reports.fulfilmentModes.${row.fulfilmentMode}`,
+                                    { defaultValue: row.fulfilmentMode }
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-[11px]">
+                                  {row.pickupStatus ?? row.status}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                                  {formatQuantityWithUnit(
+                                    row.uncollectedOrPendingQuantityBase,
+                                    row.baseUnit,
+                                    row.displayUnit
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {/* Customer Subscriptions by Fulfilment Mode */}
+                {opsReportQuery.data.subscriptionModes.items.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {t(
+                        'finance:expensesReports.reports.operations.subscriptionModesTitle'
+                      )}
+                    </h3>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.unbilled.table.customer'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.unbilled.table.product'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.operations.cols.qtyShift'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.billing.table.fulfilment'
+                              )}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t(
+                                'finance:expensesReports.reports.billing.table.status'
+                              )}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {opsReportQuery.data.subscriptionModes.items
+                            .slice(0, 100)
+                            .map((sub) => (
+                              <tr key={sub.subscriptionId}>
+                                <td className="px-3 py-2">
+                                  {sub.customerName}{' '}
+                                  <span className="font-mono text-[11px] text-slate-500">
+                                    ({sub.customerCode})
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2">{sub.productName}</td>
+                                <td className="px-3 py-2 font-mono tabular-nums">
+                                  {formatQuantityWithUnit(
+                                    sub.quantityBase,
+                                    sub.baseUnit,
+                                    sub.displayUnit
+                                  )}{' '}
+                                  ·{' '}
+                                  {t(`common:shifts.${sub.deliveryShift}`, {
+                                    defaultValue: sub.deliveryShift,
+                                  })}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-[11px]">
+                                  {sub.fulfilmentMode}
+                                  {sub.hybridDefaultMode
+                                    ? ` (${sub.hybridDefaultMode})`
+                                    : ''}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-[11px]">
+                                  {sub.status}
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </section>
         )}
@@ -1148,7 +1942,7 @@ export function FinanceReportsPage() {
           </section>
         )}
 
-        {/* 7. Unbilled Deliveries */}
+        {/* 7. Unbilled Deliveries & Pickups */}
         {tab === 'unbilled' && (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1156,6 +1950,32 @@ export function FinanceReportsPage() {
                 {t('finance:expensesReports.reports.unbilled.heading')}
               </h2>
               <div className="flex flex-wrap gap-2">
+                <select
+                  aria-label={t(
+                    'finance:expensesReports.reports.fulfilmentFilterAria'
+                  )}
+                  value={unbilledFulfilmentMode}
+                  onChange={(e) =>
+                    setUnbilledFulfilmentMode(
+                      e.target.value as ReportFulfilmentModeFilter
+                    )
+                  }
+                  className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs font-medium bg-white"
+                >
+                  <option value="ALL">
+                    {t('finance:expensesReports.reports.fulfilmentModes.ALL')}
+                  </option>
+                  <option value="HOME_DELIVERY">
+                    {t(
+                      'finance:expensesReports.reports.fulfilmentModes.HOME_DELIVERY'
+                    )}
+                  </option>
+                  <option value="STORE_PICKUP">
+                    {t(
+                      'finance:expensesReports.reports.fulfilmentModes.STORE_PICKUP'
+                    )}
+                  </option>
+                </select>
                 <input
                   type="month"
                   value={unbilledMonth}
@@ -1166,7 +1986,8 @@ export function FinanceReportsPage() {
                   type="button"
                   onClick={() =>
                     void financeApi.exportUnbilledDeliveriesCsv(
-                      unbilledMonth || undefined
+                      unbilledMonth || undefined,
+                      unbilledFulfilmentMode
                     )
                   }
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
@@ -1241,6 +2062,21 @@ export function FinanceReportsPage() {
                         unbilledQuery.data.summary.totalUnbilledPaise
                       )}
                     </p>
+                    {(unbilledQuery.data.summary.storePickupCount ?? 0) > 0 && (
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        {t(
+                          'finance:expensesReports.reports.unbilled.fulfilmentSplit',
+                          {
+                            home: formatPaiseToInr(
+                              unbilledQuery.data.summary.homeDeliveryPaise ?? 0
+                            ),
+                            pickup: formatPaiseToInr(
+                              unbilledQuery.data.summary.storePickupPaise ?? 0
+                            ),
+                          }
+                        )}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1265,6 +2101,11 @@ export function FinanceReportsPage() {
                         </th>
                         <th className="px-3 py-2 font-semibold">
                           {t(
+                            'finance:expensesReports.reports.billing.table.fulfilment'
+                          )}
+                        </th>
+                        <th className="px-3 py-2 font-semibold">
+                          {t(
                             'finance:expensesReports.reports.unbilled.table.cutover'
                           )}
                         </th>
@@ -1276,35 +2117,44 @@ export function FinanceReportsPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {unbilledQuery.data.items.slice(0, 100).map((it) => (
-                        <tr key={it._id}>
-                          <td className="px-3 py-2 font-mono">
-                            {it.deliveryDate} ·{' '}
-                            {t(`common:shifts.${it.deliveryShift}`, {
-                              defaultValue: it.deliveryShift,
-                            })}
-                          </td>
-                          <td className="px-3 py-2">
-                            {it.customer?.fullName ??
-                              t(
-                                'finance:expensesReports.reports.customerFallback'
-                              )}
-                          </td>
-                          <td className="px-3 py-2">{it.productNameSnapshot}</td>
-                          <td className="px-3 py-2">
-                            {it.isPreCutover
-                              ? t(
-                                  'finance:expensesReports.reports.unbilled.preCutoverBadge'
-                                )
-                              : t(
-                                  'finance:expensesReports.reports.unbilled.billableBadge'
+                      {unbilledQuery.data.items.slice(0, 100).map((it) => {
+                        const mode = it.fulfilmentMode ?? 'HOME_DELIVERY';
+                        return (
+                          <tr key={it._id}>
+                            <td className="px-3 py-2 font-mono">
+                              {it.deliveryDate} ·{' '}
+                              {t(`common:shifts.${it.deliveryShift}`, {
+                                defaultValue: it.deliveryShift,
+                              })}
+                            </td>
+                            <td className="px-3 py-2">
+                              {it.customer?.fullName ??
+                                t(
+                                  'finance:expensesReports.reports.customerFallback'
                                 )}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
-                            {formatPaiseToInr(it.actualAmountPaise)}
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td className="px-3 py-2">{it.productNameSnapshot}</td>
+                            <td className="px-3 py-2 text-[11px] text-slate-700">
+                              {t(
+                                `finance:expensesReports.reports.fulfilmentModes.${mode}`,
+                                { defaultValue: mode }
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              {it.isPreCutover
+                                ? t(
+                                    'finance:expensesReports.reports.unbilled.preCutoverBadge'
+                                  )
+                                : t(
+                                    'finance:expensesReports.reports.unbilled.billableBadge'
+                                  )}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                              {formatPaiseToInr(it.actualAmountPaise)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

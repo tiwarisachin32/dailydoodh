@@ -419,6 +419,19 @@ const invoicesEn = {
     postSupplemental: 'Post Supplemental Invoice',
     postRegular: 'Finalize & Post Invoice',
   },
+  fulfilment: {
+    summaryTitle: 'Fulfilment Summary',
+    homeDelivery: 'Home Delivery',
+    storePickup: 'Store Pickup',
+    homeDeliverySubtotal: 'Home Delivery Subtotal',
+    storePickupSubtotal: 'Store Pickup Subtotal',
+    combinedSubtotal: 'Combined Subtotal',
+    pickupItemsSub: '{{count}} pickup item(s)',
+    mixedLabel: 'Mixed: Home Delivery & Store Pickup',
+    includesExtra: 'incl. {{qty}} extra',
+    modeCol: 'Mode',
+    openDailyPickupsLink: 'Open Daily Pickups',
+  },
 } as const;
 
 export default invoicesEn;

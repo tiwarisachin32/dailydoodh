@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Edit3,
   History,
   PauseCircle,
@@ -33,6 +34,7 @@ import {
 import { CustomerMonthlyCalendarPanel } from './CustomerMonthlyCalendarPanel';
 import { SubscriptionFormModal } from './SubscriptionFormModal';
 import { SubscriptionHistoryModal } from './SubscriptionHistoryModal';
+import { TemporaryFulfilmentModal } from './TemporaryFulfilmentModal';
 
 interface CustomerSubscriptionsTabProps {
   customer: CustomerRecord;
@@ -59,6 +61,10 @@ export function CustomerSubscriptionsTab({
   );
   const [historySub, setHistorySub] =
     useState<CustomerSubscriptionRecord | null>(null);
+  const [tempSwitchState, setTempSwitchState] = useState<{
+    open: boolean;
+    subscription: CustomerSubscriptionRecord | null;
+  }>({ open: false, subscription: null });
   const [statusAction, setStatusAction] = useState<StatusActionState | null>(
     null
   );
@@ -181,14 +187,26 @@ export function CustomerSubscriptionsTab({
           </p>
         </div>
         {!isReadOnly && customer.status !== 'INACTIVE' && (
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>{t('shop:subscriptions.tab.addSubscription')}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setTempSwitchState({ open: true, subscription: null })
+              }
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+              <span>{t('shop:subscriptions.fulfilment.tempSwitchButton')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('shop:subscriptions.tab.addSubscription')}</span>
+            </button>
+          </div>
         )}
       </section>
 
@@ -380,6 +398,21 @@ export function CustomerSubscriptionsTab({
                       {sub.status === 'ACTIVE' && (
                         <button
                           type="button"
+                          onClick={() =>
+                            setTempSwitchState({ open: true, subscription: sub })
+                          }
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <ArrowLeftRight className="h-3.5 w-3.5" />
+                          <span>
+                            {t('shop:subscriptions.fulfilment.tempSwitchShort')}
+                          </span>
+                        </button>
+                      )}
+
+                      {sub.status === 'ACTIVE' && (
+                        <button
+                          type="button"
                           onClick={() => openStatusAction(sub, 'PAUSED')}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 cursor-pointer"
                         >
@@ -418,6 +451,17 @@ export function CustomerSubscriptionsTab({
 
       {/* Read-Only Monthly Preview Calendar */}
       <CustomerMonthlyCalendarPanel customerId={customer._id} products={products} />
+
+      {tempSwitchState.open && (
+        <TemporaryFulfilmentModal
+          customer={customer}
+          subscriptions={subsQuery.data?.items ?? []}
+          initialSubscription={tempSwitchState.subscription}
+          onClose={() =>
+            setTempSwitchState({ open: false, subscription: null })
+          }
+        />
+      )}
 
       {addOpen && (
         <SubscriptionFormModal

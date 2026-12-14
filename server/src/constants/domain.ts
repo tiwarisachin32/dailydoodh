@@ -69,7 +69,17 @@ export const EMPLOYEE_PROFILE_STATUS = {
 export type EmployeeProfileStatus =
   (typeof EMPLOYEE_PROFILE_STATUS)[keyof typeof EMPLOYEE_PROFILE_STATUS];
 
+export const EMPLOYEE_RESPONSIBILITY_MODES = {
+  HOME_DELIVERY_ONLY: 'HOME_DELIVERY_ONLY',
+  STORE_PICKUP_ONLY: 'STORE_PICKUP_ONLY',
+  HOME_DELIVERY_AND_STORE_PICKUP: 'HOME_DELIVERY_AND_STORE_PICKUP',
+} as const;
+
+export type EmployeeResponsibilityMode =
+  (typeof EMPLOYEE_RESPONSIBILITY_MODES)[keyof typeof EMPLOYEE_RESPONSIBILITY_MODES];
+
 export const EMPLOYEE_DEFAULT_PERMISSIONS = {
+  canHandleHomeDelivery: true,
   canViewAssignedCustomers: true,
   canMarkDelivery: true,
   canUpdateDeliveredQuantity: false,
@@ -79,7 +89,100 @@ export const EMPLOYEE_DEFAULT_PERMISSIONS = {
   canAddExtraDeliveryItems: false,
   canUndoOwnDelivery: false,
   canBulkMarkDelivery: false,
+  canHandleStorePickup: false,
+  canViewPickupQueue: false,
+  canConfirmStorePickup: false,
+  canAdjustPickupQuantity: false,
+  canAddExtraPickupItems: false,
+  canMarkPickupNotCollected: false,
 } as const;
+
+export const HOME_DELIVERY_PERMISSION_KEYS = [
+  'canViewAssignedCustomers',
+  'canMarkDelivery',
+  'canUpdateDeliveredQuantity',
+  'canRecordCustomerCancellation',
+  'canAddExtraDeliveryItems',
+  'canUndoOwnDelivery',
+  'canBulkMarkDelivery',
+] as const;
+
+export const STORE_PICKUP_PERMISSION_KEYS = [
+  'canViewPickupQueue',
+  'canConfirmStorePickup',
+  'canAdjustPickupQuantity',
+  'canAddExtraPickupItems',
+  'canMarkPickupNotCollected',
+] as const;
+
+export const EMPLOYEE_FINANCIAL_PERMISSION_KEYS = [
+  'canCollectPayment',
+  'canViewAssignedCustomerBalance',
+] as const;
+
+export const FULFILMENT_MODES = {
+  HOME_DELIVERY: 'HOME_DELIVERY',
+  STORE_PICKUP: 'STORE_PICKUP',
+} as const;
+
+export type FulfilmentMode =
+  (typeof FULFILMENT_MODES)[keyof typeof FULFILMENT_MODES];
+
+/**
+ * Subscription-level fulfilment modes. `HYBRID` is strictly a schedule rule
+ * on CustomerSubscription / CustomerSubscriptionRevision and must NEVER be
+ * persisted as the concrete fulfilmentMode on a DeliveryItem.
+ */
+export const SUBSCRIPTION_FULFILMENT_MODES = {
+  HOME_DELIVERY: 'HOME_DELIVERY',
+  STORE_PICKUP: 'STORE_PICKUP',
+  HYBRID: 'HYBRID',
+} as const;
+
+export type SubscriptionFulfilmentMode =
+  (typeof SUBSCRIPTION_FULFILMENT_MODES)[keyof typeof SUBSCRIPTION_FULFILMENT_MODES];
+
+export const PICKUP_ITEM_STATUS = {
+  PENDING: 'PENDING',
+  COLLECTED: 'COLLECTED',
+  PARTIALLY_COLLECTED: 'PARTIALLY_COLLECTED',
+  NOT_COLLECTED: 'NOT_COLLECTED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type PickupItemStatus =
+  (typeof PICKUP_ITEM_STATUS)[keyof typeof PICKUP_ITEM_STATUS];
+
+export const PICKUP_STOP_STATUS = {
+  PENDING: 'PENDING',
+  COLLECTED: 'COLLECTED',
+  PARTIALLY_COLLECTED: 'PARTIALLY_COLLECTED',
+  NOT_COLLECTED: 'NOT_COLLECTED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type PickupStopStatus =
+  (typeof PICKUP_STOP_STATUS)[keyof typeof PICKUP_STOP_STATUS];
+
+/**
+ * Canonical store pickup audit actions shared by Phase 8.13.1 permissions
+ * and Phase 8.13.2 daily store pickup operations.
+ */
+export const PICKUP_AUDIT_ACTIONS = {
+  PICKUP_GENERATED: 'PICKUP_GENERATED',
+  PICKUP_CONFIRMED: 'PICKUP_CONFIRMED',
+  PICKUP_QUANTITY_ADJUSTED: 'PICKUP_QUANTITY_ADJUSTED',
+  PICKUP_EXTRA_ADDED: 'PICKUP_EXTRA_ADDED',
+  PICKUP_MARKED_NOT_COLLECTED: 'PICKUP_MARKED_NOT_COLLECTED',
+  PICKUP_CANCELLED: 'PICKUP_CANCELLED',
+  PICKUP_UNDONE: 'PICKUP_UNDONE',
+  FULFILMENT_SWITCHED: 'FULFILMENT_SWITCHED',
+} as const;
+
+export type PickupAuditAction =
+  (typeof PICKUP_AUDIT_ACTIONS)[keyof typeof PICKUP_AUDIT_ACTIONS];
+
+export const STORE_PICKUP_BILLING_INTEGRATION_READY = true;
 
 export const OPENING_BALANCE_TYPES = {
   NONE: 'NONE',
@@ -379,6 +482,14 @@ export const DELIVERY_EVENT_TYPES = {
   DELIVERY_UNDONE: 'DELIVERY_UNDONE',
   DELIVERY_CORRECTED: 'DELIVERY_CORRECTED',
   BULK_DELIVERY_COMPLETED: 'BULK_DELIVERY_COMPLETED',
+  PICKUP_GENERATED: 'PICKUP_GENERATED',
+  PICKUP_CONFIRMED: 'PICKUP_CONFIRMED',
+  PICKUP_QUANTITY_ADJUSTED: 'PICKUP_QUANTITY_ADJUSTED',
+  PICKUP_EXTRA_ADDED: 'PICKUP_EXTRA_ADDED',
+  PICKUP_MARKED_NOT_COLLECTED: 'PICKUP_MARKED_NOT_COLLECTED',
+  PICKUP_CANCELLED: 'PICKUP_CANCELLED',
+  PICKUP_UNDONE: 'PICKUP_UNDONE',
+  FULFILMENT_SWITCHED: 'FULFILMENT_SWITCHED',
 } as const;
 
 export type DeliveryEventType =
@@ -396,6 +507,7 @@ export const CUSTOMER_DELIVERY_EXCEPTION_TYPES = {
   SKIP_DELIVERY: 'SKIP_DELIVERY',
   QUANTITY_OVERRIDE: 'QUANTITY_OVERRIDE',
   EXTRA_REQUIREMENT: 'EXTRA_REQUIREMENT',
+  FULFILMENT_OVERRIDE: 'FULFILMENT_OVERRIDE',
 } as const;
 
 export type CustomerDeliveryExceptionType =
@@ -531,6 +643,10 @@ export const OPERATIONAL_EVENT_TYPES = {
   EXTRA_REQUIREMENT_UPDATED: 'EXTRA_REQUIREMENT_UPDATED',
   EXTRA_REQUIREMENT_CANCELLED: 'EXTRA_REQUIREMENT_CANCELLED',
   EXTRA_REQUIREMENT_ENDED_EARLY: 'EXTRA_REQUIREMENT_ENDED_EARLY',
+  FULFILMENT_OVERRIDE_CREATED: 'FULFILMENT_OVERRIDE_CREATED',
+  FULFILMENT_OVERRIDE_UPDATED: 'FULFILMENT_OVERRIDE_UPDATED',
+  FULFILMENT_OVERRIDE_CANCELLED: 'FULFILMENT_OVERRIDE_CANCELLED',
+  FULFILMENT_OVERRIDE_ENDED_EARLY: 'FULFILMENT_OVERRIDE_ENDED_EARLY',
   EMPLOYEE_LEAVE_CREATED: 'EMPLOYEE_LEAVE_CREATED',
   EMPLOYEE_LEAVE_UPDATED: 'EMPLOYEE_LEAVE_UPDATED',
   EMPLOYEE_LEAVE_CANCELLED: 'EMPLOYEE_LEAVE_CANCELLED',

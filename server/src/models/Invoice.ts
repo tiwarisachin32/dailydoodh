@@ -82,6 +82,10 @@ export interface IInvoice extends Document {
   deliveredCalendarDaysCount: number;
   deliveredVisitsCount: number;
   sourceDeliveryItemCount: number;
+  homeDeliveryItemCount?: number;
+  storePickupItemCount?: number;
+  homeDeliverySubtotalPaise?: number;
+  storePickupSubtotalPaise?: number;
   reissuedFromInvoiceId?: Types.ObjectId | null;
   supplementsInvoiceId?: Types.ObjectId | null;
   notes?: string | null;
@@ -256,6 +260,34 @@ const invoiceSchema = new Schema<IInvoice>(
       required: true,
       default: 0,
       min: 0,
+    },
+    homeDeliveryItemCount: {
+      type: Number,
+      default: undefined,
+      min: 0,
+    },
+    storePickupItemCount: {
+      type: Number,
+      default: undefined,
+      min: 0,
+    },
+    homeDeliverySubtotalPaise: {
+      type: Number,
+      default: undefined,
+      min: 0,
+      validate: {
+        validator: (v: unknown) => v === undefined || Number.isInteger(v),
+        message: 'homeDeliverySubtotalPaise must be an integer.',
+      },
+    },
+    storePickupSubtotalPaise: {
+      type: Number,
+      default: undefined,
+      min: 0,
+      validate: {
+        validator: (v: unknown) => v === undefined || Number.isInteger(v),
+        message: 'storePickupSubtotalPaise must be an integer.',
+      },
     },
     reissuedFromInvoiceId: {
       type: Schema.Types.ObjectId,

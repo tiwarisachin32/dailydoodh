@@ -6,7 +6,9 @@ import {
   DELIVERY_ITEM_SOURCE_TYPES,
   DELIVERY_ITEM_STATUS,
   DELIVERY_RATE_STATUS,
+  FULFILMENT_MODES,
   MAX_PRODUCT_PRICE_PAISE,
+  PICKUP_ITEM_STATUS,
   PRODUCT_BASE_UNITS,
   PRODUCT_DISPLAY_UNITS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
@@ -18,6 +20,8 @@ import {
   type DeliveryItemSourceType,
   type DeliveryItemStatus,
   type DeliveryRateStatus,
+  type FulfilmentMode,
+  type PickupItemStatus,
   type ProductBaseUnit,
   type ProductDisplayUnit,
   type SubscriptionDeliveryShift,
@@ -44,19 +48,25 @@ export interface IDeliveryItem extends Document {
   displayUnitSnapshot: ProductDisplayUnit;
   scheduledQuantityBase: number;
   deliveredQuantityBase: number;
+  extraQuantityBase: number;
   pricingModeSnapshot: SubscriptionPricingMode;
   pricePaiseSnapshot?: number | null;
   pricingQuantityBaseSnapshot: number;
   rateStatus: DeliveryRateStatus;
   estimatedAmountPaise?: number | null;
   actualAmountPaise: number;
+  fulfilmentMode: FulfilmentMode;
   status: DeliveryItemStatus;
+  pickupStatus?: PickupItemStatus | null;
+  previousPickupStatus?: PickupItemStatus | null;
   exceptionCode?: DeliveryExceptionReason | null;
   completionReason?: string | null;
   notes?: string | null;
   version: number;
   deliveredAt?: Date | null;
   deliveredBy?: Types.ObjectId | null;
+  collectedAt?: Date | null;
+  collectedBy?: Types.ObjectId | null;
   // Backward-compatible Phase 6 billing lock fields
   billingLockStatus: DeliveryBillingLockStatus;
   lockedInvoiceId?: Types.ObjectId | null;
@@ -171,6 +181,16 @@ const deliveryItemSchema = new Schema<IDeliveryItem>(
         message: 'deliveredQuantityBase must be an integer.',
       },
     },
+    extraQuantityBase: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isInteger,
+        message: 'extraQuantityBase must be an integer.',
+      },
+    },
     pricingModeSnapshot: {
       type: String,
       enum: Object.values(SUBSCRIPTION_PRICING_MODES),
@@ -223,11 +243,27 @@ const deliveryItemSchema = new Schema<IDeliveryItem>(
         message: 'actualAmountPaise must be an integer.',
       },
     },
+    fulfilmentMode: {
+      type: String,
+      enum: Object.values(FULFILMENT_MODES),
+      default: FULFILMENT_MODES.HOME_DELIVERY,
+      required: true,
+    },
     status: {
       type: String,
       enum: Object.values(DELIVERY_ITEM_STATUS),
       default: DELIVERY_ITEM_STATUS.PENDING,
       required: true,
+    },
+    pickupStatus: {
+      type: String,
+      enum: [...Object.values(PICKUP_ITEM_STATUS), null],
+      default: null,
+    },
+    previousPickupStatus: {
+      type: String,
+      enum: [...Object.values(PICKUP_ITEM_STATUS), null],
+      default: null,
     },
     exceptionCode: {
       type: String,
@@ -257,6 +293,15 @@ const deliveryItemSchema = new Schema<IDeliveryItem>(
       default: null,
     },
     deliveredBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    collectedAt: {
+      type: Date,
+      default: null,
+    },
+    collectedBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',
       default: null,
@@ -345,6 +390,12 @@ deliveryItemSchema.index({
   shopId: 1,
   deliveryDate: 1,
   cancelledByExceptionId: 1,
+});
+deliveryItemSchema.index({
+  shopId: 1,
+  fulfilmentMode: 1,
+  deliveryDate: 1,
+  deliveryShift: 1,
 });
 
 export const DeliveryItemModel =

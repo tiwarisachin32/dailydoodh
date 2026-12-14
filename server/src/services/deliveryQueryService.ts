@@ -9,7 +9,10 @@ import {
   DELIVERY_STOP_STATUS,
   DELIVERY_UNDO_WINDOW_MINUTES,
   EMPLOYEE_PROFILE_STATUS,
+  FULFILMENT_MODES,
   OPERATIONAL_EXCEPTION_STATUS,
+  PICKUP_ITEM_STATUS,
+  PICKUP_STOP_STATUS,
   PRODUCT_DISPLAY_UNITS,
   PRODUCT_STATUS,
   TEMPORARY_ASSIGNMENT_STATUS,
@@ -278,6 +281,14 @@ export async function listShopDeliveries(params: {
   const filter: Record<string, unknown> = {
     shopId: params.shopId,
     deliveryDate: date,
+    $and: [
+      {
+        $or: [
+          { fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP } },
+          { hasMixedFulfilment: true },
+        ],
+      },
+    ],
   };
 
   if (params.shift && params.shift !== 'ALL') {
@@ -341,6 +352,7 @@ export async function listShopDeliveries(params: {
       ? DeliveryItemModel.find({
           shopId: params.shopId,
           deliveryStopId: { $in: stopIds },
+          fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP },
         })
           .sort({ sourceType: 1, productNameSnapshot: 1, createdAt: 1 })
           .lean()
@@ -436,6 +448,7 @@ export async function getShopDeliveryDetail(params: {
     DeliveryItemModel.find({
       shopId: params.shopId,
       deliveryStopId: stop._id,
+      fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP },
     })
       .sort({ sourceType: 1, productNameSnapshot: 1, createdAt: 1 })
       .lean(),
@@ -511,17 +524,19 @@ export async function getShopDeliverySummary(params: {
 
   const [stops, items] = await Promise.all([
     DeliveryStopModel.find(stopFilter)
-      .select('status assignedEmployeeId')
+      .select(
+        'status fulfilmentMode hasMixedFulfilment pickupStatus assignedEmployeeId'
+      )
       .lean(),
     DeliveryItemModel.find(itemFilter)
       .select(
-        'productId productNameSnapshot baseUnitSnapshot displayUnitSnapshot sourceType status rateStatus scheduledQuantityBase deliveredQuantityBase estimatedAmountPaise actualAmountPaise'
+        'productId productNameSnapshot baseUnitSnapshot displayUnitSnapshot fulfilmentMode sourceType status pickupStatus rateStatus scheduledQuantityBase deliveredQuantityBase extraQuantityBase estimatedAmountPaise actualAmountPaise'
       )
       .lean(),
   ]);
 
   const stopCounts = {
-    total: stops.length,
+    total: 0,
     pending: 0,
     partiallyCompleted: 0,
     delivered: 0,
@@ -531,26 +546,70 @@ export async function getShopDeliverySummary(params: {
     unassignedPending: 0,
   };
 
-  for (const stop of stops) {
-    if (stop.status === DELIVERY_STOP_STATUS.PENDING) stopCounts.pending += 1;
-    else if (stop.status === DELIVERY_STOP_STATUS.PARTIALLY_COMPLETED)
-      stopCounts.partiallyCompleted += 1;
-    else if (stop.status === DELIVERY_STOP_STATUS.DELIVERED)
-      stopCounts.delivered += 1;
-    else if (stop.status === DELIVERY_STOP_STATUS.NOT_DELIVERED)
-      stopCounts.notDelivered += 1;
-    else if (stop.status === DELIVERY_STOP_STATUS.CANCELLED)
-      stopCounts.cancelled += 1;
-    else if (stop.status === DELIVERY_STOP_STATUS.COMPLETED_WITH_EXCEPTIONS)
-      stopCounts.completedWithExceptions += 1;
+  const pickupStopCounts = {
+    total: 0,
+    pending: 0,
+    partiallyCollected: 0,
+    collected: 0,
+    notCollected: 0,
+    cancelled: 0,
+  };
 
-    if (!stop.assignedEmployeeId && !isTerminalStopStatus(stop.status)) {
-      stopCounts.unassignedPending += 1;
+  for (const stop of stops) {
+    const isHomeStop =
+      stop.fulfilmentMode !== FULFILMENT_MODES.STORE_PICKUP ||
+      Boolean(stop.hasMixedFulfilment);
+    const isPickupStop =
+      stop.fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP ||
+      Boolean(stop.hasMixedFulfilment);
+
+    if (isHomeStop) {
+      stopCounts.total += 1;
+      if (stop.status === DELIVERY_STOP_STATUS.PENDING) stopCounts.pending += 1;
+      else if (stop.status === DELIVERY_STOP_STATUS.PARTIALLY_COMPLETED)
+        stopCounts.partiallyCompleted += 1;
+      else if (stop.status === DELIVERY_STOP_STATUS.DELIVERED)
+        stopCounts.delivered += 1;
+      else if (stop.status === DELIVERY_STOP_STATUS.NOT_DELIVERED)
+        stopCounts.notDelivered += 1;
+      else if (stop.status === DELIVERY_STOP_STATUS.CANCELLED)
+        stopCounts.cancelled += 1;
+      else if (stop.status === DELIVERY_STOP_STATUS.COMPLETED_WITH_EXCEPTIONS)
+        stopCounts.completedWithExceptions += 1;
+
+      if (!stop.assignedEmployeeId && !isTerminalStopStatus(stop.status)) {
+        stopCounts.unassignedPending += 1;
+      }
+    }
+
+    if (isPickupStop) {
+      pickupStopCounts.total += 1;
+      const pStatus =
+        stop.pickupStatus ??
+        (stop.status === DELIVERY_STOP_STATUS.DELIVERED
+          ? PICKUP_STOP_STATUS.COLLECTED
+          : stop.status === DELIVERY_STOP_STATUS.PARTIALLY_COMPLETED ||
+              stop.status === DELIVERY_STOP_STATUS.COMPLETED_WITH_EXCEPTIONS
+            ? PICKUP_STOP_STATUS.PARTIALLY_COLLECTED
+            : stop.status === DELIVERY_STOP_STATUS.NOT_DELIVERED
+              ? PICKUP_STOP_STATUS.NOT_COLLECTED
+              : stop.status === DELIVERY_STOP_STATUS.CANCELLED
+                ? PICKUP_STOP_STATUS.CANCELLED
+                : PICKUP_STOP_STATUS.PENDING);
+      if (pStatus === PICKUP_STOP_STATUS.PENDING) pickupStopCounts.pending += 1;
+      else if (pStatus === PICKUP_STOP_STATUS.PARTIALLY_COLLECTED)
+        pickupStopCounts.partiallyCollected += 1;
+      else if (pStatus === PICKUP_STOP_STATUS.COLLECTED)
+        pickupStopCounts.collected += 1;
+      else if (pStatus === PICKUP_STOP_STATUS.NOT_COLLECTED)
+        pickupStopCounts.notCollected += 1;
+      else if (pStatus === PICKUP_STOP_STATUS.CANCELLED)
+        pickupStopCounts.cancelled += 1;
     }
   }
 
   const itemCounts = {
-    total: items.length,
+    total: 0,
     pending: 0,
     delivered: 0,
     notDelivered: 0,
@@ -559,8 +618,40 @@ export async function getShopDeliverySummary(params: {
     unresolvedRates: 0,
   };
 
+  const pickupItemCounts = {
+    total: 0,
+    pending: 0,
+    collected: 0,
+    partiallyCollected: 0,
+    notCollected: 0,
+    cancelled: 0,
+    extraOrders: 0,
+    unresolvedRates: 0,
+  };
+
+  const quantities = {
+    homeDeliveryScheduledBase: 0,
+    homeDeliveryActualBase: 0,
+    homeDeliveryExtraBase: 0,
+    homeDeliveryNotDeliveredBase: 0,
+    homeDeliveryCancelledBase: 0,
+    pickupScheduledBase: 0,
+    pickupActualBase: 0,
+    pickupExtraIncludedBase: 0,
+    pickupPartialShortfallBase: 0,
+    pickupNotCollectedBase: 0,
+    pickupCancelledBase: 0,
+    combinedScheduledBase: 0,
+    combinedActualBase: 0,
+    combinedExtraIncludedBase: 0,
+    combinedCancelledBase: 0,
+    combinedNotCollectedOrDeliveredBase: 0,
+  };
+
   let estimatedAmountPaiseTotal = 0;
   let actualDeliveredAmountPaiseTotal = 0;
+  let storePickupEstimatedAmountPaiseTotal = 0;
+  let storePickupActualCollectedAmountPaiseTotal = 0;
 
   const productAgg = new Map<
     string,
@@ -571,34 +662,21 @@ export async function getShopDeliverySummary(params: {
       displayUnit: ProductDisplayUnit;
       scheduledQuantityBase: number;
       deliveredQuantityBase: number;
+      pickupScheduledQuantityBase: number;
+      pickupCollectedQuantityBase: number;
+      combinedScheduledQuantityBase: number;
+      combinedActualQuantityBase: number;
+      extraQuantityBase: number;
+      notDeliveredQuantityBase: number;
+      notCollectedQuantityBase: number;
+      cancelledQuantityBase: number;
       estimatedAmountPaise: number;
       actualAmountPaise: number;
+      combinedSupplyValuePaise: number;
     }
   >();
 
   for (const item of items) {
-    if (item.status === DELIVERY_ITEM_STATUS.PENDING) itemCounts.pending += 1;
-    else if (item.status === DELIVERY_ITEM_STATUS.DELIVERED)
-      itemCounts.delivered += 1;
-    else if (item.status === DELIVERY_ITEM_STATUS.NOT_DELIVERED)
-      itemCounts.notDelivered += 1;
-    else if (item.status === DELIVERY_ITEM_STATUS.CANCELLED)
-      itemCounts.cancelled += 1;
-
-    if (item.sourceType === 'EXTRA_ORDER') itemCounts.extraOrders += 1;
-    if (item.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE)
-      itemCounts.unresolvedRates += 1;
-
-    const est = item.estimatedAmountPaise ?? 0;
-    const act =
-      item.status === DELIVERY_ITEM_STATUS.DELIVERED
-        ? item.actualAmountPaise
-        : 0;
-    if (item.status !== DELIVERY_ITEM_STATUS.CANCELLED) {
-      estimatedAmountPaiseTotal += est;
-    }
-    actualDeliveredAmountPaiseTotal += act;
-
     const pk = String(item.productId);
     const existing = productAgg.get(pk) ?? {
       productId: pk,
@@ -607,17 +685,149 @@ export async function getShopDeliverySummary(params: {
       displayUnit: item.displayUnitSnapshot ?? PRODUCT_DISPLAY_UNITS.LITRE,
       scheduledQuantityBase: 0,
       deliveredQuantityBase: 0,
+      pickupScheduledQuantityBase: 0,
+      pickupCollectedQuantityBase: 0,
+      combinedScheduledQuantityBase: 0,
+      combinedActualQuantityBase: 0,
+      extraQuantityBase: 0,
+      notDeliveredQuantityBase: 0,
+      notCollectedQuantityBase: 0,
+      cancelledQuantityBase: 0,
       estimatedAmountPaise: 0,
       actualAmountPaise: 0,
+      combinedSupplyValuePaise: 0,
     };
-    if (item.status !== DELIVERY_ITEM_STATUS.CANCELLED) {
-      existing.scheduledQuantityBase += item.scheduledQuantityBase;
-      existing.estimatedAmountPaise += est;
+
+    const isPickupItem = item.fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP;
+    const est = item.estimatedAmountPaise ?? 0;
+    const isCompletedDelivered = item.status === DELIVERY_ITEM_STATUS.DELIVERED;
+    const actAmt = isCompletedDelivered ? item.actualAmountPaise : 0;
+    const scheduledQty = Number(item.scheduledQuantityBase ?? 0);
+    const deliveredQty = isCompletedDelivered
+      ? Number(item.deliveredQuantityBase ?? 0)
+      : 0;
+
+    // Extra quantities already live inside `deliveredQuantityBase` on pickup and
+    // standalone EXTRA_ORDER items; never add `deliveredQty + extraQty`.
+    const extraIncludedQty = isCompletedDelivered
+      ? item.sourceType === 'EXTRA_ORDER'
+        ? deliveredQty
+        : Math.min(deliveredQty, Math.max(0, Number(item.extraQuantityBase ?? 0)))
+      : 0;
+
+    if (!isPickupItem) {
+      itemCounts.total += 1;
+      if (item.status === DELIVERY_ITEM_STATUS.PENDING) itemCounts.pending += 1;
+      else if (item.status === DELIVERY_ITEM_STATUS.DELIVERED)
+        itemCounts.delivered += 1;
+      else if (item.status === DELIVERY_ITEM_STATUS.NOT_DELIVERED)
+        itemCounts.notDelivered += 1;
+      else if (item.status === DELIVERY_ITEM_STATUS.CANCELLED)
+        itemCounts.cancelled += 1;
+
+      if (item.sourceType === 'EXTRA_ORDER') itemCounts.extraOrders += 1;
+      if (item.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE)
+        itemCounts.unresolvedRates += 1;
+
+      if (item.status !== DELIVERY_ITEM_STATUS.CANCELLED) {
+        estimatedAmountPaiseTotal += est;
+        quantities.homeDeliveryScheduledBase += scheduledQty;
+        quantities.combinedScheduledBase += scheduledQty;
+        existing.scheduledQuantityBase += scheduledQty;
+        existing.combinedScheduledQuantityBase += scheduledQty;
+        existing.estimatedAmountPaise += est;
+      } else {
+        quantities.homeDeliveryCancelledBase += scheduledQty;
+        quantities.combinedCancelledBase += scheduledQty;
+        existing.cancelledQuantityBase += scheduledQty;
+      }
+
+      if (item.status === DELIVERY_ITEM_STATUS.NOT_DELIVERED) {
+        quantities.homeDeliveryNotDeliveredBase += scheduledQty;
+        quantities.combinedNotCollectedOrDeliveredBase += scheduledQty;
+        existing.notDeliveredQuantityBase += scheduledQty;
+      }
+
+      actualDeliveredAmountPaiseTotal += actAmt;
+      if (isCompletedDelivered) {
+        quantities.homeDeliveryActualBase += deliveredQty;
+        quantities.combinedActualBase += deliveredQty;
+        quantities.homeDeliveryExtraBase += extraIncludedQty;
+        quantities.combinedExtraIncludedBase += extraIncludedQty;
+        existing.deliveredQuantityBase += deliveredQty;
+        existing.combinedActualQuantityBase += deliveredQty;
+        existing.extraQuantityBase += extraIncludedQty;
+        existing.actualAmountPaise += actAmt;
+        existing.combinedSupplyValuePaise += actAmt;
+      }
+    } else {
+      pickupItemCounts.total += 1;
+      const resolvedPickupStatus =
+        item.pickupStatus ??
+        (item.status === DELIVERY_ITEM_STATUS.DELIVERED
+          ? scheduledQty > 0 && deliveredQty > 0 && deliveredQty < scheduledQty
+            ? PICKUP_ITEM_STATUS.PARTIALLY_COLLECTED
+            : PICKUP_ITEM_STATUS.COLLECTED
+          : item.status === DELIVERY_ITEM_STATUS.NOT_DELIVERED
+            ? PICKUP_ITEM_STATUS.NOT_COLLECTED
+            : item.status === DELIVERY_ITEM_STATUS.CANCELLED
+              ? PICKUP_ITEM_STATUS.CANCELLED
+              : PICKUP_ITEM_STATUS.PENDING);
+
+      if (resolvedPickupStatus === PICKUP_ITEM_STATUS.PENDING)
+        pickupItemCounts.pending += 1;
+      else if (resolvedPickupStatus === PICKUP_ITEM_STATUS.COLLECTED)
+        pickupItemCounts.collected += 1;
+      else if (
+        resolvedPickupStatus === PICKUP_ITEM_STATUS.PARTIALLY_COLLECTED
+      )
+        pickupItemCounts.partiallyCollected += 1;
+      else if (resolvedPickupStatus === PICKUP_ITEM_STATUS.NOT_COLLECTED)
+        pickupItemCounts.notCollected += 1;
+      else if (resolvedPickupStatus === PICKUP_ITEM_STATUS.CANCELLED)
+        pickupItemCounts.cancelled += 1;
+
+      if (item.sourceType === 'EXTRA_ORDER') pickupItemCounts.extraOrders += 1;
+      if (item.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE)
+        pickupItemCounts.unresolvedRates += 1;
+
+      if (resolvedPickupStatus !== PICKUP_ITEM_STATUS.CANCELLED) {
+        storePickupEstimatedAmountPaiseTotal += est;
+        quantities.pickupScheduledBase += scheduledQty;
+        quantities.combinedScheduledBase += scheduledQty;
+        existing.pickupScheduledQuantityBase += scheduledQty;
+        existing.combinedScheduledQuantityBase += scheduledQty;
+        existing.estimatedAmountPaise += est;
+      } else {
+        quantities.pickupCancelledBase += scheduledQty;
+        quantities.combinedCancelledBase += scheduledQty;
+        existing.cancelledQuantityBase += scheduledQty;
+      }
+
+      if (resolvedPickupStatus === PICKUP_ITEM_STATUS.NOT_COLLECTED) {
+        quantities.pickupNotCollectedBase += scheduledQty;
+        quantities.combinedNotCollectedOrDeliveredBase += scheduledQty;
+        existing.notCollectedQuantityBase += scheduledQty;
+      } else if (
+        resolvedPickupStatus === PICKUP_ITEM_STATUS.PARTIALLY_COLLECTED
+      ) {
+        const shortfall = Math.max(0, scheduledQty - deliveredQty);
+        quantities.pickupPartialShortfallBase += shortfall;
+      }
+
+      storePickupActualCollectedAmountPaiseTotal += actAmt;
+      if (isCompletedDelivered) {
+        quantities.pickupActualBase += deliveredQty;
+        quantities.combinedActualBase += deliveredQty;
+        quantities.pickupExtraIncludedBase += extraIncludedQty;
+        quantities.combinedExtraIncludedBase += extraIncludedQty;
+        existing.pickupCollectedQuantityBase += deliveredQty;
+        existing.combinedActualQuantityBase += deliveredQty;
+        existing.extraQuantityBase += extraIncludedQty;
+        existing.combinedSupplyValuePaise += actAmt;
+      }
     }
-    if (item.status === DELIVERY_ITEM_STATUS.DELIVERED) {
-      existing.deliveredQuantityBase += item.deliveredQuantityBase;
-      existing.actualAmountPaise += item.actualAmountPaise;
-    }
+
     productAgg.set(pk, existing);
   }
 
@@ -626,8 +836,19 @@ export async function getShopDeliverySummary(params: {
     shift,
     stops: stopCounts,
     items: itemCounts,
+    pickup: {
+      stops: pickupStopCounts,
+      items: pickupItemCounts,
+    },
+    quantities,
     estimatedAmountPaiseTotal,
     actualDeliveredAmountPaiseTotal,
+    storePickupEstimatedAmountPaiseTotal,
+    storePickupActualCollectedAmountPaiseTotal,
+    combinedEstimatedAmountPaiseTotal:
+      estimatedAmountPaiseTotal + storePickupEstimatedAmountPaiseTotal,
+    combinedSupplyValuePaiseTotal:
+      actualDeliveredAmountPaiseTotal + storePickupActualCollectedAmountPaiseTotal,
     productTotals: Array.from(productAgg.values()).sort((a, b) =>
       a.productName.localeCompare(b.productName)
     ),
@@ -899,6 +1120,14 @@ export async function listEmployeeDeliveries(params: {
     shopId: params.shopId,
     assignedEmployeeId: emp.profile._id,
     deliveryDate: todayIst,
+    $and: [
+      {
+        $or: [
+          { fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP } },
+          { hasMixedFulfilment: true },
+        ],
+      },
+    ],
   };
 
   if (params.shift && params.shift !== 'ALL') {
@@ -958,6 +1187,7 @@ export async function listEmployeeDeliveries(params: {
       ? DeliveryItemModel.find({
           shopId: params.shopId,
           deliveryStopId: { $in: stopIds },
+          fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP },
         })
           .sort({ sourceType: 1, productNameSnapshot: 1, createdAt: 1 })
           .lean()
@@ -1078,6 +1308,7 @@ export async function getEmployeeDeliveryDetail(params: {
     DeliveryItemModel.find({
       shopId: params.shopId,
       deliveryStopId: stop._id,
+      fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP },
     })
       .sort({ sourceType: 1, productNameSnapshot: 1, createdAt: 1 })
       .lean(),
@@ -1370,6 +1601,10 @@ export async function getEmployeeDeliverySummary(params: {
     shopId: params.shopId,
     assignedEmployeeId: emp.profile._id,
     deliveryDate: todayIst,
+    $or: [
+      { fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP } },
+      { hasMixedFulfilment: true },
+    ],
   };
   if (shift !== 'ALL') {
     stopFilter.deliveryShift = shift;
@@ -1382,6 +1617,7 @@ export async function getEmployeeDeliverySummary(params: {
       ? ((await DeliveryItemModel.find({
           shopId: params.shopId,
           deliveryStopId: { $in: stopIds },
+          fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP },
         }).lean()) as unknown as IDeliveryItem[])
       : [];
 

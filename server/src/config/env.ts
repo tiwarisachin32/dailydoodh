@@ -124,6 +124,9 @@ export const env = {
   corsOrigins: parseCorsOrigins(process.env.CORS_ORIGINS, appUrl),
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   enableAdminBootstrap: parseBooleanFlag(process.env.ENABLE_ADMIN_BOOTSTRAP),
+  enableStorePickupSubscriptions: parseBooleanFlag(
+    process.env.ENABLE_STORE_PICKUP_SUBSCRIPTIONS
+  ),
   storageQuotaMb: parsePositiveInt(process.env.STORAGE_QUOTA_MB, 512),
   bulkInvoiceMaxBatch: Math.min(
     50,

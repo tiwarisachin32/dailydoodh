@@ -8,6 +8,7 @@ import {
 } from '../constants/domain.ts';
 
 export interface IEmployeePermissions {
+  canHandleHomeDelivery: boolean;
   canViewAssignedCustomers: boolean;
   canMarkDelivery: boolean;
   canUpdateDeliveredQuantity: boolean;
@@ -17,6 +18,12 @@ export interface IEmployeePermissions {
   canAddExtraDeliveryItems: boolean;
   canUndoOwnDelivery: boolean;
   canBulkMarkDelivery: boolean;
+  canHandleStorePickup: boolean;
+  canViewPickupQueue: boolean;
+  canConfirmStorePickup: boolean;
+  canAdjustPickupQuantity: boolean;
+  canAddExtraPickupItems: boolean;
+  canMarkPickupNotCollected: boolean;
 }
 
 export interface IEmployeeProfile extends Document {
@@ -48,6 +55,10 @@ export interface IEmployeeProfile extends Document {
 
 const permissionsSchema = new Schema<IEmployeePermissions>(
   {
+    canHandleHomeDelivery: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canHandleHomeDelivery,
+    },
     canViewAssignedCustomers: {
       type: Boolean,
       default: EMPLOYEE_DEFAULT_PERMISSIONS.canViewAssignedCustomers,
@@ -83,6 +94,30 @@ const permissionsSchema = new Schema<IEmployeePermissions>(
     canBulkMarkDelivery: {
       type: Boolean,
       default: EMPLOYEE_DEFAULT_PERMISSIONS.canBulkMarkDelivery,
+    },
+    canHandleStorePickup: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canHandleStorePickup,
+    },
+    canViewPickupQueue: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canViewPickupQueue,
+    },
+    canConfirmStorePickup: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canConfirmStorePickup,
+    },
+    canAdjustPickupQuantity: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canAdjustPickupQuantity,
+    },
+    canAddExtraPickupItems: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canAddExtraPickupItems,
+    },
+    canMarkPickupNotCollected: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canMarkPickupNotCollected,
     },
   },
   { _id: false }

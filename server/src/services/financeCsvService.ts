@@ -21,6 +21,7 @@ export function buildMonthlyInvoicesCsv(
     'Invoice Type',
     'Invoice Status',
     'Payment Status',
+    'Fulfilment Composition',
     'Customer Code',
     'Customer Name',
     'Customer Mobile',
@@ -28,6 +29,10 @@ export function buildMonthlyInvoicesCsv(
     'Due Date',
     'Delivered Days',
     'Delivered Visits',
+    'Home Delivery Items',
+    'Store Pickup Items',
+    'Home Delivery Subtotal (INR)',
+    'Store Pickup Subtotal (INR)',
     'Delivery Subtotal (INR)',
     'Additional Charge (INR)',
     'Discount (INR)',
@@ -39,12 +44,22 @@ export function buildMonthlyInvoicesCsv(
   ];
   const rows = items.map((inv) => {
     const cust = (inv.customerSnapshot as Record<string, unknown>) ?? {};
+    const homeItems = Number(inv.homeDeliveryItemCount ?? 0);
+    const pickupItems = Number(inv.storePickupItemCount ?? 0);
+    const composition =
+      (inv.fulfilmentComposition as string | undefined) ??
+      (homeItems > 0 && pickupItems > 0
+        ? 'MIXED'
+        : pickupItems > 0
+          ? 'STORE_PICKUP'
+          : 'HOME_DELIVERY');
     return [
       inv.invoiceNumber ?? '',
       inv.billingMonth ?? '',
       inv.invoiceType ?? '',
       inv.invoiceStatus ?? '',
       inv.paymentStatus ?? '',
+      composition,
       cust.customerCode ?? '',
       cust.fullName ?? '',
       cust.mobile ?? '',
@@ -52,6 +67,10 @@ export function buildMonthlyInvoicesCsv(
       inv.dueDate ?? '',
       inv.deliveredCalendarDaysCount ?? 0,
       inv.deliveredVisitsCount ?? 0,
+      homeItems,
+      pickupItems,
+      paiseToInr(Number(inv.homeDeliverySubtotalPaise ?? 0)),
+      paiseToInr(Number(inv.storePickupSubtotalPaise ?? 0)),
       paiseToInr(Number(inv.deliverySubtotalPaise ?? 0)),
       paiseToInr(Number(inv.additionalChargePaise ?? 0)),
       paiseToInr(Number(inv.discountPaise ?? 0)),
@@ -279,10 +298,13 @@ export function buildUnbilledDeliveriesCsv(
   const headers = [
     'Delivery Date',
     'Shift',
+    'Fulfilment Mode',
+    'Pickup Status',
     'Customer Code',
     'Customer Name',
     'Product Name',
-    'Delivered Qty (Base)',
+    'Delivered/Collected Qty (Base)',
+    'Included Extra Qty (Base)',
     'Unit',
     'Amount (INR)',
     'Amount (Paise)',
@@ -293,10 +315,13 @@ export function buildUnbilledDeliveriesCsv(
     return [
       d.deliveryDate ?? '',
       d.deliveryShift ?? '',
+      d.fulfilmentMode ?? 'HOME_DELIVERY',
+      d.pickupStatus ?? '',
       cust.customerCode ?? '',
       cust.fullName ?? '',
       d.productNameSnapshot ?? '',
       Number(d.deliveredQuantityBase ?? 0),
+      Number(d.extraQuantityBase ?? 0),
       d.baseUnitSnapshot ?? '',
       paiseToInr(Number(d.actualAmountPaise ?? 0)),
       Number(d.actualAmountPaise ?? 0),
@@ -305,3 +330,126 @@ export function buildUnbilledDeliveriesCsv(
   });
   return buildCsv(headers, rows);
 }
+
+export function buildFulfilmentOperationsCsv(report: {
+  fromDate: string;
+  toDate: string;
+  fulfilmentMode: string;
+  shift: string;
+  dailySeries: Array<Record<string, unknown>>;
+  productConsumption: Array<Record<string, unknown>>;
+  employeeActivity: Array<Record<string, unknown>>;
+  pendingAndUncollected: Array<Record<string, unknown>>;
+}): string {
+  const headers = [
+    'Section',
+    'Date / Scope',
+    'Shift / Code',
+    'Fulfilment Mode',
+    'Name / Product',
+    'Status / Responsibility',
+    'Scheduled / Home Delivered Count',
+    'Pickup Collected Count',
+    'Partial / Pending Count',
+    'Not Delivered / Not Collected Count',
+    'Cancelled Count',
+    'Scheduled Qty (Base)',
+    'Actual Qty (Base)',
+    'Included Extra Qty (Base)',
+    'Unit',
+    'Milk Supply Value (INR)',
+  ];
+
+  const rows: Array<Array<unknown>> = [];
+
+  for (const day of report.dailySeries) {
+    rows.push([
+      'DAILY_QUANTITY',
+      day.date ?? '',
+      report.shift,
+      report.fulfilmentMode,
+      'Daily Total',
+      'SUMMARY',
+      day.homeDeliveryDeliveredCount ?? 0,
+      day.pickupCollectedCount ?? 0,
+      Number(day.pickupPartiallyCollectedCount ?? 0) +
+        Number(day.pendingCount ?? 0),
+      day.notCollectedOrDeliveredCount ?? 0,
+      day.cancelledCount ?? 0,
+      day.scheduledQuantityBase ?? 0,
+      day.actualQuantityBase ?? 0,
+      day.extraIncludedQuantityBase ?? 0,
+      'BASE',
+      paiseToInr(Number(day.supplyValuePaise ?? 0)),
+    ]);
+  }
+
+  for (const prod of report.productConsumption) {
+    rows.push([
+      'PRODUCT_CONSUMPTION',
+      `${report.fromDate}..${report.toDate}`,
+      report.shift,
+      report.fulfilmentMode,
+      prod.productName ?? '',
+      'PRODUCT',
+      prod.homeDeliveryCount ?? 0,
+      prod.pickupCount ?? 0,
+      0,
+      Number(prod.notDeliveredQuantityBase ?? 0) +
+        Number(prod.notCollectedQuantityBase ?? 0),
+      prod.cancelledQuantityBase ?? 0,
+      prod.scheduledQuantityBase ?? 0,
+      prod.combinedActualQuantityBase ?? 0,
+      prod.extraIncludedQuantityBase ?? 0,
+      prod.baseUnit ?? '',
+      paiseToInr(Number(prod.supplyValuePaise ?? 0)),
+    ]);
+  }
+
+  for (const emp of report.employeeActivity) {
+    rows.push([
+      'EMPLOYEE_ACTIVITY',
+      `${report.fromDate}..${report.toDate}`,
+      emp.employeeCode ?? '',
+      'EMPLOYEE',
+      emp.fullName ?? '',
+      emp.operationalResponsibility ?? '',
+      emp.homeDeliveryCompletedCount ?? 0,
+      emp.pickupCollectedCount ?? 0,
+      emp.pickupPartiallyCollectedCount ?? 0,
+      Number(emp.homeDeliveryNotDeliveredCount ?? 0) +
+        Number(emp.pickupNotCollectedCount ?? 0),
+      0,
+      0,
+      Number(emp.homeDeliveryQuantityBase ?? 0) +
+        Number(emp.pickupQuantityBase ?? 0),
+      0,
+      'BASE',
+      '0.00',
+    ]);
+  }
+
+  for (const item of report.pendingAndUncollected) {
+    rows.push([
+      'PENDING_OR_UNCOLLECTED',
+      item.deliveryDate ?? '',
+      `${item.deliveryShift ?? ''} (${item.customerCode ?? ''})`,
+      item.fulfilmentMode ?? '',
+      `${item.customerName ?? ''} - ${item.productName ?? ''}`,
+      item.pickupStatus ?? item.status ?? '',
+      0,
+      0,
+      item.uncollectedOrPendingQuantityBase ?? 0,
+      0,
+      0,
+      item.scheduledQuantityBase ?? 0,
+      item.deliveredQuantityBase ?? 0,
+      0,
+      item.baseUnit ?? '',
+      '0.00',
+    ]);
+  }
+
+  return buildCsv(headers, rows);
+}
+

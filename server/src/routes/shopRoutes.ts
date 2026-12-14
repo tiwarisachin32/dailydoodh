@@ -47,6 +47,18 @@ import {
   handleShopReassignStop,
 } from '../controllers/deliveryController.ts';
 import {
+  handleShopAddExtraPickupItem,
+  handleShopPreviewFulfilmentSchedule,
+  handleShopSwitchOccurrenceFulfilment,
+  handleShopCancelPickupItem,
+  handleShopConfirmPickupItem,
+  handleShopGeneratePickups,
+  handleShopGetPickupItemHistory,
+  handleShopListPickups,
+  handleShopMarkPickupNotCollected,
+  handleShopUndoPickupItem,
+} from '../controllers/pickupController.ts';
+import {
   handleCancelFutureProductPrice,
   handleCreateProduct,
   handleCreateProductPrice,
@@ -242,6 +254,7 @@ import {
   expenseListQuerySchema,
   financeDashboardQuerySchema,
   financeDateRangeQuerySchema,
+  fulfilmentOperationsReportQuerySchema,
   generateInvoiceSchema,
   initializeOpeningBalancesSchema,
   invoiceListQuerySchema,
@@ -263,6 +276,15 @@ import {
   voidInvoiceSchema,
   whatsappSharePrepareQuerySchema,
   bulkInvoiceDownloadSchema,
+  generatePickupsSchema,
+  pickupListQuerySchema,
+  confirmPickupItemSchema,
+  notCollectedPickupItemSchema,
+  cancelPickupItemSchema,
+  undoPickupItemSchema,
+  addExtraPickupItemSchema,
+  previewFulfilmentScheduleSchema,
+  switchOccurrenceFulfilmentSchema,
 } from '../validators/schemas.ts';
 import {
   handleBulkDownloadInvoicesPdf,
@@ -297,7 +319,9 @@ import {
 } from '../controllers/expenseController.ts';
 import {
   handleExportAdvancesCsv,
+  handleExportBillingReportCsv,
   handleExportCashMovementCsv,
+  handleExportFulfilmentOperationsCsv,
   handleExportOutstandingDuesCsv,
   handleExportUnbilledDeliveriesCsv,
   handleGetAdvancesReport,
@@ -307,6 +331,7 @@ import {
   handleGetExpensesReport,
   handleGetFinanceDashboard,
   handleGetFinancialReconciliation,
+  handleGetFulfilmentOperationsReport,
   handleGetOutstandingDuesReport,
   handleGetUnbilledDeliveriesReport,
 } from '../controllers/financeReportController.ts';
@@ -1318,6 +1343,11 @@ shopRouter.get(
   asyncHandler(handleGetFinancialReconciliation)
 );
 shopRouter.get(
+  '/reports/billing/export',
+  validateRequest({ query: billingSummaryQuerySchema }),
+  asyncHandler(handleExportBillingReportCsv)
+);
+shopRouter.get(
   '/reports/billing',
   validateRequest({ query: billingSummaryQuerySchema }),
   asyncHandler(handleGetBillingReport)
@@ -1362,6 +1392,82 @@ shopRouter.get(
   validateRequest({ query: billingSummaryQuerySchema }),
   asyncHandler(handleGetUnbilledDeliveriesReport)
 );
+shopRouter.get(
+  '/reports/fulfilment-operations/export',
+  validateRequest({ query: fulfilmentOperationsReportQuerySchema }),
+  asyncHandler(handleExportFulfilmentOperationsCsv)
+);
+shopRouter.get(
+  '/reports/fulfilment-operations',
+  validateRequest({ query: fulfilmentOperationsReportQuerySchema }),
+  asyncHandler(handleGetFulfilmentOperationsReport)
+);
+
+// ---------------------------------------------------------------------------
+// Phase 8.13.2: Shop Owner Daily Store Pickup Management
+// ---------------------------------------------------------------------------
+shopRouter.post(
+  '/pickups/generate',
+  requireWritableSubscription,
+  validateRequest({ body: generatePickupsSchema }),
+  asyncHandler(handleShopGeneratePickups)
+);
+shopRouter.get(
+  '/pickups',
+  validateRequest({ query: pickupListQuerySchema }),
+  asyncHandler(handleShopListPickups)
+);
+shopRouter.get(
+  '/pickups/items/:id/history',
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleShopGetPickupItemHistory)
+);
+shopRouter.post(
+  '/pickups/items/:id/confirm',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema, body: confirmPickupItemSchema }),
+  asyncHandler(handleShopConfirmPickupItem)
+);
+shopRouter.post(
+  '/pickups/items/:id/not-collected',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema, body: notCollectedPickupItemSchema }),
+  asyncHandler(handleShopMarkPickupNotCollected)
+);
+shopRouter.post(
+  '/pickups/items/:id/cancel',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema, body: cancelPickupItemSchema }),
+  asyncHandler(handleShopCancelPickupItem)
+);
+shopRouter.post(
+  '/pickups/items/:id/undo',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema, body: undoPickupItemSchema }),
+  asyncHandler(handleShopUndoPickupItem)
+);
+shopRouter.post(
+  '/pickups/stops/:id/extra',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema, body: addExtraPickupItemSchema }),
+  asyncHandler(handleShopAddExtraPickupItem)
+);
+
+// ---------------------------------------------------------------------------
+// Phase 8.13.3: Hybrid Fulfilment Preview & Pending Occurrence Mode Switch
+// ---------------------------------------------------------------------------
+shopRouter.post(
+  '/customers/:id/fulfilment-preview',
+  validateRequest({ params: idParamSchema, body: previewFulfilmentScheduleSchema }),
+  asyncHandler(handleShopPreviewFulfilmentSchedule)
+);
+shopRouter.post(
+  '/delivery-items/:id/switch-fulfilment',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema, body: switchOccurrenceFulfilmentSchema }),
+  asyncHandler(handleShopSwitchOccurrenceFulfilment)
+);
+
 
 
 

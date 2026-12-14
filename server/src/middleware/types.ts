@@ -1,4 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
+import type { Types } from 'mongoose';
+import type { EmployeeResponsibilityMode } from '../constants/domain.ts';
+import type { IEmployeePermissions } from '../models/EmployeeProfile.ts';
 import type { IShop } from '../models/Shop.ts';
 import type { IShopSubscription } from '../models/ShopSubscription.ts';
 import type { IUser } from '../models/User.ts';
@@ -9,6 +12,15 @@ export interface AuthContext {
   shop: IShop | null;
 }
 
+export interface EmployeeRequestContext {
+  profileId: Types.ObjectId;
+  shopId: Types.ObjectId;
+  employeeCode: string;
+  fullName: string;
+  permissions: IEmployeePermissions;
+  responsibility: EmployeeResponsibilityMode;
+}
+
 declare global {
   namespace Express {
     interface Request {
@@ -16,6 +28,7 @@ declare global {
       tenantShopId?: string;
       subscriptionRecord?: IShopSubscription | null;
       subscriptionState?: DerivedSubscriptionState;
+      employeeContext?: EmployeeRequestContext;
     }
   }
 }

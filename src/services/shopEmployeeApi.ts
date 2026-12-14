@@ -6,6 +6,7 @@ import type {
   EmployeePermissions,
   EmployeeProfileRecord,
   EmployeeProfileStatus,
+  EmployeeResponsibilityMode,
   ShopUsageSummary,
 } from '../types/api';
 import { apiRequest } from './apiClient';
@@ -16,6 +17,7 @@ export const shopEmployeeApi = {
     search?: string;
     status?: 'ALL' | EmployeeProfileStatus;
     shift?: 'ALL' | DeliveryShift;
+    responsibility?: 'ALL' | EmployeeResponsibilityMode;
     page?: number;
     limit?: number;
   }) {
@@ -23,6 +25,9 @@ export const shopEmployeeApi = {
     if (params?.search) qs.set('search', params.search);
     if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
     if (params?.shift && params.shift !== 'ALL') qs.set('shift', params.shift);
+    if (params?.responsibility && params.responsibility !== 'ALL') {
+      qs.set('responsibility', params.responsibility);
+    }
     if (params?.page) qs.set('page', String(params.page));
     if (params?.limit) qs.set('limit', String(params.limit));
     const query = qs.toString() ? `?${qs.toString()}` : '';
@@ -50,6 +55,7 @@ export const shopEmployeeApi = {
     preferredShift: DeliveryShift;
     assignedRouteIds?: string[];
     notes?: string | null;
+    operationalResponsibility?: EmployeeResponsibilityMode;
     permissions?: Partial<EmployeePermissions>;
     initialPassword?: string;
     generateTempPassword?: boolean;
@@ -118,7 +124,12 @@ export const shopEmployeeApi = {
     return res.data;
   },
 
-  async updatePermissions(id: string, permissions: Partial<EmployeePermissions>) {
+  async updatePermissions(
+    id: string,
+    permissions: Partial<EmployeePermissions> & {
+      operationalResponsibility?: EmployeeResponsibilityMode;
+    }
+  ) {
     const res = await apiRequest<{ employee: EmployeeProfileRecord }>(
       `/api/shop/employees/${id}/permissions`,
       {

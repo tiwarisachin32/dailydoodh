@@ -6,6 +6,10 @@ import { PWAInstallPrompt } from '../../components/PWAInstallPrompt';
 import { StatusText } from '../../components/StatusText';
 import { AppShell } from '../../layouts/AppShell';
 import { employeeApi } from '../../services/employeeApi';
+import {
+  deriveClientEmployeeResponsibility,
+  normalizeClientEmployeePermissions,
+} from '../../utils/employeePermissions';
 import { formatIstDate, formatMobileDisplay } from '../../utils/formatters';
 
 export function EmployeeProfilePage() {
@@ -16,6 +20,13 @@ export function EmployeeProfilePage() {
   });
 
   const profile = data?.employeeProfile;
+  const permissions = profile
+    ? normalizeClientEmployeePermissions(profile.permissions)
+    : null;
+  const responsibility =
+    data?.operationalResponsibility ??
+    profile?.operationalResponsibility ??
+    (profile ? deriveClientEmployeeResponsibility(profile.permissions) : null);
 
   const translateShift = (shift?: string) => {
     if (shift === 'MORNING') return t('employee:dashboard.shiftMorning');
@@ -91,6 +102,16 @@ export function EmployeeProfilePage() {
 
               {profile && (
                 <>
+                  {responsibility && (
+                    <div>
+                      <dt className="text-xs text-slate-500">
+                        {t('employee:profile.responsibility')}
+                      </dt>
+                      <dd className="mt-1 font-medium text-slate-900">
+                        {t(`employee:responsibilities.${responsibility}`)}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="text-xs text-slate-500">
                       {t('employee:profile.preferredShift')}
@@ -124,6 +145,8 @@ export function EmployeeProfilePage() {
                         ? data.assignedRoutes
                             .map((r) => `${r.routeCode} (${r.routeName})`)
                             .join(', ')
+                        : responsibility === 'STORE_PICKUP_ONLY'
+                        ? t('employee:profile.routeNotRequired')
                         : '—'}
                     </dd>
                   </div>
@@ -136,16 +159,24 @@ export function EmployeeProfilePage() {
             <LanguageSelector idPrefix="employee-profile-lang" />
           </section>
 
-          {profile && (
+          {permissions && (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
               <h3 className="text-sm font-semibold text-slate-900 mb-3">
                 {t('employee:profile.permissionsTitle')}
               </h3>
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-slate-700">
                 <li>
+                  {t('employee:profile.permHandleHomeDelivery')}{' '}
+                  <strong>
+                    {permissions.canHandleHomeDelivery
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
                   {t('employee:profile.permViewCustomers')}{' '}
                   <strong>
-                    {profile.permissions.canViewAssignedCustomers
+                    {permissions.canViewAssignedCustomers
                       ? t('employee:profile.allowed')
                       : t('employee:profile.restricted')}
                   </strong>
@@ -153,7 +184,7 @@ export function EmployeeProfilePage() {
                 <li>
                   {t('employee:profile.permMarkDelivery')}{' '}
                   <strong>
-                    {profile.permissions.canMarkDelivery
+                    {permissions.canMarkDelivery
                       ? t('employee:profile.enabled')
                       : t('employee:profile.disabled')}
                   </strong>
@@ -161,7 +192,7 @@ export function EmployeeProfilePage() {
                 <li>
                   {t('employee:profile.permUpdateQty')}{' '}
                   <strong>
-                    {profile.permissions.canUpdateDeliveredQuantity
+                    {permissions.canUpdateDeliveredQuantity
                       ? t('employee:profile.enabled')
                       : t('employee:profile.disabled')}
                   </strong>
@@ -169,7 +200,7 @@ export function EmployeeProfilePage() {
                 <li>
                   {t('employee:profile.permCancel')}{' '}
                   <strong>
-                    {profile.permissions.canRecordCustomerCancellation
+                    {permissions.canRecordCustomerCancellation
                       ? t('employee:profile.enabled')
                       : t('employee:profile.disabled')}
                   </strong>
@@ -177,7 +208,7 @@ export function EmployeeProfilePage() {
                 <li>
                   {t('employee:profile.permAddExtra')}{' '}
                   <strong>
-                    {profile.permissions.canAddExtraDeliveryItems
+                    {permissions.canAddExtraDeliveryItems
                       ? t('employee:profile.enabled')
                       : t('employee:profile.disabled')}
                   </strong>
@@ -185,7 +216,7 @@ export function EmployeeProfilePage() {
                 <li>
                   {t('employee:profile.permUndoOwn')}{' '}
                   <strong>
-                    {profile.permissions.canUndoOwnDelivery
+                    {permissions.canUndoOwnDelivery
                       ? t('employee:profile.enabled')
                       : t('employee:profile.disabled')}
                   </strong>
@@ -193,7 +224,55 @@ export function EmployeeProfilePage() {
                 <li>
                   {t('employee:profile.permBulkMark')}{' '}
                   <strong>
-                    {profile.permissions.canBulkMarkDelivery
+                    {permissions.canBulkMarkDelivery
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permHandleStorePickup')}{' '}
+                  <strong>
+                    {permissions.canHandleStorePickup
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permViewPickupQueue')}{' '}
+                  <strong>
+                    {permissions.canViewPickupQueue
+                      ? t('employee:profile.allowed')
+                      : t('employee:profile.restricted')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permConfirmStorePickup')}{' '}
+                  <strong>
+                    {permissions.canConfirmStorePickup
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permAdjustPickupQuantity')}{' '}
+                  <strong>
+                    {permissions.canAdjustPickupQuantity
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permAddExtraPickupItems')}{' '}
+                  <strong>
+                    {permissions.canAddExtraPickupItems
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permMarkPickupNotCollected')}{' '}
+                  <strong>
+                    {permissions.canMarkPickupNotCollected
                       ? t('employee:profile.enabled')
                       : t('employee:profile.disabled')}
                   </strong>
@@ -201,7 +280,7 @@ export function EmployeeProfilePage() {
                 <li>
                   {t('employee:profile.permViewBalance')}{' '}
                   <strong>
-                    {profile.permissions.canViewAssignedCustomerBalance
+                    {permissions.canViewAssignedCustomerBalance
                       ? t('employee:profile.allowed')
                       : t('employee:profile.restricted')}
                   </strong>
@@ -209,7 +288,7 @@ export function EmployeeProfilePage() {
                 <li>
                   {t('employee:profile.permCollectPayment')}{' '}
                   <strong>
-                    {profile.permissions.canCollectPayment
+                    {permissions.canCollectPayment
                       ? t('employee:profile.enabled')
                       : t('employee:profile.disabled')}
                   </strong>

@@ -417,6 +417,19 @@ const invoicesTe = {
     postSupplemental: 'అదనపు బిల్లు పోస్ట్ చేయండి',
     postRegular: 'ఖరారు చేసి బిల్లు పోస్ట్ చేయండి',
   },
+  fulfilment: {
+    summaryTitle: 'పంపిణీ సారాంశం',
+    homeDelivery: 'హోమ్ డెలివరీ',
+    storePickup: 'స్టోర్ పికప్',
+    homeDeliverySubtotal: 'హోమ్ డెలివరీ ఉప-మొత్తం',
+    storePickupSubtotal: 'స్టోర్ పికప్ ఉప-మొత్తం',
+    combinedSubtotal: 'సంయుక్త ఉప-మొత్తం',
+    pickupItemsSub: '{{count}} పికప్ అంశం(లు)',
+    mixedLabel: 'మిశ్రమం: హోమ్ డెలివరీ & స్టోర్ పికప్',
+    includesExtra: 'అదనంగా {{qty}} కలిపి',
+    modeCol: 'విధానం',
+    openDailyPickupsLink: 'రోజువారీ పికప్‌లను తెరవండి',
+  },
 } as const;
 
 export default invoicesTe;

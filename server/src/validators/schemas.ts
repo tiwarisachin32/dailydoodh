@@ -22,6 +22,8 @@ import {
   EXPENSE_CATEGORY_STATUS,
   EXPENSE_STATUS,
   EXTRA_RECURRENCE_MODES,
+  FULFILMENT_MODES,
+  SUBSCRIPTION_FULFILMENT_MODES,
   INVOICE_PAYMENT_STATUS,
   INVOICE_STATUS,
   INVOICE_TYPES,
@@ -35,6 +37,7 @@ import {
   PAYMENT_ALLOCATION_STRATEGIES,
   PAYMENT_METHODS,
   PAYMENT_STATUS,
+  PICKUP_ITEM_STATUS,
   PRODUCT_BASE_UNITS,
   PRODUCT_CATEGORIES,
   PRODUCT_DISPLAY_UNITS,
@@ -494,8 +497,16 @@ export const shopListQuerySchema = z
 
 // Phase 2 Schemas
 
+const employeeResponsibilityEnum = z.enum([
+  'HOME_DELIVERY_ONLY',
+  'STORE_PICKUP_ONLY',
+  'HOME_DELIVERY_AND_STORE_PICKUP',
+]);
+
 const employeePermissionsPatchSchema = z
   .object({
+    operationalResponsibility: employeeResponsibilityEnum.optional(),
+    canHandleHomeDelivery: z.boolean().optional(),
     canViewAssignedCustomers: z.boolean().optional(),
     canMarkDelivery: z.boolean().optional(),
     canUpdateDeliveredQuantity: z.boolean().optional(),
@@ -505,6 +516,12 @@ const employeePermissionsPatchSchema = z
     canAddExtraDeliveryItems: z.boolean().optional(),
     canUndoOwnDelivery: z.boolean().optional(),
     canBulkMarkDelivery: z.boolean().optional(),
+    canHandleStorePickup: z.boolean().optional(),
+    canViewPickupQueue: z.boolean().optional(),
+    canConfirmStorePickup: z.boolean().optional(),
+    canAdjustPickupQuantity: z.boolean().optional(),
+    canAddExtraPickupItems: z.boolean().optional(),
+    canMarkPickupNotCollected: z.boolean().optional(),
   })
   .strict();
 
@@ -524,6 +541,14 @@ export const employeeListQuerySchema = z
         DELIVERY_SHIFTS.MORNING,
         DELIVERY_SHIFTS.EVENING,
         DELIVERY_SHIFTS.BOTH,
+      ])
+      .optional(),
+    responsibility: z
+      .enum([
+        'ALL',
+        'HOME_DELIVERY_ONLY',
+        'STORE_PICKUP_ONLY',
+        'HOME_DELIVERY_AND_STORE_PICKUP',
       ])
       .optional(),
     page: z.coerce.number().int().min(1).max(1000).default(1),
@@ -549,6 +574,7 @@ export const createEmployeeSchema = z
       .default(DELIVERY_SHIFTS.MORNING),
     assignedRouteIds: z.array(objectIdSchema).max(30).optional(),
     notes: z.string().trim().max(500).nullable().optional(),
+    operationalResponsibility: employeeResponsibilityEnum.optional(),
     permissions: employeePermissionsPatchSchema.optional(),
     initialPassword: z.string().min(8).max(128).optional().or(z.literal('')),
     generateTempPassword: z.boolean().optional(),
@@ -1018,6 +1044,61 @@ export const createCustomerSubscriptionSchema = z
     intervalDays: z.number().int().min(2).max(90).nullable().optional(),
     recurrenceAnchorDate: businessDateSchema.optional(),
     deliveryShift: subscriptionShiftEnum,
+    fulfilmentMode: z
+      .enum([
+        SUBSCRIPTION_FULFILMENT_MODES.HOME_DELIVERY,
+        SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP,
+        SUBSCRIPTION_FULFILMENT_MODES.HYBRID,
+      ])
+      .optional(),
+    hybridFulfilmentSchedule: z
+      .object({
+        defaultMode: z.enum([
+          FULFILMENT_MODES.HOME_DELIVERY,
+          FULFILMENT_MODES.STORE_PICKUP,
+        ]),
+        shiftDefaults: z
+          .object({
+            MORNING: z
+              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+              .optional(),
+            EVENING: z
+              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+              .optional(),
+          })
+          .strict()
+          .optional(),
+        weekdayModes: z
+          .partialRecord(
+            weekdayEnum,
+            z.enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+          )
+          .optional(),
+        weekdayShiftModes: z
+          .partialRecord(
+            weekdayEnum,
+            z
+              .object({
+                MORNING: z
+                  .enum([
+                    FULFILMENT_MODES.HOME_DELIVERY,
+                    FULFILMENT_MODES.STORE_PICKUP,
+                  ])
+                  .optional(),
+                EVENING: z
+                  .enum([
+                    FULFILMENT_MODES.HOME_DELIVERY,
+                    FULFILMENT_MODES.STORE_PICKUP,
+                  ])
+                  .optional(),
+              })
+              .strict()
+          )
+          .optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
     pricingMode: subscriptionPricingModeEnum.default(
       SUBSCRIPTION_PRICING_MODES.STANDARD_RATE
     ),
@@ -1045,6 +1126,61 @@ export const updateCustomerSubscriptionSchema = z
     intervalDays: z.number().int().min(2).max(90).nullable().optional(),
     recurrenceAnchorDate: businessDateSchema.optional(),
     deliveryShift: subscriptionShiftEnum.optional(),
+    fulfilmentMode: z
+      .enum([
+        SUBSCRIPTION_FULFILMENT_MODES.HOME_DELIVERY,
+        SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP,
+        SUBSCRIPTION_FULFILMENT_MODES.HYBRID,
+      ])
+      .optional(),
+    hybridFulfilmentSchedule: z
+      .object({
+        defaultMode: z.enum([
+          FULFILMENT_MODES.HOME_DELIVERY,
+          FULFILMENT_MODES.STORE_PICKUP,
+        ]),
+        shiftDefaults: z
+          .object({
+            MORNING: z
+              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+              .optional(),
+            EVENING: z
+              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+              .optional(),
+          })
+          .strict()
+          .optional(),
+        weekdayModes: z
+          .partialRecord(
+            weekdayEnum,
+            z.enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+          )
+          .optional(),
+        weekdayShiftModes: z
+          .partialRecord(
+            weekdayEnum,
+            z
+              .object({
+                MORNING: z
+                  .enum([
+                    FULFILMENT_MODES.HOME_DELIVERY,
+                    FULFILMENT_MODES.STORE_PICKUP,
+                  ])
+                  .optional(),
+                EVENING: z
+                  .enum([
+                    FULFILMENT_MODES.HOME_DELIVERY,
+                    FULFILMENT_MODES.STORE_PICKUP,
+                  ])
+                  .optional(),
+              })
+              .strict()
+          )
+          .optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
     pricingMode: subscriptionPricingModeEnum.optional(),
     fixedPricePaise: z
       .number()
@@ -1339,6 +1475,7 @@ const customerExceptionTypeEnum = z.enum([
   CUSTOMER_DELIVERY_EXCEPTION_TYPES.SKIP_DELIVERY,
   CUSTOMER_DELIVERY_EXCEPTION_TYPES.QUANTITY_OVERRIDE,
   CUSTOMER_DELIVERY_EXCEPTION_TYPES.EXTRA_REQUIREMENT,
+  CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE,
 ]);
 
 const exceptionScopeTypeEnum = z.enum([
@@ -1454,6 +1591,10 @@ export const createCustomerDeliveryExceptionSchema = z
     ),
     overrideQuantityBase: z.number().int().min(1).max(1_000_000).nullable().optional(),
     extraQuantityBase: z.number().int().min(1).max(1_000_000).nullable().optional(),
+    overrideFulfilmentMode: z
+      .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+      .nullable()
+      .optional(),
     recurrenceMode: extraRecurrenceModeEnum.nullable().optional(),
     selectedWeekdays: z.array(weekdayEnum).max(7).optional(),
     reason: z.string().trim().min(2, 'Reason is required').max(240),
@@ -1711,6 +1852,9 @@ export const monthParamSchema = z
 export const billingSummaryQuerySchema = z
   .object({
     billingMonth: monthStringSchema.optional(),
+    fulfilmentMode: z
+      .enum(['ALL', FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+      .optional(),
   })
   .strict();
 
@@ -1816,6 +1960,9 @@ export const invoiceListQuerySchema = z
         INVOICE_PAYMENT_STATUS.PARTIALLY_PAID,
         INVOICE_PAYMENT_STATUS.PAID,
       ])
+      .optional(),
+    fulfilmentMode: z
+      .enum(['ALL', FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
       .optional(),
     overdueOnly: z.enum(['true', 'false']).optional(),
     search: z.string().trim().max(100).optional(),
@@ -2178,6 +2325,25 @@ export const financeDateRangeQuerySchema = z
   })
   .strict();
 
+export const fulfilmentOperationsReportQuerySchema = z
+  .object({
+    fromDate: businessDateSchema.optional(),
+    toDate: businessDateSchema.optional(),
+    month: monthStringSchema.optional(),
+    fulfilmentMode: z
+      .enum(['ALL', FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+      .default('ALL'),
+    shift: z
+      .enum([
+        'ALL',
+        SUBSCRIPTION_DELIVERY_SHIFTS.MORNING,
+        SUBSCRIPTION_DELIVERY_SHIFTS.EVENING,
+      ])
+      .default('ALL'),
+    search: z.string().trim().max(100).optional(),
+  })
+  .strict();
+
 export const employeeCollectPaymentSchema = z
   .object({
     customerId: objectIdSchema,
@@ -2344,6 +2510,184 @@ export const adminStorageQuerySchema = z
     refresh: z.enum(['true', 'false', '1', '0']).optional(),
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Phase 8.13.2: Daily Store Pickup Management (Strict — rejects price fields)
+// ---------------------------------------------------------------------------
+
+const pickupShiftFilterEnum = z.enum(['ALL', 'MORNING', 'EVENING']);
+const pickupStatusFilterEnum = z.enum([
+  'ALL',
+  PICKUP_ITEM_STATUS.PENDING,
+  PICKUP_ITEM_STATUS.COLLECTED,
+  PICKUP_ITEM_STATUS.PARTIALLY_COLLECTED,
+  PICKUP_ITEM_STATUS.NOT_COLLECTED,
+  PICKUP_ITEM_STATUS.CANCELLED,
+]);
+
+export const generatePickupsSchema = z
+  .object({
+    date: businessDateSchema.optional(),
+    shift: pickupShiftFilterEnum.optional().default('ALL'),
+    operationId: operationIdSchema.optional(),
+    idempotencyKey: operationIdSchema.optional(),
+  })
+  .strict();
+
+export const prepareTodayPickupsSchema = z
+  .object({
+    date: businessDateSchema.optional(),
+    shift: pickupShiftFilterEnum.optional().default('ALL'),
+    operationId: operationIdSchema.optional(),
+    idempotencyKey: operationIdSchema.optional(),
+  })
+  .strict();
+
+export const pickupListQuerySchema = z
+  .object({
+    date: businessDateSchema.optional(),
+    shift: pickupShiftFilterEnum.optional().default('ALL'),
+    status: pickupStatusFilterEnum.optional().default('ALL'),
+    search: z.string().trim().max(100).optional(),
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+  })
+  .strict();
+
+export const confirmPickupItemSchema = z
+  .object({
+    actualQuantityBase: z.number().int().min(1).max(1_000_000).optional(),
+    extraQuantityBase: z.number().int().min(0).max(1_000_000).optional(),
+    reason: z.string().trim().max(240).nullable().optional(),
+    notes: z.string().trim().max(500).nullable().optional(),
+    expectedVersion: z.number().int().min(1).optional(),
+    operationId: operationIdSchema.optional(),
+    idempotencyKey: operationIdSchema.optional(),
+  })
+  .strict();
+
+export const notCollectedPickupItemSchema = z
+  .object({
+    exceptionCode: deliveryExceptionReasonEnum.nullable().optional(),
+    reason: z.string().trim().max(240).nullable().optional(),
+    notes: z.string().trim().max(500).nullable().optional(),
+    expectedVersion: z.number().int().min(1).optional(),
+    operationId: operationIdSchema.optional(),
+    idempotencyKey: operationIdSchema.optional(),
+  })
+  .strict();
+
+export const cancelPickupItemSchema = z
+  .object({
+    reason: z.string().trim().max(240).nullable().optional(),
+    expectedVersion: z.number().int().min(1).optional(),
+    operationId: operationIdSchema.optional(),
+    idempotencyKey: operationIdSchema.optional(),
+  })
+  .strict();
+
+export const undoPickupItemSchema = z
+  .object({
+    reason: z.string().trim().max(240).nullable().optional(),
+    expectedVersion: z.number().int().min(1).optional(),
+    operationId: operationIdSchema.optional(),
+    idempotencyKey: operationIdSchema.optional(),
+  })
+  .strict();
+
+export const addExtraPickupItemSchema = z
+  .object({
+    productId: objectIdSchema,
+    quantityBase: z.number().int().min(1).max(1_000_000),
+    markCollectedNow: z.boolean().optional().default(true),
+    notes: z.string().trim().max(500).nullable().optional(),
+    operationId: operationIdSchema,
+  })
+  .strict();
+
+export const previewFulfilmentScheduleSchema = z
+  .object({
+    subscriptionId: objectIdSchema.nullable().optional().or(z.literal('')),
+    productId: objectIdSchema.nullable().optional().or(z.literal('')),
+    frequency: subscriptionFrequencyEnum,
+    selectedWeekdays: z.array(weekdayEnum).max(7).optional(),
+    intervalDays: z.number().int().min(2).max(90).nullable().optional(),
+    recurrenceAnchorDate: businessDateSchema.nullable().optional(),
+    deliveryShift: subscriptionShiftEnum,
+    fulfilmentMode: z
+      .enum([
+        SUBSCRIPTION_FULFILMENT_MODES.HOME_DELIVERY,
+        SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP,
+        SUBSCRIPTION_FULFILMENT_MODES.HYBRID,
+      ])
+      .default(SUBSCRIPTION_FULFILMENT_MODES.HOME_DELIVERY),
+    hybridFulfilmentSchedule: z
+      .object({
+        defaultMode: z.enum([
+          FULFILMENT_MODES.HOME_DELIVERY,
+          FULFILMENT_MODES.STORE_PICKUP,
+        ]),
+        shiftDefaults: z
+          .object({
+            MORNING: z
+              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+              .optional(),
+            EVENING: z
+              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+              .optional(),
+          })
+          .strict()
+          .optional(),
+        weekdayModes: z
+          .partialRecord(
+            weekdayEnum,
+            z.enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+          )
+          .optional(),
+        weekdayShiftModes: z
+          .partialRecord(
+            weekdayEnum,
+            z
+              .object({
+                MORNING: z
+                  .enum([
+                    FULFILMENT_MODES.HOME_DELIVERY,
+                    FULFILMENT_MODES.STORE_PICKUP,
+                  ])
+                  .optional(),
+                EVENING: z
+                  .enum([
+                    FULFILMENT_MODES.HOME_DELIVERY,
+                    FULFILMENT_MODES.STORE_PICKUP,
+                  ])
+                  .optional(),
+              })
+              .strict()
+          )
+          .optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+    startDate: businessDateSchema.optional(),
+    endDateExclusive: businessDateSchema.nullable().optional().or(z.literal('')),
+    days: z.number().int().min(1).max(60).default(14),
+  })
+  .strict();
+
+export const switchOccurrenceFulfilmentSchema = z
+  .object({
+    targetFulfilmentMode: z.enum([
+      FULFILMENT_MODES.HOME_DELIVERY,
+      FULFILMENT_MODES.STORE_PICKUP,
+    ]),
+    reason: z.string().trim().min(2).max(240).optional(),
+    expectedVersion: z.number().int().min(1).optional(),
+    operationId: operationIdSchema.optional(),
+    idempotencyKey: operationIdSchema.optional(),
+  })
+  .strict();
+
 
 
 

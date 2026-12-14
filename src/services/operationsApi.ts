@@ -9,6 +9,7 @@ import type {
   ExceptionApplicableShift,
   ExceptionScopeType,
   ExtraRecurrenceMode,
+  FulfilmentMode,
   LeaveReplacementStrategy,
   OperationalExceptionEventRecord,
   OperationsCalendarEventType,
@@ -142,6 +143,7 @@ export const operationsApi = {
       applicableShift?: ExceptionApplicableShift;
       overrideQuantityBase?: number | null;
       extraQuantityBase?: number | null;
+      overrideFulfilmentMode?: FulfilmentMode | null;
       recurrenceMode?: ExtraRecurrenceMode | null;
       selectedWeekdays?: WeekdayName[];
       reason: string;

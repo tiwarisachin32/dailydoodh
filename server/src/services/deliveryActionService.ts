@@ -8,6 +8,7 @@ import {
   DELIVERY_RATE_STATUS,
   DELIVERY_UNDO_WINDOW_MINUTES,
   EMPLOYEE_PROFILE_STATUS,
+  FULFILMENT_MODES,
   MAX_DELIVERY_BULK_BATCH_SIZE,
   PRODUCT_PRICE_STATUS,
   PRODUCT_STATUS,
@@ -107,6 +108,7 @@ async function recomputeAndSaveStopStatus(params: {
   const items = await DeliveryItemModel.find({
     shopId: params.shopId,
     deliveryStopId: params.stop._id,
+    fulfilmentMode: { $ne: FULFILMENT_MODES.STORE_PICKUP },
   })
     .select('status')
     .session(params.session ?? null)

@@ -77,11 +77,21 @@ export interface IShop extends Document {
   bankPaymentInstructions?: string | null;
   invoiceFooterNote?: string | null;
   documentBranding?: IShopDocumentBranding;
+  storePickupSettings?: IShopStorePickupSettings;
   onboarding?: IShopOnboardingState;
   status: ShopStatus;
   activatedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface IShopStorePickupSettings {
+  enabled: boolean;
+  morningPickupEnabled: boolean;
+  eveningPickupEnabled: boolean;
+  morningPickupWindow?: string | null;
+  eveningPickupWindow?: string | null;
+  pickupInstructions?: string | null;
 }
 
 export interface IShopOnboardingState {
@@ -366,6 +376,36 @@ const shopSchema = new Schema<IShop>(
             ),
             required: false,
             default: undefined,
+          },
+        },
+        { _id: false }
+      ),
+      required: false,
+      default: undefined,
+    },
+    storePickupSettings: {
+      type: new Schema<IShopStorePickupSettings>(
+        {
+          enabled: { type: Boolean, default: false },
+          morningPickupEnabled: { type: Boolean, default: true },
+          eveningPickupEnabled: { type: Boolean, default: true },
+          morningPickupWindow: {
+            type: String,
+            trim: true,
+            maxlength: 60,
+            default: null,
+          },
+          eveningPickupWindow: {
+            type: String,
+            trim: true,
+            maxlength: 60,
+            default: null,
+          },
+          pickupInstructions: {
+            type: String,
+            trim: true,
+            maxlength: 300,
+            default: null,
           },
         },
         { _id: false }

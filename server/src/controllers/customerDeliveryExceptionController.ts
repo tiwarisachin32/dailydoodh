@@ -116,6 +116,7 @@ export async function handleCreateCustomerDeliveryException(
     applicableShift?: ExceptionApplicableShift;
     overrideQuantityBase?: number | null;
     extraQuantityBase?: number | null;
+    overrideFulfilmentMode?: 'HOME_DELIVERY' | 'STORE_PICKUP' | null;
     recurrenceMode?: ExtraRecurrenceMode | null;
     selectedWeekdays?: WeekdayName[];
     reason: string;

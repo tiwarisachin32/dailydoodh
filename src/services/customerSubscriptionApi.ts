@@ -6,9 +6,12 @@ import type {
   CustomerSubscriptionRevisionRecord,
   CustomerSubscriptionStatus,
   DailyRequirementsForecastResponse,
+  FulfilmentPreviewResponse,
+  HybridFulfilmentSchedule,
   ProductRecord,
   SubscriptionDeliveryShift,
   SubscriptionFrequency,
+  SubscriptionFulfilmentMode,
   SubscriptionPricingMode,
   WeekdayName,
 } from '../types/api';
@@ -78,6 +81,8 @@ export const customerSubscriptionApi = {
       intervalDays?: number | null;
       recurrenceAnchorDate?: string;
       deliveryShift: SubscriptionDeliveryShift;
+      fulfilmentMode?: SubscriptionFulfilmentMode;
+      hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
       pricingMode: SubscriptionPricingMode;
       fixedPricePaise?: number | null;
       startDate?: string;
@@ -120,6 +125,8 @@ export const customerSubscriptionApi = {
       intervalDays?: number | null;
       recurrenceAnchorDate?: string;
       deliveryShift?: SubscriptionDeliveryShift;
+      fulfilmentMode?: SubscriptionFulfilmentMode;
+      hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
       pricingMode?: SubscriptionPricingMode;
       fixedPricePaise?: number | null;
       notes?: string | null;
@@ -190,6 +197,33 @@ export const customerSubscriptionApi = {
     const query = qs.toString() ? `?${qs.toString()}` : '';
     const res = await apiRequest<DailyRequirementsForecastResponse>(
       `/api/shop/requirements/daily${query}`
+    );
+    return res.data;
+  },
+
+  async previewFulfilmentSchedule(
+    customerId: string,
+    payload: {
+      subscriptionId?: string | null;
+      productId?: string | null;
+      frequency: SubscriptionFrequency;
+      selectedWeekdays?: WeekdayName[];
+      intervalDays?: number | null;
+      recurrenceAnchorDate?: string | null;
+      deliveryShift: SubscriptionDeliveryShift;
+      fulfilmentMode: SubscriptionFulfilmentMode;
+      hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
+      startDate?: string;
+      endDateExclusive?: string | null;
+      days?: number;
+    }
+  ) {
+    const res = await apiRequest<FulfilmentPreviewResponse>(
+      `/api/shop/customers/${customerId}/fulfilment-preview`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
     );
     return res.data;
   },

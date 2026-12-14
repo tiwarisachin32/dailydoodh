@@ -15,6 +15,7 @@ import {
   Settings,
   ShoppingBag,
   Sparkles,
+  Store,
   Truck,
   UserCheck,
   Users,
@@ -524,99 +525,398 @@ export function ShopDashboardPage() {
             </section>
           )}
 
-          {/* Today's Delivery Execution Progress (Phase 4) */}
-          {data.phase4Summary && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900">
-                    {t('dashboard.deliveries.heading')}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {t('dashboard.deliveries.subtitlePrefix')}
-                    <span className="font-mono font-semibold">
-                      {data.phase4Summary.todayDate}
-                    </span>
-                    {t('dashboard.deliveries.subtitleSuffix')}
-                  </p>
-                </div>
-                <Link
-                  to="/shop/deliveries"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
-                >
-                  <Truck className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('dashboard.deliveries.openSheetBtn')}</span>
-                </Link>
-              </div>
+          {/* Today's Delivery & Pickup Execution Progress (Phase 4 & 8.13.5) */}
+          {data.phase4Summary && (() => {
+            const p4 = data.phase4Summary;
+            const showPickupSection = Boolean(
+              p4.pickupEnabled || p4.hasPickupActivity
+            );
+            const pickupStats = p4.pickup;
+            const productTotals = p4.productTotals ?? [];
+            const homeSupplyPaise = p4.actualDeliveredAmountPaiseTotal ?? 0;
+            const pickupSupplyPaise =
+              p4.storePickupActualCollectedAmountPaiseTotal ?? 0;
+            const combinedSupplyPaise =
+              p4.combinedSupplyValuePaiseTotal ??
+              homeSupplyPaise + pickupSupplyPaise;
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs font-medium text-slate-500">
-                    {t('dashboard.deliveries.todayStops')}
-                  </p>
-                  <p className="mt-1.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
-                    {data.phase4Summary.stops.total}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {t('dashboard.deliveries.todayStopsSub', {
-                      pending: data.phase4Summary.stops.pending,
-                      partial: data.phase4Summary.stops.partiallyCompleted,
-                    })}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs font-medium text-slate-500">
-                    {t('dashboard.deliveries.completedAndExceptions')}
-                  </p>
-                  <p className="mt-1.5 font-mono text-xl font-bold text-emerald-700 tabular-nums">
-                    {data.phase4Summary.stops.delivered}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {t('dashboard.deliveries.completedAndExceptionsSub', {
-                      count:
-                        data.phase4Summary.stops.notDelivered +
-                        data.phase4Summary.stops.cancelled +
-                        data.phase4Summary.stops.completedWithExceptions,
-                    })}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs font-medium text-slate-500">
-                    {t('dashboard.deliveries.actualDeliveredValue')}
-                  </p>
-                  <p className="mt-1.5 font-mono text-xl font-bold text-teal-700 tabular-nums">
-                    {formatPaiseToInr(
-                      data.phase4Summary.actualDeliveredAmountPaiseTotal
+            return (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-semibold text-slate-900">
+                      {t('dashboard.deliveries.heading')}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {t('dashboard.deliveries.subtitlePrefix')}
+                      <span className="font-mono font-semibold">
+                        {p4.todayDate}
+                      </span>
+                      {t('dashboard.deliveries.subtitleSuffix')}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {showPickupSection && (
+                      <Link
+                        to="/shop/pickups"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                      >
+                        <Store className="h-4 w-4 text-teal-700" aria-hidden="true" />
+                        <span>{t('dashboard.deliveries.openPickupsBtn')}</span>
+                      </Link>
                     )}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {t('dashboard.deliveries.expectedPrefix', {
-                      amount: formatPaiseToInr(
-                        data.phase4Summary.estimatedAmountPaiseTotal
-                      ),
-                    })}
-                  </p>
+                    <Link
+                      to="/shop/deliveries"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
+                    >
+                      <Truck className="h-4 w-4" aria-hidden="true" />
+                      <span>{t('dashboard.deliveries.openSheetBtn')}</span>
+                    </Link>
+                  </div>
                 </div>
 
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs font-medium text-slate-500">
-                    {t('dashboard.deliveries.sheetAlerts')}
-                  </p>
-                  <p className="mt-1.5 font-mono text-xl font-bold text-amber-700 tabular-nums">
-                    {data.phase4Summary.stops.unassignedPending}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
-                    {t('dashboard.deliveries.sheetAlertsSub', {
-                      unassigned: data.phase4Summary.stops.unassignedPending,
-                      unresolved: data.phase4Summary.items.unresolvedRates,
-                    })}
-                  </p>
+                {/* Home Delivery KPIs */}
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-xs font-medium text-slate-500">
+                      {t('dashboard.deliveries.todayStops')}
+                    </p>
+                    <p className="mt-1.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
+                      {p4.stops.total}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                      {t('dashboard.deliveries.todayStopsSub', {
+                        pending: p4.stops.pending,
+                        partial: p4.stops.partiallyCompleted,
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-xs font-medium text-slate-500">
+                      {t('dashboard.deliveries.completedAndExceptions')}
+                    </p>
+                    <p className="mt-1.5 font-mono text-xl font-bold text-emerald-700 tabular-nums">
+                      {p4.stops.delivered}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                      {t('dashboard.deliveries.completedAndExceptionsSub', {
+                        count:
+                          p4.stops.notDelivered +
+                          p4.stops.cancelled +
+                          p4.stops.completedWithExceptions,
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-xs font-medium text-slate-500">
+                      {t('dashboard.deliveries.actualDeliveredValue')}
+                    </p>
+                    <p className="mt-1.5 font-mono text-xl font-bold text-teal-700 tabular-nums">
+                      {formatPaiseToInr(homeSupplyPaise)}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                      {t('dashboard.deliveries.expectedPrefix', {
+                        amount: formatPaiseToInr(p4.estimatedAmountPaiseTotal),
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-xs font-medium text-slate-500">
+                      {t('dashboard.deliveries.sheetAlerts')}
+                    </p>
+                    <p className="mt-1.5 font-mono text-xl font-bold text-amber-700 tabular-nums">
+                      {p4.stops.unassignedPending}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                      {t('dashboard.deliveries.sheetAlertsSub', {
+                        unassigned: p4.stops.unassignedPending,
+                        unresolved: p4.items.unresolvedRates,
+                      })}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </section>
-          )}
+
+                {/* Store Pickup Progress (Hidden unless pickup enabled or active items exist) */}
+                {showPickupSection && pickupStats && (
+                  <div className="space-y-3 border-t border-slate-100 pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-slate-900">
+                        {t('dashboard.deliveries.pickupQueueHeading')}
+                      </h4>
+                      <span className="font-mono text-xs text-slate-600 tabular-nums">
+                        {t('dashboard.deliveries.pickupScheduledSub', {
+                          stops: pickupStats.stops.total,
+                        })}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="rounded-xl border border-teal-100 bg-teal-50/40 p-4">
+                        <p className="text-xs font-medium text-slate-600">
+                          {t('dashboard.deliveries.pickupScheduledCard')}
+                        </p>
+                        <p className="mt-1.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
+                          {pickupStats.items.total}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                          {t('dashboard.deliveries.pickupScheduledSub', {
+                            stops: pickupStats.stops.total,
+                          })}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4">
+                        <p className="text-xs font-medium text-slate-600">
+                          {t('dashboard.deliveries.pickupCollectedCard')}
+                        </p>
+                        <p className="mt-1.5 font-mono text-xl font-bold text-emerald-700 tabular-nums">
+                          {pickupStats.items.collected +
+                            pickupStats.items.partiallyCollected}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                          {t('dashboard.deliveries.pickupCollectedSub', {
+                            partial: pickupStats.items.partiallyCollected,
+                            pending: pickupStats.items.pending,
+                          })}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-amber-100 bg-amber-50/40 p-4">
+                        <p className="text-xs font-medium text-slate-600">
+                          {t('dashboard.deliveries.pickupNotCollectedCard')}
+                        </p>
+                        <p className="mt-1.5 font-mono text-xl font-bold text-amber-800 tabular-nums">
+                          {pickupStats.items.notCollected}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                          {t('dashboard.deliveries.pickupNotCollectedSub', {
+                            cancelled: pickupStats.items.cancelled,
+                          })}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-sky-100 bg-sky-50/40 p-4">
+                        <p className="text-xs font-medium text-slate-600">
+                          {t('dashboard.deliveries.pickupValueCard')}
+                        </p>
+                        <p className="mt-1.5 font-mono text-xl font-bold text-sky-800 tabular-nums">
+                          {formatPaiseToInr(pickupSupplyPaise)}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                          {t('dashboard.deliveries.pickupValueSub', {
+                            amount: formatPaiseToInr(
+                              p4.storePickupEstimatedAmountPaiseTotal ?? 0
+                            ),
+                          })}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-slate-900">
+                          {t('dashboard.deliveries.combinedSupplyValueTitle')}
+                        </p>
+                        <p className="text-[11px] text-slate-600 tabular-nums">
+                          {t('dashboard.deliveries.combinedSupplyValueSub', {
+                            home: formatPaiseToInr(homeSupplyPaise),
+                            pickup: formatPaiseToInr(pickupSupplyPaise),
+                          })}
+                        </p>
+                      </div>
+                      <p className="font-mono text-xl font-bold text-teal-800 tabular-nums">
+                        {formatPaiseToInr(combinedSupplyPaise)}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Product-Wise Today's Supply Quantities & Exceptions (No Extra Double-Counting) */}
+                <div className="space-y-3 border-t border-slate-100 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-semibold text-slate-900">
+                        {t('dashboard.deliveries.quantitiesSummaryHeading')}
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        {t('dashboard.deliveries.quantitiesSummarySub')}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      {t('dashboard.deliveries.supplyValueVsPaymentsNote')}
+                    </p>
+                  </div>
+
+                  {productTotals.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      {t('dashboard.deliveries.noProductTotalsToday')}
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2 font-semibold">
+                              {t('dashboard.deliveries.colProduct')}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t('dashboard.deliveries.colScheduled')}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t('dashboard.deliveries.colActual')}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t('dashboard.deliveries.colExtraIncluded')}
+                            </th>
+                            <th className="px-3 py-2 font-semibold">
+                              {t('dashboard.deliveries.colExceptionsCancelled')}
+                            </th>
+                            <th className="px-3 py-2 font-semibold text-right">
+                              {t('dashboard.deliveries.colSupplyValue')}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {productTotals.map((row) => {
+                            const schedDisplay = showPickupSection
+                              ? row.combinedScheduledQuantityBase
+                              : row.scheduledQuantityBase;
+                            const actualDisplay = showPickupSection
+                              ? row.combinedActualQuantityBase
+                              : row.deliveredQuantityBase;
+                            const notHandledTotal =
+                              row.notDeliveredQuantityBase +
+                              row.notCollectedQuantityBase;
+
+                            return (
+                              <tr key={row.productId}>
+                                <td className="px-3 py-2 font-medium text-slate-900">
+                                  {row.productName}
+                                </td>
+                                <td className="px-3 py-2 font-mono tabular-nums text-slate-800">
+                                  <div>
+                                    {formatQuantityWithUnit(
+                                      schedDisplay,
+                                      row.baseUnit,
+                                      row.displayUnit
+                                    )}
+                                  </div>
+                                  {showPickupSection && (
+                                    <div className="text-[11px] text-slate-500">
+                                      {t('dashboard.deliveries.homeShort')}{' '}
+                                      {formatQuantityWithUnit(
+                                        row.scheduledQuantityBase,
+                                        row.baseUnit,
+                                        row.displayUnit
+                                      )}{' '}
+                                      · {t('dashboard.deliveries.pickupShort')}{' '}
+                                      {formatQuantityWithUnit(
+                                        row.pickupScheduledQuantityBase,
+                                        row.baseUnit,
+                                        row.displayUnit
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 font-mono font-semibold tabular-nums text-emerald-800">
+                                  <div>
+                                    {formatQuantityWithUnit(
+                                      actualDisplay,
+                                      row.baseUnit,
+                                      row.displayUnit
+                                    )}
+                                  </div>
+                                  {showPickupSection && (
+                                    <div className="text-[11px] font-normal text-slate-500">
+                                      {t('dashboard.deliveries.homeShort')}{' '}
+                                      {formatQuantityWithUnit(
+                                        row.deliveredQuantityBase,
+                                        row.baseUnit,
+                                        row.displayUnit
+                                      )}{' '}
+                                      · {t('dashboard.deliveries.pickupShort')}{' '}
+                                      {formatQuantityWithUnit(
+                                        row.pickupCollectedQuantityBase,
+                                        row.baseUnit,
+                                        row.displayUnit
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 font-mono tabular-nums text-slate-700">
+                                  {row.extraQuantityBase > 0 ? (
+                                    <div>
+                                      <span>
+                                        {formatQuantityWithUnit(
+                                          row.extraQuantityBase,
+                                          row.baseUnit,
+                                          row.displayUnit
+                                        )}
+                                      </span>
+                                      <div className="text-[10px] font-sans text-slate-500">
+                                        {t('dashboard.deliveries.extraIncludedTag')}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 font-mono tabular-nums text-slate-700">
+                                  {notHandledTotal > 0 ||
+                                  row.cancelledQuantityBase > 0 ? (
+                                    <div className="space-y-0.5 text-[11px]">
+                                      {row.notDeliveredQuantityBase > 0 && (
+                                        <div>
+                                          {t('dashboard.deliveries.notDeliveredTag')}:{' '}
+                                          {formatQuantityWithUnit(
+                                            row.notDeliveredQuantityBase,
+                                            row.baseUnit,
+                                            row.displayUnit
+                                          )}
+                                        </div>
+                                      )}
+                                      {row.notCollectedQuantityBase > 0 && (
+                                        <div>
+                                          {t('dashboard.deliveries.notCollectedTag')}:{' '}
+                                          {formatQuantityWithUnit(
+                                            row.notCollectedQuantityBase,
+                                            row.baseUnit,
+                                            row.displayUnit
+                                          )}
+                                        </div>
+                                      )}
+                                      {row.cancelledQuantityBase > 0 && (
+                                        <div className="text-slate-500">
+                                          {t('dashboard.deliveries.cancelledTag')}:{' '}
+                                          {formatQuantityWithUnit(
+                                            row.cancelledQuantityBase,
+                                            row.baseUnit,
+                                            row.displayUnit
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                                  {formatPaiseToInr(row.combinedSupplyValuePaise)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Phase 5 Today's Operational Adjustments */}
           {data.phase5Summary && (

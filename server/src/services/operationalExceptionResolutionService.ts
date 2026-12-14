@@ -46,6 +46,7 @@ export type CustomerExceptionLike = Pick<
   | 'applicableShift'
   | 'overrideQuantityBase'
   | 'extraQuantityBase'
+  | 'overrideFulfilmentMode'
   | 'recurrenceMode'
   | 'selectedWeekdays'
   | 'status'

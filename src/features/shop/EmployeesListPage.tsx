@@ -27,24 +27,22 @@ import type {
   DeliveryShift,
   EmployeePermissions,
   EmployeeProfileStatus,
+  EmployeeResponsibilityMode,
 } from '../../types/api';
+import {
+  buildClientPermissionsForMode,
+  DEFAULT_EMPLOYEE_PERMISSIONS,
+  deriveClientEmployeeResponsibility,
+  EMPLOYEE_FINANCIAL_PERMISSION_KEYS,
+  EMPLOYEE_RESPONSIBILITY_OPTIONS,
+  HOME_DELIVERY_PERMISSION_KEYS,
+  STORE_PICKUP_PERMISSION_KEYS,
+} from '../../utils/employeePermissions';
 import {
   buildTelHref,
   formatMobileDisplay,
   getTodayIstIsoDate,
 } from '../../utils/formatters';
-
-const DEFAULT_PERMISSIONS: EmployeePermissions = {
-  canViewAssignedCustomers: true,
-  canMarkDelivery: true,
-  canUpdateDeliveredQuantity: false,
-  canRecordCustomerCancellation: false,
-  canCollectPayment: false,
-  canViewAssignedCustomerBalance: false,
-  canAddExtraDeliveryItems: false,
-  canUndoOwnDelivery: false,
-  canBulkMarkDelivery: false,
-};
 
 export function EmployeesListPage() {
   const { t } = useTranslation(['shop', 'common']);
@@ -58,6 +56,9 @@ export function EmployeesListPage() {
     'ALL' | EmployeeProfileStatus
   >('ALL');
   const [shiftFilter, setShiftFilter] = useState<'ALL' | DeliveryShift>('ALL');
+  const [responsibilityFilter, setResponsibilityFilter] = useState<
+    'ALL' | EmployeeResponsibilityMode
+  >('ALL');
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [oneTimeCredentials, setOneTimeCredentials] = useState<{
@@ -82,9 +83,12 @@ export function EmployeesListPage() {
     notes: '',
     generateTempPassword: true,
     initialPassword: '',
-    permissions: { ...DEFAULT_PERMISSIONS },
+    permissions: { ...DEFAULT_EMPLOYEE_PERMISSIONS },
   });
   const [formError, setFormError] = useState<string | null>(null);
+  const selectedResponsibility = deriveClientEmployeeResponsibility(
+    form.permissions
+  );
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 300);
@@ -92,12 +96,19 @@ export function EmployeesListPage() {
   }, [searchInput]);
 
   const employeesQuery = useQuery({
-    queryKey: ['shop-employees', debouncedSearch, statusFilter, shiftFilter],
+    queryKey: [
+      'shop-employees',
+      debouncedSearch,
+      statusFilter,
+      shiftFilter,
+      responsibilityFilter,
+    ],
     queryFn: () =>
       shopEmployeeApi.list({
         search: debouncedSearch || undefined,
         status: statusFilter,
         shift: shiftFilter,
+        responsibility: responsibilityFilter,
         limit: 100,
       }),
   });
@@ -118,8 +129,12 @@ export function EmployeesListPage() {
         address: form.address.trim() || null,
         joiningDate: form.joiningDate,
         preferredShift: form.preferredShift,
-        assignedRouteIds: form.assignedRouteIds,
+        assignedRouteIds:
+          selectedResponsibility === 'STORE_PICKUP_ONLY'
+            ? []
+            : form.assignedRouteIds,
         notes: form.notes.trim() || null,
+        operationalResponsibility: selectedResponsibility,
         permissions: form.permissions,
         generateTempPassword: form.generateTempPassword,
         initialPassword: form.generateTempPassword
@@ -150,7 +165,7 @@ export function EmployeesListPage() {
         notes: '',
         generateTempPassword: true,
         initialPassword: '',
-        permissions: { ...DEFAULT_PERMISSIONS },
+        permissions: { ...DEFAULT_EMPLOYEE_PERMISSIONS },
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['shop-employees'] }),
@@ -293,7 +308,7 @@ export function EmployeesListPage() {
           )}
 
           {/* Filters */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -328,6 +343,23 @@ export function EmployeesListPage() {
               <option value="MORNING">{t('shop:staff.shifts.MORNING')}</option>
               <option value="EVENING">{t('shop:staff.shifts.EVENING')}</option>
               <option value="BOTH">{t('shop:staff.shifts.BOTH_SHORT')}</option>
+            </select>
+            <select
+              aria-label={t('shop:staff.list.filterResponsibilityAria')}
+              value={responsibilityFilter}
+              onChange={(e) =>
+                setResponsibilityFilter(
+                  e.target.value as 'ALL' | EmployeeResponsibilityMode
+                )
+              }
+              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+            >
+              <option value="ALL">{t('shop:staff.responsibilities.ALL')}</option>
+              {EMPLOYEE_RESPONSIBILITY_OPTIONS.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(`shop:staff.responsibilities.${mode}`)}
+                </option>
+              ))}
             </select>
           </div>
         </section>
@@ -408,6 +440,9 @@ export function EmployeesListPage() {
                 <tbody className="divide-y divide-slate-100">
                   {items.map((emp) => {
                     const telHref = buildTelHref(emp.mobile);
+                    const empResponsibility =
+                      emp.operationalResponsibility ??
+                      deriveClientEmployeeResponsibility(emp.permissions);
                     return (
                       <tr key={emp._id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">
@@ -420,6 +455,9 @@ export function EmployeesListPage() {
                           >
                             {emp.fullName}
                           </Link>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {t(`shop:staff.responsibilities.${empResponsibility}`)}
+                          </p>
                         </td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-700 tabular-nums">
                           {formatMobileDisplay(emp.mobile)}
@@ -474,6 +512,9 @@ export function EmployeesListPage() {
             <div className="space-y-3 lg:hidden">
               {items.map((emp) => {
                 const telHref = buildTelHref(emp.mobile);
+                const empResponsibility =
+                  emp.operationalResponsibility ??
+                  deriveClientEmployeeResponsibility(emp.permissions);
                 return (
                   <article
                     key={emp._id}
@@ -489,6 +530,9 @@ export function EmployeesListPage() {
                         </Link>
                         <p className="font-mono text-xs text-slate-500 tabular-nums">
                           {emp.employeeCode} · {formatMobileDisplay(emp.mobile)}
+                        </p>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          {t(`shop:staff.responsibilities.${empResponsibility}`)}
                         </p>
                       </div>
                       <StatusText status={emp.status} />
@@ -702,43 +746,88 @@ export function EmployeesListPage() {
                 </div>
               </div>
 
-              {/* Routes */}
-              {activeRoutes.length > 0 && (
-                <div>
-                  <p className="text-xs font-medium text-slate-700 mb-1.5">
-                    {t('shop:staff.list.addModal.assignedRoutesLabel')}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {activeRoutes.map((r) => {
-                      const checked = form.assignedRouteIds.includes(r._id);
-                      return (
-                        <label
-                          key={r._id}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) =>
-                              setForm((f) => ({
-                                ...f,
-                                assignedRouteIds: e.target.checked
-                                  ? [...f.assignedRouteIds, r._id]
-                                  : f.assignedRouteIds.filter(
-                                      (id) => id !== r._id
-                                    ),
-                              }))
-                            }
-                            className="h-3.5 w-3.5 rounded text-teal-700"
-                          />
-                          <span>
-                            {r.routeCode} · {r.routeName}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
+              {/* Operational Responsibility */}
+              <div>
+                <p className="text-xs font-semibold text-slate-900 mb-1.5">
+                  {t('shop:staff.responsibilityHeading')}
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {EMPLOYEE_RESPONSIBILITY_OPTIONS.map((mode) => {
+                    const active = selectedResponsibility === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            assignedRouteIds:
+                              mode === 'STORE_PICKUP_ONLY'
+                                ? []
+                                : f.assignedRouteIds,
+                            permissions: buildClientPermissionsForMode(
+                              mode,
+                              f.permissions
+                            ),
+                          }))
+                        }
+                        className={`rounded-xl border px-3 py-2.5 text-left text-xs transition-colors cursor-pointer ${
+                          active
+                            ? 'border-teal-700 bg-teal-50 text-teal-900 font-semibold'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {t(`shop:staff.responsibilities.${mode}`)}
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+
+              {/* Routes */}
+              {selectedResponsibility === 'STORE_PICKUP_ONLY' ? (
+                <p className="text-xs text-slate-500">
+                  {t('shop:staff.routeNotRequiredPickupOnly')}
+                </p>
+              ) : (
+                activeRoutes.length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium text-slate-700 mb-1.5">
+                      {t('shop:staff.list.addModal.assignedRoutesLabel')}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {activeRoutes.map((r) => {
+                        const checked = form.assignedRouteIds.includes(r._id);
+                        return (
+                          <label
+                            key={r._id}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setForm((f) => ({
+                                  ...f,
+                                  assignedRouteIds: e.target.checked
+                                    ? [...f.assignedRouteIds, r._id]
+                                    : f.assignedRouteIds.filter(
+                                        (id) => id !== r._id
+                                      ),
+                                }))
+                              }
+                              className="h-3.5 w-3.5 rounded text-teal-700"
+                            />
+                            <span>
+                              {r.routeCode} · {r.routeName}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )
               )}
 
               {/* Password Mode */}
@@ -786,47 +875,109 @@ export function EmployeesListPage() {
               </div>
 
               {/* Least-Privilege Permissions */}
-              <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
+              <div className="rounded-xl border border-slate-200 p-3.5 space-y-3">
                 <p className="text-xs font-semibold text-slate-900">
                   {t('shop:staff.list.addModal.permissionsTitle')}
                 </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
-                  {(
-                    [
-                      'canViewAssignedCustomers',
-                      'canMarkDelivery',
-                      'canUpdateDeliveredQuantity',
-                      'canRecordCustomerCancellation',
-                      'canAddExtraDeliveryItems',
-                      'canUndoOwnDelivery',
-                      'canBulkMarkDelivery',
-                      'canCollectPayment',
-                      'canViewAssignedCustomerBalance',
-                    ] as Array<keyof EmployeePermissions>
-                  ).map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-2 text-slate-700 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={form.permissions[key]}
-                        onChange={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            permissions: {
-                              ...f.permissions,
-                              [key]: e.target.checked,
-                            },
-                          }))
-                        }
-                        className="h-4 w-4 rounded text-teal-700"
-                      />
-                      <span>
-                        {t(`shop:staff.list.addModal.permissions.${key}`)}
-                      </span>
-                    </label>
-                  ))}
+
+                {form.permissions.canHandleHomeDelivery && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {t('shop:staff.permissionGroups.homeDelivery')}
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                      {HOME_DELIVERY_PERMISSION_KEYS.map((key) => (
+                        <label
+                          key={key}
+                          className="flex items-center gap-2 text-slate-700 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={form.permissions[key]}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                permissions: {
+                                  ...f.permissions,
+                                  [key]: e.target.checked,
+                                },
+                              }))
+                            }
+                            className="h-4 w-4 rounded text-teal-700"
+                          />
+                          <span>
+                            {t(`shop:staff.list.addModal.permissions.${key}`)}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {form.permissions.canHandleStorePickup && (
+                  <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {t('shop:staff.permissionGroups.storePickup')}
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                      {STORE_PICKUP_PERMISSION_KEYS.map((key) => (
+                        <label
+                          key={key}
+                          className="flex items-center gap-2 text-slate-700 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={form.permissions[key]}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                permissions: {
+                                  ...f.permissions,
+                                  [key]: e.target.checked,
+                                },
+                              }))
+                            }
+                            className="h-4 w-4 rounded text-teal-700"
+                          />
+                          <span>
+                            {t(`shop:staff.list.addModal.permissions.${key}`)}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    {t('shop:staff.permissionGroups.financial')}
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                    {EMPLOYEE_FINANCIAL_PERMISSION_KEYS.map((key) => (
+                      <label
+                        key={key}
+                        className="flex items-center gap-2 text-slate-700 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={form.permissions[key]}
+                          onChange={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              permissions: {
+                                ...f.permissions,
+                                [key]: e.target.checked,
+                              },
+                            }))
+                          }
+                          className="h-4 w-4 rounded text-teal-700"
+                        />
+                        <span>
+                          {t(`shop:staff.list.addModal.permissions.${key}`)}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
               </div>
 

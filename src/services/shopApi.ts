@@ -6,6 +6,8 @@ import type {
   OnboardingStepKey,
   PlanRecord,
   PlatformUpiDetails,
+  ProductBaseUnit,
+  ProductDisplayUnit,
   ProductRequirementRow,
   SaaSSubscriptionPaymentRecord,
   ShopDashboardPhase5Summary,
@@ -52,8 +54,30 @@ export interface ShopDashboardPhase3Summary {
   todayProductWiseRequirements: ProductRequirementRow[];
 }
 
+export interface ShopDashboardPhase4ProductTotal {
+  productId: string;
+  productName: string;
+  baseUnit: ProductBaseUnit;
+  displayUnit: ProductDisplayUnit;
+  scheduledQuantityBase: number;
+  deliveredQuantityBase: number;
+  pickupScheduledQuantityBase: number;
+  pickupCollectedQuantityBase: number;
+  combinedScheduledQuantityBase: number;
+  combinedActualQuantityBase: number;
+  extraQuantityBase: number;
+  notDeliveredQuantityBase: number;
+  notCollectedQuantityBase: number;
+  cancelledQuantityBase: number;
+  estimatedAmountPaise: number;
+  actualAmountPaise: number;
+  combinedSupplyValuePaise: number;
+}
+
 export interface ShopDashboardPhase4Summary {
   todayDate: string;
+  pickupEnabled?: boolean;
+  hasPickupActivity?: boolean;
   stops: {
     total: number;
     pending: number;
@@ -73,8 +97,51 @@ export interface ShopDashboardPhase4Summary {
     extraOrders: number;
     unresolvedRates: number;
   };
+  pickup?: {
+    stops: {
+      total: number;
+      pending: number;
+      partiallyCollected: number;
+      collected: number;
+      notCollected: number;
+      cancelled: number;
+    };
+    items: {
+      total: number;
+      pending: number;
+      collected: number;
+      partiallyCollected: number;
+      notCollected: number;
+      cancelled: number;
+      extraOrders: number;
+      unresolvedRates: number;
+    };
+  };
+  quantities?: {
+    homeDeliveryScheduledBase: number;
+    homeDeliveryActualBase: number;
+    homeDeliveryExtraBase: number;
+    homeDeliveryNotDeliveredBase: number;
+    homeDeliveryCancelledBase: number;
+    pickupScheduledBase: number;
+    pickupActualBase: number;
+    pickupExtraIncludedBase: number;
+    pickupPartialShortfallBase: number;
+    pickupNotCollectedBase: number;
+    pickupCancelledBase: number;
+    combinedScheduledBase: number;
+    combinedActualBase: number;
+    combinedExtraIncludedBase: number;
+    combinedCancelledBase: number;
+    combinedNotCollectedOrDeliveredBase: number;
+  };
   estimatedAmountPaiseTotal: number;
   actualDeliveredAmountPaiseTotal: number;
+  storePickupEstimatedAmountPaiseTotal?: number;
+  storePickupActualCollectedAmountPaiseTotal?: number;
+  combinedEstimatedAmountPaiseTotal?: number;
+  combinedSupplyValuePaiseTotal?: number;
+  productTotals?: ShopDashboardPhase4ProductTotal[];
 }
 
 export interface ShopDashboardResponse {

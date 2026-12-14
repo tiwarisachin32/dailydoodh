@@ -1,6 +1,8 @@
 import type {
   AuthUser,
   DerivedSubscriptionState,
+  EmployeePermissions,
+  EmployeeResponsibilityMode,
   HealthResponse,
   ShopSummary,
   SupportedLocale,
@@ -11,6 +13,8 @@ export interface AuthSessionPayload {
   user: AuthUser;
   shop: ShopSummary | null;
   subscriptionState?: DerivedSubscriptionState | null;
+  employeePermissions?: EmployeePermissions | null;
+  employeeResponsibility?: EmployeeResponsibilityMode | null;
 }
 
 export const authApi = {

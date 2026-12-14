@@ -24,6 +24,8 @@ import { authApi, type AuthSessionPayload } from '../../services/authApi';
 import type {
   AuthUser,
   DerivedSubscriptionState,
+  EmployeePermissions,
+  EmployeeResponsibilityMode,
   ShopSummary,
 } from '../../types/api';
 
@@ -37,6 +39,8 @@ interface AuthContextValue {
   user: AuthUser | null;
   shop: ShopSummary | null;
   subscriptionState: DerivedSubscriptionState | null;
+  employeePermissions: EmployeePermissions | null;
+  employeeResponsibility: EmployeeResponsibilityMode | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   sessionStatus: SessionStatus;
@@ -57,6 +61,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [shop, setShop] = useState<ShopSummary | null>(null);
   const [subscriptionState, setSubscriptionState] =
     useState<DerivedSubscriptionState | null>(null);
+  const [employeePermissions, setEmployeePermissions] =
+    useState<EmployeePermissions | null>(null);
+  const [employeeResponsibility, setEmployeeResponsibility] =
+    useState<EmployeeResponsibilityMode | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('loading');
 
@@ -66,6 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setShop(null);
     setSubscriptionState(null);
+    setEmployeePermissions(null);
+    setEmployeeResponsibility(null);
     setSessionStatus('unauthenticated');
     queryClient.clear();
   }, [queryClient]);
@@ -113,6 +123,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(session.user);
       setShop(session.shop);
       setSubscriptionState(session.subscriptionState ?? null);
+      setEmployeePermissions(session.employeePermissions ?? null);
+      setEmployeeResponsibility(session.employeeResponsibility ?? null);
       setSessionStatus('authenticated');
       void applySessionLocaleOnHydrate(session.user, false);
     } catch (error) {
@@ -160,6 +172,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(verifiedSession.user);
         setShop(verifiedSession.shop);
         setSubscriptionState(verifiedSession.subscriptionState ?? null);
+        setEmployeePermissions(verifiedSession.employeePermissions ?? null);
+        setEmployeeResponsibility(verifiedSession.employeeResponsibility ?? null);
         setSessionStatus('authenticated');
         setIsLoading(false);
         void applySessionLocaleOnHydrate(verifiedSession.user, true);
@@ -186,6 +200,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(payload.user);
       setShop(payload.shop);
       setSubscriptionState(payload.subscriptionState ?? null);
+      setEmployeePermissions(payload.employeePermissions ?? null);
+      setEmployeeResponsibility(payload.employeeResponsibility ?? null);
       setSessionStatus('authenticated');
       setIsLoading(false);
       void applySessionLocaleOnHydrate(payload.user, false);
@@ -227,6 +243,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       shop,
       subscriptionState,
+      employeePermissions,
+      employeeResponsibility,
       isLoading,
       isAuthenticated: Boolean(user),
       sessionStatus,
@@ -240,6 +258,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       shop,
       subscriptionState,
+      employeePermissions,
+      employeeResponsibility,
       isLoading,
       sessionStatus,
       login,

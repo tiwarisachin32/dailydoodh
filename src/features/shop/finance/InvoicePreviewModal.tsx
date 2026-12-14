@@ -6,13 +6,19 @@ import { Link } from 'react-router-dom';
 import { LoadingState } from '../../../components/LoadingState';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
-import type { InvoiceType } from '../../../types/api';
+import type { FulfilmentQuantityBucket, InvoiceType } from '../../../types/api';
 import {
   formatPaiseToInr,
   formatQuantityWithUnit,
   getTodayIstIsoDate,
   parseNonNegativeRupeesToPaise,
 } from '../../../utils/formatters';
+
+function formatFulfilmentBuckets(buckets: FulfilmentQuantityBucket[]): string {
+  return buckets
+    .map((b) => formatQuantityWithUnit(b.quantityBase, b.baseUnit, b.displayUnit))
+    .join(' + ');
+}
 
 interface InvoicePreviewModalProps {
   customerId: string;
@@ -287,8 +293,33 @@ export function InvoicePreviewModal({
                           >
                             {t('finance:invoices.previewModal.openDailyDeliveriesLink')}
                           </Link>
+                          {(preview.completenessSummary?.missingPickupOccurrencesCount ?? 0) > 0 && (
+                            <>
+                              {' · '}
+                              <Link
+                                to="/shop/pickups"
+                                onClick={onClose}
+                                className="font-semibold underline text-red-950"
+                              >
+                                {t('finance:invoices.fulfilment.openDailyPickupsLink')}
+                              </Link>
+                            </>
+                          )}
                         </>
                       )}
+                      {b.code === 'PENDING_DELIVERIES_EXIST' &&
+                        (preview.completenessSummary?.pendingPickupOccurrencesCount ?? 0) > 0 && (
+                          <>
+                            {' '}
+                            <Link
+                              to="/shop/pickups"
+                              onClick={onClose}
+                              className="font-semibold underline text-red-950"
+                            >
+                              {t('finance:invoices.fulfilment.openDailyPickupsLink')}
+                            </Link>
+                          </>
+                        )}
                     </div>
                   ))}
                   {preview.completenessSummary &&
@@ -391,6 +422,74 @@ export function InvoicePreviewModal({
                 </div>
               )}
 
+              {/* Fulfilment Breakdown Strip (shown only when Store Pickup items are present) */}
+              {preview.fulfilmentSummary?.hasStorePickup && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs space-y-2">
+                  <p className="font-semibold text-slate-700">
+                    {preview.fulfilmentSummary.isMixedFulfilment
+                      ? t('finance:invoices.fulfilment.mixedLabel')
+                      : t('finance:invoices.fulfilment.summaryTitle')}
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {preview.fulfilmentSummary.hasHomeDelivery && (
+                      <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2">
+                        <div>
+                          <span className="font-semibold text-slate-800 block">
+                            {t('finance:invoices.fulfilment.homeDelivery')}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                            {formatFulfilmentBuckets(
+                              preview.fulfilmentSummary.homeDeliveryQuantityByUnit
+                            )}{' '}
+                            ·{' '}
+                            {t('finance:invoices.detail.linesTable.deliveryItemsSub', {
+                              count: preview.fulfilmentSummary.homeDeliveryItemCount,
+                            })}
+                          </span>
+                        </div>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                          {formatPaiseToInr(
+                            preview.fulfilmentSummary.homeDeliverySubtotalPaise
+                          )}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2">
+                      <div>
+                        <span className="font-semibold text-slate-800 block">
+                          {t('finance:invoices.fulfilment.storePickup')}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                          {formatFulfilmentBuckets(
+                            preview.fulfilmentSummary.storePickupQuantityByUnit
+                          )}{' '}
+                          ·{' '}
+                          {t('finance:invoices.fulfilment.pickupItemsSub', {
+                            count: preview.fulfilmentSummary.storePickupItemCount,
+                          })}
+                        </span>
+                        {preview.fulfilmentSummary.storePickupIncludedExtraQuantityByUnit
+                          .length > 0 && (
+                          <span className="block font-mono text-[11px] text-teal-800 tabular-nums">
+                            {t('finance:invoices.fulfilment.includesExtra', {
+                              qty: formatFulfilmentBuckets(
+                                preview.fulfilmentSummary
+                                  .storePickupIncludedExtraQuantityByUnit
+                              ),
+                            })}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                        {formatPaiseToInr(
+                          preview.fulfilmentSummary.storePickupSubtotalPaise
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Grouped Product Lines */}
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
@@ -425,9 +524,24 @@ export function InvoicePreviewModal({
                       </tr>
                     ) : (
                       preview.groupedLines.map((ln, idx) => (
-                        <tr key={`${ln.productId}-${ln.ratePaise}-${idx}`}>
+                        <tr key={`${ln.productId}-${ln.fulfilmentMode ?? 'HOME_DELIVERY'}-${ln.ratePaise}-${idx}`}>
                           <td className="px-3.5 py-2.5 font-medium text-slate-900">
-                            {ln.description}
+                            <span>{ln.description}</span>
+                            {preview.fulfilmentSummary?.hasStorePickup && (
+                              <span className="block text-[11px] font-normal text-slate-500">
+                                {ln.fulfilmentMode === 'STORE_PICKUP'
+                                  ? t('finance:invoices.fulfilment.storePickup')
+                                  : t('finance:invoices.fulfilment.homeDelivery')}
+                                {(ln.includedExtraQuantityBase ?? 0) > 0 &&
+                                  ` · ${t('finance:invoices.fulfilment.includesExtra', {
+                                    qty: formatQuantityWithUnit(
+                                      ln.includedExtraQuantityBase!,
+                                      ln.baseUnit,
+                                      ln.displayUnit
+                                    ),
+                                  })}`}
+                              </span>
+                            )}
                           </td>
                           <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-700">
                             {ln.deliveredOccurrenceCount}
@@ -512,11 +626,31 @@ export function InvoicePreviewModal({
 
               {/* Totals Summary */}
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs">
+                {preview.fulfilmentSummary?.isMixedFulfilment && (
+                  <>
+                    <div className="flex justify-between text-slate-600">
+                      <span>{t('finance:invoices.fulfilment.homeDeliverySubtotal')}</span>
+                      <span className="font-mono tabular-nums">
+                        {formatPaiseToInr(preview.fulfilmentSummary.homeDeliverySubtotalPaise)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>{t('finance:invoices.fulfilment.storePickupSubtotal')}</span>
+                      <span className="font-mono tabular-nums">
+                        {formatPaiseToInr(preview.fulfilmentSummary.storePickupSubtotalPaise)}
+                      </span>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between">
                   <span className="text-slate-600">
-                    {t('finance:invoices.previewModal.totals.deliveriesSubtotal', {
-                      count: preview.sourceDeliveryItemCount,
-                    })}
+                    {preview.fulfilmentSummary?.isMixedFulfilment
+                      ? t('finance:invoices.fulfilment.combinedSubtotal')
+                      : preview.fulfilmentSummary?.hasStorePickup
+                      ? t('finance:invoices.fulfilment.storePickupSubtotal')
+                      : t('finance:invoices.previewModal.totals.deliveriesSubtotal', {
+                          count: preview.sourceDeliveryItemCount,
+                        })}
                   </span>
                   <span className="font-mono font-semibold tabular-nums">
                     {formatPaiseToInr(preview.deliverySubtotalPaise)}

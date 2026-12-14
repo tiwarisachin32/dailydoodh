@@ -4,8 +4,10 @@ import { isDatabaseConnected } from '../config/database.ts';
 import { env } from '../config/env.ts';
 import {
   DEFAULT_GRACE_PERIOD_DAYS,
+  EMPLOYEE_PROFILE_STATUS,
   USER_ROLES,
 } from '../constants/domain.ts';
+import { EmployeeProfileModel } from '../models/EmployeeProfile.ts';
 import { PlatformSettingsModel } from '../models/PlatformSettings.ts';
 import { ShopSubscriptionModel } from '../models/ShopSubscription.ts';
 import { UserModel } from '../models/User.ts';
@@ -16,6 +18,10 @@ import {
 } from '../services/authService.ts';
 import { deriveEffectiveSubscriptionState } from '../services/subscriptionService.ts';
 import { parseDurationToMs, verifyAuthToken } from '../utils/jwt.ts';
+import {
+  deriveEmployeeResponsibility,
+  normalizeEmployeePermissions,
+} from '../utils/permissions.ts';
 import { isTrustedHttpsRequest } from '../utils/requestOrigin.ts';
 import { sendSuccess } from '../utils/response.ts';
 
@@ -126,10 +132,21 @@ export async function getCurrentUser(
   const shop = req.auth!.shop;
 
   let subscriptionState = null;
+  let employeePermissions = null;
+  let employeeResponsibility = null;
+
   if (user.role !== USER_ROLES.SUPER_ADMIN && shop) {
-    const [subscription, settings] = await Promise.all([
+    const [subscription, settings, employeeProfile] = await Promise.all([
       ShopSubscriptionModel.findOne({ shopId: shop._id }).lean(),
       PlatformSettingsModel.findOne({ singletonKey: 'GLOBAL' }).lean(),
+      user.role === USER_ROLES.DELIVERY_EMPLOYEE
+        ? EmployeeProfileModel.findOne({
+            userId: user._id,
+            shopId: shop._id,
+          })
+            .select('status permissions')
+            .lean()
+        : Promise.resolve(null),
     ]);
     subscriptionState = deriveEffectiveSubscriptionState(
       subscription,
@@ -137,6 +154,16 @@ export async function getCurrentUser(
       new Date(),
       settings?.gracePeriodDays ?? DEFAULT_GRACE_PERIOD_DAYS
     );
+    if (
+      employeeProfile &&
+      employeeProfile.status === EMPLOYEE_PROFILE_STATUS.ACTIVE
+    ) {
+      employeePermissions = normalizeEmployeePermissions(
+        employeeProfile.permissions
+      );
+      employeeResponsibility =
+        deriveEmployeeResponsibility(employeePermissions);
+    }
   }
 
   sendSuccess(res, {
@@ -154,6 +181,8 @@ export async function getCurrentUser(
       : null,
     subscriptionState:
       user.role === USER_ROLES.SHOP_OWNER ? subscriptionState : null,
+    employeePermissions,
+    employeeResponsibility,
   });
 }
 

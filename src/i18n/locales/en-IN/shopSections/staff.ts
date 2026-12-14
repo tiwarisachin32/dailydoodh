@@ -5,6 +5,20 @@ const staffEn = {
     BOTH: 'Both Shifts',
     BOTH_SHORT: 'Both',
   },
+  responsibilityHeading: 'Operational Responsibility',
+  routeNotRequiredPickupOnly:
+    'Delivery route assignment is not required for store pickup-only employees.',
+  responsibilities: {
+    ALL: 'All Responsibilities',
+    HOME_DELIVERY_ONLY: 'Home Delivery Only',
+    STORE_PICKUP_ONLY: 'Store Pickup Only',
+    HOME_DELIVERY_AND_STORE_PICKUP: 'Home Delivery & Store Pickup',
+  },
+  permissionGroups: {
+    homeDelivery: 'Home Delivery',
+    storePickup: 'Store Pickup',
+    financial: 'Financial',
+  },
   list: {
     title: 'Delivery Employees',
     readOnlyBanner:
@@ -25,6 +39,7 @@ const staffEn = {
     allStatuses: 'All Statuses',
     filterShiftAria: 'Filter by shift',
     allShifts: 'All Shifts',
+    filterResponsibilityAria: 'Filter by operational responsibility',
     loading: 'Loading employees',
     loadError: 'Unable to load employees.',
     exportError: 'Unable to export employees CSV.',
@@ -72,6 +87,7 @@ const staffEn = {
       passwordMinLengthError: 'Initial password must be at least 8 characters.',
       permissionsTitle: 'Permissions (Least-Privilege Defaults)',
       permissions: {
+        canHandleHomeDelivery: 'Handle home delivery',
         canViewAssignedCustomers: 'View assigned customers',
         canMarkDelivery: 'Mark daily delivery',
         canUpdateDeliveredQuantity: 'Adjust delivered quantity',
@@ -79,6 +95,12 @@ const staffEn = {
         canAddExtraDeliveryItems: 'Add extra items on route',
         canUndoOwnDelivery: 'Undo own mark (15 min)',
         canBulkMarkDelivery: 'Bulk mark deliveries',
+        canHandleStorePickup: 'Handle store pickups',
+        canViewPickupQueue: 'View scheduled pickup queue',
+        canConfirmStorePickup: 'Confirm store pickup collection',
+        canAdjustPickupQuantity: 'Adjust pickup quantity',
+        canAddExtraPickupItems: 'Add extra pickup items',
+        canMarkPickupNotCollected: 'Mark pickup not collected',
         canCollectPayment: 'Collect payment (Phase 5)',
         canViewAssignedCustomerBalance: 'View assigned customer balance',
       },
@@ -135,6 +157,7 @@ const staffEn = {
       description:
         "Delivery action flags enforce least-privilege access on today's delivery sheet. Payment flags prepare Phase 5 access.",
       items: {
+        canHandleHomeDelivery: 'Can manage home delivery operations',
         canViewAssignedCustomers: 'Can view assigned customers & addresses',
         canMarkDelivery: 'Can mark daily delivery',
         canUpdateDeliveredQuantity: 'Can adjust delivered quantity',
@@ -142,6 +165,12 @@ const staffEn = {
         canAddExtraDeliveryItems: 'Can add extra delivery items on route',
         canUndoOwnDelivery: 'Can undo own delivery within 15 minutes',
         canBulkMarkDelivery: 'Can bulk mark assigned deliveries',
+        canHandleStorePickup: 'Can manage store pickup counter operations',
+        canViewPickupQueue: 'Can view shop scheduled pickup queue',
+        canConfirmStorePickup: 'Can confirm customer store pickup collection',
+        canAdjustPickupQuantity: 'Can adjust collected pickup quantity',
+        canAddExtraPickupItems: 'Can add extra items during store pickup',
+        canMarkPickupNotCollected: 'Can mark scheduled pickup as not collected',
         canCollectPayment: 'Can collect customer payments (Phase 5)',
         canViewAssignedCustomerBalance: 'Can view assigned customer opening balance',
       },

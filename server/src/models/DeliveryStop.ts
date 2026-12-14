@@ -1,8 +1,12 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
   DELIVERY_STOP_STATUS,
+  FULFILMENT_MODES,
+  PICKUP_STOP_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
   type DeliveryStopStatus,
+  type FulfilmentMode,
+  type PickupStopStatus,
   type SubscriptionDeliveryShift,
 } from '../constants/domain.ts';
 
@@ -12,6 +16,9 @@ export interface IDeliveryStop extends Document {
   customerId: Types.ObjectId;
   deliveryDate: string; // YYYY-MM-DD (Asia/Kolkata)
   deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode: FulfilmentMode;
+  hasMixedFulfilment?: boolean;
+  pickupStatus?: PickupStopStatus | null;
   assignedEmployeeId?: Types.ObjectId | null;
   routeId?: Types.ObjectId | null;
   deliverySequence?: number | null;
@@ -52,6 +59,17 @@ const deliveryStopSchema = new Schema<IDeliveryStop>(
       type: String,
       enum: Object.values(SUBSCRIPTION_DELIVERY_SHIFTS),
       required: true,
+    },
+    fulfilmentMode: {
+      type: String,
+      enum: Object.values(FULFILMENT_MODES),
+      default: FULFILMENT_MODES.HOME_DELIVERY,
+      required: true,
+    },
+    pickupStatus: {
+      type: String,
+      enum: [...Object.values(PICKUP_STOP_STATUS), null],
+      default: null,
     },
     assignedEmployeeId: {
       type: Schema.Types.ObjectId,
@@ -98,6 +116,10 @@ const deliveryStopSchema = new Schema<IDeliveryStop>(
       default: null,
     },
     isTemporaryCoverage: {
+      type: Boolean,
+      default: false,
+    },
+    hasMixedFulfilment: {
       type: Boolean,
       default: false,
     },
@@ -154,6 +176,12 @@ deliveryStopSchema.index({ shopId: 1, routeId: 1, deliveryDate: 1 });
 deliveryStopSchema.index({ shopId: 1, status: 1, deliveryDate: 1 });
 deliveryStopSchema.index({ shopId: 1, customerId: 1, deliveryDate: 1 });
 deliveryStopSchema.index({ shopId: 1, deliveryDate: 1, temporaryAssignmentId: 1 });
+deliveryStopSchema.index({
+  shopId: 1,
+  fulfilmentMode: 1,
+  deliveryDate: 1,
+  deliveryShift: 1,
+});
 
 export const DeliveryStopModel =
   (mongoose.models.DeliveryStop as mongoose.Model<IDeliveryStop>) ||

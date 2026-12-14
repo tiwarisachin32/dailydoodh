@@ -48,6 +48,7 @@ import {
   formatPricingUnitLabel,
   getTodayIstIsoDate,
 } from '../../utils/formatters';
+import { DEFAULT_EMPLOYEE_PERMISSIONS } from '../../utils/employeePermissions';
 import { CustomerCsvImportModal } from './CustomerCsvImportModal';
 import { CustomerFormModal } from './CustomerFormModal';
 import { DocumentBrandingSection } from './DocumentBrandingSection';
@@ -55,15 +56,7 @@ import { ProductFormModal } from './ProductFormModal';
 import { SubscriptionFormModal } from './SubscriptionFormModal';
 
 const DEFAULT_RIDER_PERMISSIONS: EmployeePermissions = {
-  canViewAssignedCustomers: true,
-  canMarkDelivery: true,
-  canUpdateDeliveredQuantity: false,
-  canRecordCustomerCancellation: false,
-  canCollectPayment: false,
-  canViewAssignedCustomerBalance: false,
-  canAddExtraDeliveryItems: false,
-  canUndoOwnDelivery: false,
-  canBulkMarkDelivery: false,
+  ...DEFAULT_EMPLOYEE_PERMISSIONS,
 };
 
 function getStepIcon(key: OnboardingStepKey) {

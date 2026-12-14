@@ -8,6 +8,7 @@ import {
   EXCEPTION_APPLICABLE_SHIFTS,
   EXCEPTION_SCOPE_TYPES,
   EXTRA_RECURRENCE_MODES,
+  FULFILMENT_MODES,
   MAX_EXCEPTION_RANGE_DAYS,
   OPERATIONAL_EVENT_ENTITY_TYPES,
   OPERATIONAL_EVENT_TYPES,
@@ -21,9 +22,14 @@ import {
   type ExceptionApplicableShift,
   type ExceptionScopeType,
   type ExtraRecurrenceMode,
+  type FulfilmentMode,
   type UserRole,
   type WeekdayName,
 } from '../constants/domain.ts';
+import { env } from '../config/env.ts';
+import { isConcreteFulfilmentMode } from '../utils/fulfilmentResolver.ts';
+import { isStorePickupSubscriptionActivationAllowed } from '../utils/pickupMath.ts';
+import { validateHomeDeliveryReadinessForRange } from './fulfilmentSwitchService.ts';
 import { CustomerModel } from '../models/Customer.ts';
 import { CustomerDeliveryExceptionModel } from '../models/CustomerDeliveryException.ts';
 import { CustomerStatusHistoryModel } from '../models/CustomerStatusHistory.ts';
@@ -33,6 +39,7 @@ import { DeliveryItemModel } from '../models/DeliveryItem.ts';
 import { OperationalExceptionEventModel } from '../models/OperationalExceptionEvent.ts';
 import { ProductModel } from '../models/Product.ts';
 import { ProductPriceModel } from '../models/ProductPrice.ts';
+import { ShopModel } from '../models/Shop.ts';
 import { ShopHolidayModel } from '../models/ShopHoliday.ts';
 import {
   addDaysToBusinessDate,
@@ -178,6 +185,9 @@ function getCreationEventType(type: CustomerDeliveryExceptionType) {
   if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.QUANTITY_OVERRIDE) {
     return OPERATIONAL_EVENT_TYPES.QUANTITY_OVERRIDE_CREATED;
   }
+  if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE) {
+    return OPERATIONAL_EVENT_TYPES.FULFILMENT_OVERRIDE_CREATED;
+  }
   return OPERATIONAL_EVENT_TYPES.EXTRA_REQUIREMENT_CREATED;
 }
 
@@ -190,6 +200,9 @@ function getUpdateEventType(type: CustomerDeliveryExceptionType) {
   }
   if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.QUANTITY_OVERRIDE) {
     return OPERATIONAL_EVENT_TYPES.QUANTITY_OVERRIDE_UPDATED;
+  }
+  if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE) {
+    return OPERATIONAL_EVENT_TYPES.FULFILMENT_OVERRIDE_UPDATED;
   }
   return OPERATIONAL_EVENT_TYPES.EXTRA_REQUIREMENT_UPDATED;
 }
@@ -204,6 +217,9 @@ function getCancelEventType(type: CustomerDeliveryExceptionType) {
   if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.QUANTITY_OVERRIDE) {
     return OPERATIONAL_EVENT_TYPES.QUANTITY_OVERRIDE_CANCELLED;
   }
+  if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE) {
+    return OPERATIONAL_EVENT_TYPES.FULFILMENT_OVERRIDE_CANCELLED;
+  }
   return OPERATIONAL_EVENT_TYPES.EXTRA_REQUIREMENT_CANCELLED;
 }
 
@@ -213,6 +229,9 @@ function getEndEarlyEventType(type: CustomerDeliveryExceptionType) {
   }
   if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.QUANTITY_OVERRIDE) {
     return OPERATIONAL_EVENT_TYPES.QUANTITY_OVERRIDE_ENDED_EARLY;
+  }
+  if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE) {
+    return OPERATIONAL_EVENT_TYPES.FULFILMENT_OVERRIDE_ENDED_EARLY;
   }
   if (type === CUSTOMER_DELIVERY_EXCEPTION_TYPES.EXTRA_REQUIREMENT) {
     return OPERATIONAL_EVENT_TYPES.EXTRA_REQUIREMENT_ENDED_EARLY;
@@ -231,6 +250,7 @@ export interface CreateCustomerDeliveryExceptionInput {
   applicableShift?: ExceptionApplicableShift;
   overrideQuantityBase?: number | null;
   extraQuantityBase?: number | null;
+  overrideFulfilmentMode?: FulfilmentMode | null;
   recurrenceMode?: ExtraRecurrenceMode | null;
   selectedWeekdays?: WeekdayName[];
   reason: string;
@@ -1089,6 +1109,7 @@ export async function createCustomerDeliveryException(params: {
     applicableShift,
     overrideQuantityBase: input.overrideQuantityBase ?? null,
     extraQuantityBase: input.extraQuantityBase ?? null,
+    overrideFulfilmentMode: input.overrideFulfilmentMode ?? null,
     recurrenceMode: input.recurrenceMode ?? null,
     selectedWeekdays: input.selectedWeekdays ?? [],
     reason: input.reason.trim(),
@@ -1136,6 +1157,7 @@ export async function createCustomerDeliveryException(params: {
     let resolvedSelectedWeekdays: WeekdayName[] = [];
     let resolvedOverrideQty: number | null = null;
     let resolvedExtraQty: number | null = null;
+    let resolvedOverrideFulfilmentMode: FulfilmentMode | null = null;
 
     if (
       input.exceptionType === CUSTOMER_DELIVERY_EXCEPTION_TYPES.QUANTITY_OVERRIDE
@@ -1306,6 +1328,123 @@ export async function createCustomerDeliveryException(params: {
 
       resolvedProductId = product._id;
       resolvedExtraQty = input.extraQuantityBase;
+    } else if (
+      input.exceptionType === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE
+    ) {
+      if (!isConcreteFulfilmentMode(input.overrideFulfilmentMode)) {
+        throw new AppError(
+          400,
+          'INVALID_FULFILMENT_MODE',
+          'Select a target fulfilment mode (HOME_DELIVERY or STORE_PICKUP) for a temporary fulfilment change.'
+        );
+      }
+      resolvedOverrideFulfilmentMode = input.overrideFulfilmentMode;
+
+      if (scopeType === EXCEPTION_SCOPE_TYPES.SPECIFIC_SUBSCRIPTION) {
+        if (!input.customerSubscriptionId) {
+          throw new AppError(
+            400,
+            'SUBSCRIPTION_REQUIRED',
+            'Select the subscription covered by this temporary fulfilment change.'
+          );
+        }
+        const sub = await CustomerSubscriptionModel.findOne({
+          _id: input.customerSubscriptionId,
+          shopId: params.shopId,
+          customerId: lockedCustomer._id,
+        })
+          .session(session ?? null)
+          .lean();
+        if (!sub) {
+          throw new AppError(
+            404,
+            'SUBSCRIPTION_NOT_FOUND',
+            'Customer subscription not found.'
+          );
+        }
+        resolvedSubscriptionId = sub._id;
+        resolvedProductId = sub.productId;
+      } else if (scopeType === EXCEPTION_SCOPE_TYPES.SPECIFIC_PRODUCT) {
+        if (!input.productId) {
+          throw new AppError(
+            400,
+            'PRODUCT_REQUIRED',
+            'Select the product covered by this temporary fulfilment change.'
+          );
+        }
+        const prod = await ProductModel.findOne({
+          _id: input.productId,
+          shopId: params.shopId,
+        })
+          .session(session ?? null)
+          .lean();
+        if (!prod) {
+          throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+        }
+        resolvedProductId = prod._id;
+      }
+
+      if (resolvedOverrideFulfilmentMode === FULFILMENT_MODES.STORE_PICKUP) {
+        const shop = await ShopModel.findById(params.shopId)
+          .select('storePickupSettings')
+          .session(session ?? null)
+          .lean();
+        if (
+          !isStorePickupSubscriptionActivationAllowed(
+            env.enableStorePickupSubscriptions,
+            Boolean(shop?.storePickupSettings?.enabled)
+          )
+        ) {
+          throw new AppError(
+            409,
+            'STORE_PICKUP_ACTIVATION_GATED',
+            'Store pickup fulfilment overrides are currently disabled. Both the deployment rollout flag and shop pickup settings must be enabled.'
+          );
+        }
+      } else if (resolvedOverrideFulfilmentMode === FULFILMENT_MODES.HOME_DELIVERY) {
+        await validateHomeDeliveryReadinessForRange({
+          shopId: params.shopId,
+          customer: lockedCustomer,
+          startDate: input.startDate,
+          endDateInclusive,
+          applicableShift,
+          session,
+        });
+      }
+
+      const existingOverrides = await CustomerDeliveryExceptionModel.find({
+        shopId: params.shopId,
+        customerId: lockedCustomer._id,
+        exceptionType: CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE,
+        scopeType,
+        status: OPERATIONAL_EXCEPTION_STATUS.SCHEDULED,
+        startDate: { $lte: endDateInclusive },
+        endDateInclusive: { $gte: input.startDate },
+      })
+        .session(session ?? null)
+        .lean();
+
+      const conflicting = existingOverrides.find((ex) => {
+        if (!doShiftsOverlap(ex.applicableShift, applicableShift)) return false;
+        if (scopeType === EXCEPTION_SCOPE_TYPES.SPECIFIC_SUBSCRIPTION) {
+          return (
+            String(ex.customerSubscriptionId ?? '') ===
+            String(resolvedSubscriptionId ?? '')
+          );
+        }
+        if (scopeType === EXCEPTION_SCOPE_TYPES.SPECIFIC_PRODUCT) {
+          return String(ex.productId ?? '') === String(resolvedProductId ?? '');
+        }
+        return true;
+      });
+
+      if (conflicting) {
+        throw new AppError(
+          409,
+          'OVERLAPPING_FULFILMENT_OVERRIDE',
+          `An overlapping temporary fulfilment change already exists from ${conflicting.startDate} to ${conflicting.endDateInclusive}. Cancel it before creating another.`
+        );
+      }
     } else {
       // VACATION or SKIP_DELIVERY
       if (scopeType === EXCEPTION_SCOPE_TYPES.SPECIFIC_SUBSCRIPTION) {
@@ -1402,6 +1541,7 @@ export async function createCustomerDeliveryException(params: {
           applicableShift,
           overrideQuantityBase: resolvedOverrideQty,
           extraQuantityBase: resolvedExtraQty,
+          overrideFulfilmentMode: resolvedOverrideFulfilmentMode,
           recurrenceMode: resolvedRecurrenceMode,
           selectedWeekdays: resolvedSelectedWeekdays,
           reason: input.reason.trim(),
@@ -1433,6 +1573,7 @@ export async function createCustomerDeliveryException(params: {
         applicableShift: created.applicableShift,
         overrideQuantityBase: created.overrideQuantityBase ?? null,
         extraQuantityBase: created.extraQuantityBase ?? null,
+        overrideFulfilmentMode: created.overrideFulfilmentMode ?? null,
       },
       reason: created.reason,
       operationId: idempKey || null,
@@ -1441,6 +1582,8 @@ export async function createCustomerDeliveryException(params: {
 
     let reconciliation: Record<string, unknown> | null = null;
     if (
+      created.exceptionType !==
+        CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE &&
       input.autoReconcileToday !== false &&
       created.startDate <= todayIst &&
       created.endDateInclusive >= todayIst
@@ -1717,6 +1860,30 @@ export async function updateCustomerDeliveryException(params: {
           'OVERLAPPING_CUSTOMER_EXCEPTION',
           `An overlapping ${ex.exceptionType.toLowerCase().replace(/_/g, ' ')} already exists from ${conflicting.startDate} to ${conflicting.endDateInclusive}.`
         );
+      }
+      if (
+        ex.exceptionType === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE &&
+        ex.overrideFulfilmentMode === FULFILMENT_MODES.STORE_PICKUP &&
+        (params.input.startDate !== undefined ||
+          params.input.endDateInclusive !== undefined ||
+          params.input.applicableShift !== undefined)
+      ) {
+        const shop = await ShopModel.findById(params.shopId)
+          .select('storePickupSettings')
+          .session(session ?? null)
+          .lean();
+        if (
+          !isStorePickupSubscriptionActivationAllowed(
+            env.enableStorePickupSubscriptions,
+            Boolean(shop?.storePickupSettings?.enabled)
+          )
+        ) {
+          throw new AppError(
+            409,
+            'STORE_PICKUP_ACTIVATION_GATED',
+            'Store pickup fulfilment overrides are currently disabled. Both the deployment rollout flag and shop pickup settings must be enabled.'
+          );
+        }
       }
     }
 

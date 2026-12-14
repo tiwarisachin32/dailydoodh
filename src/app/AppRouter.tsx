@@ -56,6 +56,10 @@ const EmployeeDeliveriesPage = lazyNamed(
   () => import('../features/employee/EmployeeDeliveriesPage'),
   'EmployeeDeliveriesPage'
 );
+const EmployeePickupsPage = lazyNamed(
+  () => import('../features/employee/EmployeePickupsPage'),
+  'EmployeePickupsPage'
+);
 const EmployeeProfilePage = lazyNamed(
   () => import('../features/employee/EmployeeProfilePage'),
   'EmployeeProfilePage'
@@ -139,6 +143,10 @@ const ShopMorePage = lazyNamed(
 const ShopOnboardingWizardPage = lazyNamed(
   () => import('../features/shop/ShopOnboardingWizardPage'),
   'ShopOnboardingWizardPage'
+);
+const ShopPickupsPage = lazyNamed(
+  () => import('../features/shop/ShopPickupsPage'),
+  'ShopPickupsPage'
 );
 const ShopSettingsPage = lazyNamed(
   () => import('../features/shop/ShopSettingsPage'),
@@ -257,7 +265,7 @@ class ChunkErrorBoundary extends Component<
 }
 
 export function AppRouter() {
-  const { user, isLoading } = useAuth();
+  const { user, employeePermissions, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -290,7 +298,18 @@ export function AppRouter() {
     );
   }
 
-  const defaultHome = getHomePathForRole(user.role);
+  const canEmployeeHomeDelivery =
+    employeePermissions == null
+      ? true
+      : employeePermissions.canHandleHomeDelivery !== false;
+  const canEmployeeStorePickup =
+    employeePermissions?.canHandleStorePickup === true;
+  const defaultHome =
+    user.role === 'DELIVERY_EMPLOYEE' &&
+    !canEmployeeHomeDelivery &&
+    canEmployeeStorePickup
+      ? '/employee/pickups'
+      : getHomePathForRole(user.role);
 
   return (
     <ChunkErrorBoundary resetKey={`${user._id}:${user.role}:${location.pathname}`}>
@@ -329,6 +348,7 @@ export function AppRouter() {
                 element={<DailyRequirementsPage />}
               />
               <Route path="/shop/deliveries" element={<DeliveriesPage />} />
+              <Route path="/shop/pickups" element={<ShopPickupsPage />} />
               <Route
                 path="/shop/operations/calendar"
                 element={<OperationsCalendarPage />}
@@ -345,12 +365,22 @@ export function AppRouter() {
 
           {user.role === 'DELIVERY_EMPLOYEE' && (
             <>
-              <Route path="/employee" element={<EmployeeDashboardPage />} />
+              {canEmployeeHomeDelivery && (
+                <>
+                  <Route path="/employee" element={<EmployeeDashboardPage />} />
+                  <Route
+                    path="/employee/deliveries"
+                    element={<EmployeeDeliveriesPage />}
+                  />
+                </>
+              )}
+              {canEmployeeStorePickup && (
+                <Route
+                  path="/employee/pickups"
+                  element={<EmployeePickupsPage />}
+                />
+              )}
               <Route path="/employee/profile" element={<EmployeeProfilePage />} />
-              <Route
-                path="/employee/deliveries"
-                element={<EmployeeDeliveriesPage />}
-              />
             </>
           )}
 

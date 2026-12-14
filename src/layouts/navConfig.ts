@@ -21,8 +21,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import i18n from '../i18n';
+import type { EmployeePermissions } from '../types/api';
 
 export type AppRole = 'SUPER_ADMIN' | 'SHOP_OWNER' | 'DELIVERY_EMPLOYEE';
+
+export interface NavRoleOptions {
+  employeePermissions?: Partial<EmployeePermissions> | null;
+}
 
 export interface NavItem {
   to: string;
@@ -38,7 +43,8 @@ type TranslateFn = (key: string, options?: { defaultValue?: string }) => string;
 
 export function getNavItemsForRole(
   role: AppRole,
-  translate?: TranslateFn
+  translate?: TranslateFn,
+  options?: NavRoleOptions
 ): NavItem[] {
   const tr: TranslateFn =
     translate ??
@@ -139,6 +145,12 @@ export function getNavItemsForRole(
         mobileOrder: 4,
       },
       {
+        to: '/shop/pickups',
+        label: tr('nav:shop.pickups', { defaultValue: 'Store Pickups' }),
+        shortLabel: tr('nav:shop.pickupsShort', { defaultValue: 'Pickups' }),
+        Icon: Store,
+      },
+      {
         to: '/shop/operations/calendar',
         label: tr('nav:shop.calendar', { defaultValue: 'Operations Calendar' }),
         shortLabel: tr('nav:shop.calendarShort', { defaultValue: 'Calendar' }),
@@ -189,32 +201,53 @@ export function getNavItemsForRole(
     ];
   }
 
-  return [
-    {
-      to: '/employee',
-      label: tr('nav:employee.home', { defaultValue: 'My Route & Customers' }),
-      shortLabel: tr('nav:employee.homeShort', { defaultValue: 'Home' }),
-      Icon: LayoutDashboard,
-      end: true,
-    },
-    {
-      to: '/employee/deliveries',
-      label: tr('nav:employee.deliveries', { defaultValue: 'Daily Sheet' }),
-      shortLabel: tr('nav:employee.deliveriesShort', { defaultValue: 'Deliveries' }),
-      Icon: Truck,
-    },
-    {
-      to: '/employee/profile',
-      label: tr('nav:employee.profile', { defaultValue: 'My Profile' }),
-      shortLabel: tr('nav:employee.profileShort', { defaultValue: 'Profile' }),
-      Icon: Users,
-    },
-  ];
+  const perms = options?.employeePermissions;
+  const canHomeDelivery =
+    perms == null ? true : perms.canHandleHomeDelivery !== false;
+  const canStorePickup = perms?.canHandleStorePickup === true;
+
+  const employeeItems: NavItem[] = [];
+  if (canHomeDelivery) {
+    employeeItems.push(
+      {
+        to: '/employee',
+        label: tr('nav:employee.home', { defaultValue: 'My Route & Customers' }),
+        shortLabel: tr('nav:employee.homeShort', { defaultValue: 'Home' }),
+        Icon: LayoutDashboard,
+        end: true,
+      },
+      {
+        to: '/employee/deliveries',
+        label: tr('nav:employee.deliveries', { defaultValue: 'Daily Sheet' }),
+        shortLabel: tr('nav:employee.deliveriesShort', {
+          defaultValue: 'Deliveries',
+        }),
+        Icon: Truck,
+      }
+    );
+  }
+  if (canStorePickup) {
+    employeeItems.push({
+      to: '/employee/pickups',
+      label: tr('nav:employee.pickups', { defaultValue: 'Store Pickup' }),
+      shortLabel: tr('nav:employee.pickupsShort', { defaultValue: 'Pickups' }),
+      Icon: Store,
+    });
+  }
+  employeeItems.push({
+    to: '/employee/profile',
+    label: tr('nav:employee.profile', { defaultValue: 'My Profile' }),
+    shortLabel: tr('nav:employee.profileShort', { defaultValue: 'Profile' }),
+    Icon: Users,
+  });
+
+  return employeeItems;
 }
 
 export function getMobileBottomNavItemsForRole(
   role: AppRole,
-  translate?: TranslateFn
+  translate?: TranslateFn,
+  options?: NavRoleOptions
 ): NavItem[] {
   const tr: TranslateFn =
     translate ??
@@ -222,7 +255,7 @@ export function getMobileBottomNavItemsForRole(
       opts?.defaultValue !== undefined
         ? i18n.t(key, { defaultValue: opts.defaultValue })
         : i18n.t(key));
-  const navItems = getNavItemsForRole(role, tr);
+  const navItems = getNavItemsForRole(role, tr, options);
   if (role === 'SHOP_OWNER') {
     return [
       ...navItems

@@ -498,7 +498,16 @@ export async function handleListEmployeeProductOptions(
   if (!profile || profile.status !== EMPLOYEE_PROFILE_STATUS.ACTIVE) {
     throw new AppError(403, 'EMPLOYEE_INACTIVE', 'Active employee profile required.');
   }
-  if (!permissions?.canAddExtraDeliveryItems && !permissions?.canViewAssignedCustomers) {
+  const hasDeliveryProductAccess = Boolean(
+    permissions?.canHandleHomeDelivery &&
+      (permissions.canAddExtraDeliveryItems ||
+        permissions.canViewAssignedCustomers)
+  );
+  const hasPickupProductAccess = Boolean(
+    permissions?.canHandleStorePickup &&
+      (permissions.canViewPickupQueue || permissions.canAddExtraPickupItems)
+  );
+  if (!hasDeliveryProductAccess && !hasPickupProductAccess) {
     throw new AppError(
       403,
       'PERMISSION_DENIED',

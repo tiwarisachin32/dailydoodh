@@ -64,6 +64,12 @@ function getEventBadgeStyle(
         classes: 'border-emerald-200 bg-emerald-50 text-emerald-900',
         Icon: Plus,
       };
+    case 'FULFILMENT_OVERRIDE':
+      return {
+        label: t('shop:subscriptions.fulfilment.tempSwitchButton'),
+        classes: 'border-indigo-200 bg-indigo-50 text-indigo-900',
+        Icon: SlidersHorizontal,
+      };
     case 'EMPLOYEE_LEAVE':
       return {
         label: t('shop:operations.calendar.eventTypes.EMPLOYEE_LEAVE'),

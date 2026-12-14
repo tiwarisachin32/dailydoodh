@@ -4,12 +4,14 @@ import {
   EXCEPTION_APPLICABLE_SHIFTS,
   EXCEPTION_SCOPE_TYPES,
   EXTRA_RECURRENCE_MODES,
+  FULFILMENT_MODES,
   OPERATIONAL_EXCEPTION_STATUS,
   WEEKDAYS,
   type CustomerDeliveryExceptionType,
   type ExceptionApplicableShift,
   type ExceptionScopeType,
   type ExtraRecurrenceMode,
+  type FulfilmentMode,
   type OperationalExceptionStatus,
   type WeekdayName,
 } from '../constants/domain.ts';
@@ -27,6 +29,7 @@ export interface ICustomerDeliveryException extends Document {
   applicableShift: ExceptionApplicableShift;
   overrideQuantityBase?: number | null;
   extraQuantityBase?: number | null;
+  overrideFulfilmentMode?: FulfilmentMode | null;
   recurrenceMode?: ExtraRecurrenceMode | null;
   selectedWeekdays: WeekdayName[];
   status: OperationalExceptionStatus;
@@ -109,6 +112,11 @@ const customerDeliveryExceptionSchema = new Schema<ICustomerDeliveryException>(
           v === null || v === undefined || Number.isInteger(v),
         message: 'extraQuantityBase must be a positive integer.',
       },
+    },
+    overrideFulfilmentMode: {
+      type: String,
+      enum: [...Object.values(FULFILMENT_MODES), null],
+      default: null,
     },
     recurrenceMode: {
       type: String,

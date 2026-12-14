@@ -8,6 +8,7 @@ import { env } from '../config/env.ts';
 import {
   ALLOCATION_STATUS,
   ALLOCATION_TARGET_TYPES,
+  FULFILMENT_MODES,
   INVOICE_LINE_TYPES,
   INVOICE_PAYMENT_STATUS,
   INVOICE_STATUS,
@@ -23,6 +24,11 @@ import { PaymentAllocationModel } from '../models/PaymentAllocation.ts';
 import { ShopModel } from '../models/Shop.ts';
 import { ShopLogoAssetModel } from '../models/ShopLogoAsset.ts';
 import { AppError } from '../utils/errors.ts';
+import {
+  buildLineLevelFulfilmentSummary,
+  type FulfilmentQuantityBucket,
+} from '../utils/fulfilmentBilling.ts';
+import { resolveFulfilmentMode } from '../utils/pickupMath.ts';
 import {
   drawDailyDoodhPlatformHeaderBadge,
   loadDailyDoodhPlatformIconBuffer,
@@ -446,6 +452,7 @@ interface PreparedInvoicePdfPayload {
   livePaymentStatusLabel: string;
   totalPayableAtIssuePaise: number | null;
   deliveryLines: Array<Record<string, unknown>>;
+  fulfilmentBreakdown: ReturnType<typeof buildLineLevelFulfilmentSummary>;
   additionalChargeLine: Record<string, unknown> | undefined;
   discountLine: Record<string, unknown> | undefined;
   currencyGlyph: string;
@@ -889,6 +896,7 @@ export async function prepareInvoicePdfPayload(
       String(l.lineType) === INVOICE_LINE_TYPES.DELIVERY ||
       String(l.lineType) === 'DELIVERY_GROUP'
   ) as unknown as Array<Record<string, unknown>>;
+  const fulfilmentBreakdown = buildLineLevelFulfilmentSummary(deliveryLines);
   const additionalChargeLine = linesRaw.find(
     (l) => String(l.lineType) === INVOICE_LINE_TYPES.ADDITIONAL_CHARGE
   ) as unknown as Record<string, unknown> | undefined;
@@ -966,6 +974,7 @@ export async function prepareInvoicePdfPayload(
     livePaymentStatusLabel,
     totalPayableAtIssuePaise,
     deliveryLines,
+    fulfilmentBreakdown,
     additionalChargeLine,
     discountLine,
     currencyGlyph,
@@ -1033,6 +1042,7 @@ function renderPreparedInvoiceToDoc(
     livePaymentStatusLabel,
     totalPayableAtIssuePaise,
     deliveryLines,
+    fulfilmentBreakdown,
     additionalChargeLine,
     discountLine,
     currencyGlyph,
@@ -1331,6 +1341,51 @@ function renderPreparedInvoiceToDoc(
       ? `${invoice.sourceDeliveryItemCount} item(s)`
       : 'Unavailable';
 
+  const formatUnitBuckets = (buckets: FulfilmentQuantityBucket[], count: number): string => {
+    const qtyParts = buckets.map((b) =>
+      formatQuantityDisplay(b.quantityBase, b.baseUnit, b.displayUnit)
+    );
+    const countLabel = `${count} ${count === 1 ? 'item' : 'items'}`;
+    return qtyParts.length > 0 ? `${qtyParts.join(', ')} (${countLabel})` : countLabel;
+  };
+
+  const summaryRows: Array<[string, string]> = fulfilmentBreakdown.hasStorePickup
+    ? [
+        [
+          'Billing Period:',
+          `${formatBusinessDateDisplay(invoice.periodStartDate)} – ${periodEndDisplay}`,
+        ],
+        ['Active Calendar Days:', deliveryDaysStr],
+        ...(fulfilmentBreakdown.hasHomeDelivery
+          ? ([
+              [
+                'Home Delivery Qty:',
+                formatUnitBuckets(
+                  fulfilmentBreakdown.homeDeliveryQuantityByUnit,
+                  fulfilmentBreakdown.homeDeliveryItemCount
+                ),
+              ],
+            ] as Array<[string, string]>)
+          : []),
+        [
+          'Store Pickup Qty:',
+          formatUnitBuckets(
+            fulfilmentBreakdown.storePickupQuantityByUnit,
+            fulfilmentBreakdown.storePickupItemCount
+          ),
+        ],
+        ['Total Billed Items:', sourceItemsStr],
+      ]
+    : [
+        [
+          'Billing Period:',
+          `${formatBusinessDateDisplay(invoice.periodStartDate)} – ${periodEndDisplay}`,
+        ],
+        ['Delivered Calendar Days:', deliveryDaysStr],
+        ['Delivery Visits:', deliveryVisitsStr],
+        ['Billed Delivery Items:', sourceItemsStr],
+      ];
+
   const leftCardTextH = shopInfo.showCustomerMobileAndAddress
     ? 14 +
       15 +
@@ -1338,7 +1393,9 @@ function renderPreparedInvoiceToDoc(
       doc.font('Body').fontSize(8.5).heightOfString(custAddressStr, { width: colW - 20 }) +
       16
     : 52;
-  const rightCardTextH = shopInfo.showDeliverySummary ? 14 + 4 * 13 + 12 : 0;
+  const rightCardTextH = shopInfo.showDeliverySummary
+    ? 14 + summaryRows.length * 13 + 12
+    : 0;
   const cardH = Math.max(
     leftCardTextH,
     rightCardTextH,
@@ -1393,17 +1450,14 @@ function renderPreparedInvoiceToDoc(
       .font('BodyBold')
       .fontSize(7.5)
       .fillColor(primaryText)
-      .text('BILLING & DELIVERY SUMMARY', rightCardX + 10, y + 8);
+      .text(
+        fulfilmentBreakdown.hasStorePickup
+          ? 'BILLING & FULFILMENT SUMMARY'
+          : 'BILLING & DELIVERY SUMMARY',
+        rightCardX + 10,
+        y + 8
+      );
 
-    const summaryRows: Array<[string, string]> = [
-      [
-        'Billing Period:',
-        `${formatBusinessDateDisplay(invoice.periodStartDate)} – ${periodEndDisplay}`,
-      ],
-      ['Delivered Calendar Days:', deliveryDaysStr],
-      ['Delivery Visits:', deliveryVisitsStr],
-      ['Billed Delivery Items:', sourceItemsStr],
-    ];
     let sy = y + 22;
     for (const [lbl, val] of summaryRows) {
       doc
@@ -1471,7 +1525,7 @@ function renderPreparedInvoiceToDoc(
     doc.font('BodyBold').fontSize(8.5).fillColor(primaryOnColor);
     doc.text('#', colX.idx + 6, y + 7, { width: colWidths.idx - 8 });
     doc.text('Product / Description', colX.desc + 4, y + 7, { width: colWidths.desc - 8 });
-    doc.text('Delivered Qty', colX.qty, y + 7, {
+    doc.text(fulfilmentBreakdown.hasStorePickup ? 'Actual Qty' : 'Delivered Qty', colX.qty, y + 7, {
       width: colWidths.qty - 6,
       align: 'right',
     });
@@ -1525,7 +1579,15 @@ function renderPreparedInvoiceToDoc(
   } else {
     deliveryLines.forEach((line, index) => {
       const title = String(line.productNameSnapshot || line.description || 'Item');
+      const lineMode = resolveFulfilmentMode(line.fulfilmentMode);
       const subParts: string[] = [];
+      if (fulfilmentBreakdown.hasStorePickup) {
+        subParts.push(
+          lineMode === FULFILMENT_MODES.STORE_PICKUP
+            ? 'Store Pickup'
+            : 'Home Delivery'
+        );
+      }
       if (line.pricingModeSnapshot === 'CUSTOMER_FIXED_RATE') {
         subParts.push('Customer Fixed Rate');
       }
@@ -1533,11 +1595,15 @@ function renderPreparedInvoiceToDoc(
         typeof line.deliveredOccurrenceCount === 'number' &&
         line.deliveredOccurrenceCount > 0
       ) {
-        subParts.push(
-          `${line.deliveredOccurrenceCount} ${
-            line.deliveredOccurrenceCount === 1 ? 'delivery' : 'deliveries'
-          }`
-        );
+        const unitWord =
+          lineMode === FULFILMENT_MODES.STORE_PICKUP
+            ? line.deliveredOccurrenceCount === 1
+              ? 'pickup'
+              : 'pickups'
+            : line.deliveredOccurrenceCount === 1
+            ? 'delivery'
+            : 'deliveries';
+        subParts.push(`${line.deliveredOccurrenceCount} ${unitWord}`);
       }
       const subtitle = subParts.join(' · ');
 
@@ -1640,6 +1706,7 @@ function renderPreparedInvoiceToDoc(
 
   const summaryLinesCount =
     5 +
+    (fulfilmentBreakdown.isMixedFulfilment ? 2 : 0) +
     (additionalChargePaise > 0 ? 1 : 0) +
     (discountPaise > 0 ? 1 : 0) +
     (shopInfo.showPreviousBalanceOnInvoice ? 2 : 1) +
@@ -1880,15 +1947,35 @@ function renderPreparedInvoiceToDoc(
     color?: string;
     dividerBefore?: boolean;
     fontSize?: number;
-  }> = [
-    {
-      label: 'Delivery Subtotal',
-      value:
-        deliverySubtotalPaise !== null
-          ? formatMoney(deliverySubtotalPaise)
-          : 'Unavailable',
-    },
-  ];
+  }> = fulfilmentBreakdown.isMixedFulfilment
+    ? [
+        {
+          label: 'Home Delivery Subtotal',
+          value: formatMoney(fulfilmentBreakdown.homeDeliverySubtotalPaise),
+        },
+        {
+          label: 'Store Pickup Subtotal',
+          value: formatMoney(fulfilmentBreakdown.storePickupSubtotalPaise),
+        },
+        {
+          label: 'Combined Subtotal',
+          value:
+            deliverySubtotalPaise !== null
+              ? formatMoney(deliverySubtotalPaise)
+              : 'Unavailable',
+        },
+      ]
+    : [
+        {
+          label: fulfilmentBreakdown.hasStorePickup
+            ? 'Store Pickup Subtotal'
+            : 'Delivery Subtotal',
+          value:
+            deliverySubtotalPaise !== null
+              ? formatMoney(deliverySubtotalPaise)
+              : 'Unavailable',
+        },
+      ];
 
   if (additionalChargePaise > 0) {
     const label = additionalChargeLine?.description

@@ -23,6 +23,16 @@ import { routeApi } from '../../services/routeApi';
 import { shopEmployeeApi } from '../../services/shopEmployeeApi';
 import type { DeliveryShift, EmployeePermissions } from '../../types/api';
 import {
+  buildClientPermissionsForMode,
+  DEFAULT_EMPLOYEE_PERMISSIONS,
+  deriveClientEmployeeResponsibility,
+  EMPLOYEE_FINANCIAL_PERMISSION_KEYS,
+  EMPLOYEE_RESPONSIBILITY_OPTIONS,
+  HOME_DELIVERY_PERMISSION_KEYS,
+  normalizeClientEmployeePermissions,
+  STORE_PICKUP_PERMISSION_KEYS,
+} from '../../utils/employeePermissions';
+import {
   buildTelHref,
   formatIstDate,
   formatMobileDisplay,
@@ -58,16 +68,9 @@ export function EmployeeDetailPage() {
   });
 
   const [perms, setPerms] = useState<EmployeePermissions>({
-    canViewAssignedCustomers: true,
-    canMarkDelivery: true,
-    canUpdateDeliveredQuantity: false,
-    canRecordCustomerCancellation: false,
-    canCollectPayment: false,
-    canViewAssignedCustomerBalance: false,
-    canAddExtraDeliveryItems: false,
-    canUndoOwnDelivery: false,
-    canBulkMarkDelivery: false,
+    ...DEFAULT_EMPLOYEE_PERMISSIONS,
   });
+  const currentResponsibility = deriveClientEmployeeResponsibility(perms);
 
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [resetGenerate, setResetGenerate] = useState(true);
@@ -125,7 +128,7 @@ export function EmployeeDetailPage() {
       notes: emp.notes ?? '',
       assignedRouteIds: emp.assignedRouteIds ?? [],
     });
-    setPerms({ ...emp.permissions });
+    setPerms(normalizeClientEmployeePermissions(emp.permissions));
   }, [detailQuery.data]);
 
   const updateProfileMutation = useMutation({
@@ -164,7 +167,11 @@ export function EmployeeDetailPage() {
   });
 
   const updatePermsMutation = useMutation({
-    mutationFn: () => shopEmployeeApi.updatePermissions(id!, perms),
+    mutationFn: () =>
+      shopEmployeeApi.updatePermissions(id!, {
+        ...perms,
+        operationalResponsibility: currentResponsibility,
+      }),
     onSuccess: async () => {
       setBanner({
         type: 'success',
@@ -599,6 +606,11 @@ export function EmployeeDetailPage() {
                       <p className="text-xs font-medium text-slate-700 mb-1.5">
                         {t('shop:staff.detail.profile.assignedRoutes')}
                       </p>
+                      {currentResponsibility === 'STORE_PICKUP_ONLY' && (
+                        <p className="text-xs text-slate-500 mb-2">
+                          {t('shop:staff.routeNotRequiredPickupOnly')}
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-2">
                         {(routesQuery.data ?? []).map((r) => {
                           const checked = profileForm.assignedRouteIds.includes(
@@ -665,20 +677,102 @@ export function EmployeeDetailPage() {
                   <p className="text-xs text-slate-500">
                     {t('shop:staff.detail.permissions.description')}
                   </p>
-                  <div className="space-y-2.5 text-xs">
-                    {(
-                      [
-                        'canViewAssignedCustomers',
-                        'canMarkDelivery',
-                        'canUpdateDeliveredQuantity',
-                        'canRecordCustomerCancellation',
-                        'canAddExtraDeliveryItems',
-                        'canUndoOwnDelivery',
-                        'canBulkMarkDelivery',
-                        'canCollectPayment',
-                        'canViewAssignedCustomerBalance',
-                      ] as Array<keyof EmployeePermissions>
-                    ).map((key) => (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-slate-900">
+                      {t('shop:staff.responsibilityHeading')}
+                    </p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {EMPLOYEE_RESPONSIBILITY_OPTIONS.map((mode) => {
+                        const active = currentResponsibility === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            disabled={isReadOnly}
+                            aria-pressed={active}
+                            onClick={() =>
+                              setPerms((p) =>
+                                buildClientPermissionsForMode(mode, p)
+                              )
+                            }
+                            className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                              active
+                                ? 'border-teal-700 bg-teal-50 text-teal-900 font-semibold'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            {t(`shop:staff.responsibilities.${mode}`)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {perms.canHandleHomeDelivery && (
+                    <div className="space-y-2 text-xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        {t('shop:staff.permissionGroups.homeDelivery')}
+                      </p>
+                      {HOME_DELIVERY_PERMISSION_KEYS.map((key) => (
+                        <label
+                          key={key}
+                          className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={isReadOnly}
+                            checked={perms[key]}
+                            onChange={(e) =>
+                              setPerms((p) => ({
+                                ...p,
+                                [key]: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 h-4 w-4 rounded text-teal-700"
+                          />
+                          <span className="font-medium text-slate-800">
+                            {t(`shop:staff.detail.permissions.items.${key}`)}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+
+                  {perms.canHandleStorePickup && (
+                    <div className="space-y-2 text-xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        {t('shop:staff.permissionGroups.storePickup')}
+                      </p>
+                      {STORE_PICKUP_PERMISSION_KEYS.map((key) => (
+                        <label
+                          key={key}
+                          className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={isReadOnly}
+                            checked={perms[key]}
+                            onChange={(e) =>
+                              setPerms((p) => ({
+                                ...p,
+                                [key]: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 h-4 w-4 rounded text-teal-700"
+                          />
+                          <span className="font-medium text-slate-800">
+                            {t(`shop:staff.detail.permissions.items.${key}`)}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-2 text-xs">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {t('shop:staff.permissionGroups.financial')}
+                    </p>
+                    {EMPLOYEE_FINANCIAL_PERMISSION_KEYS.map((key) => (
                       <label
                         key={key}
                         className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer"

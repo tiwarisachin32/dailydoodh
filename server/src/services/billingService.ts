@@ -13,6 +13,7 @@ import {
   DELIVERY_ITEM_STATUS,
   DELIVERY_RATE_STATUS,
   FINANCIAL_AUDIT_EVENT_TYPES,
+  FULFILMENT_MODES,
   INVOICE_DELIVERY_SOURCE_STATUS,
   INVOICE_LINE_TYPES,
   INVOICE_PAYMENT_STATUS,
@@ -23,10 +24,12 @@ import {
   LEDGER_SOURCE_TYPES,
   MAX_FINANCIAL_TRANSACTION_PAISE,
   OPERATIONAL_EXCEPTION_STATUS,
+  PICKUP_ITEM_STATUS,
   PRODUCT_STATUS,
   type BulkBillingItemStatus,
   type BulkBillingJobStatus,
   type CustomerStatus,
+  type FulfilmentMode,
   type InvoicePaymentStatus,
   type InvoiceType,
   type ProductBaseUnit,
@@ -61,6 +64,18 @@ import {
   isValidMonthString,
 } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
+import {
+  buildInvoiceFulfilmentSummary,
+  classifyDeliveryItemForBilling,
+  DELIVERY_ITEM_BILLING_SELECT,
+  hasUnresolvedBillingRate,
+} from '../utils/fulfilmentBilling.ts';
+import {
+  resolveConcreteFulfilmentForOccurrence,
+  type FulfilmentOverrideLike,
+  type HybridFulfilmentSchedule,
+} from '../utils/fulfilmentResolver.ts';
+import { resolveFulfilmentMode } from '../utils/pickupMath.ts';
 import {
   doesRecurrenceMatchDate,
   findRevisionCoveringDate,
@@ -152,10 +167,12 @@ export async function ensureOrGetBillingPeriod(
 
 interface GroupedDeliveryLine {
   productId: string;
+  fulfilmentMode: FulfilmentMode;
   productNameSnapshot: string;
   baseUnit: ProductBaseUnit;
   displayUnit: ProductDisplayUnit;
   quantityBase: number;
+  includedExtraQuantityBase: number;
   ratePaise: number;
   pricingQuantityBase: number;
   pricingModeSnapshot: SubscriptionPricingMode;
@@ -172,6 +189,7 @@ function groupDeliveryItemsForInvoiceLines(
 
   for (const item of items) {
     const productId = String(item.productId);
+    const fulfilmentMode = resolveFulfilmentMode(item.fulfilmentMode);
     const baseUnit = String(item.baseUnitSnapshot) as ProductBaseUnit;
     const displayUnit = String(item.displayUnitSnapshot) as ProductDisplayUnit;
     const ratePaise = Number(item.pricePaiseSnapshot ?? 0);
@@ -181,17 +199,22 @@ function groupDeliveryItemsForInvoiceLines(
     ) as SubscriptionPricingMode;
     const key = [
       productId,
+      fulfilmentMode,
       baseUnit,
       ratePaise,
       pricingQuantityBase,
       pricingModeSnapshot,
     ].join(':');
 
+    // `deliveredQuantityBase` already includes any inline `extraQuantityBase`
+    // recorded on pickup confirmation — never add `extraQuantityBase` again.
     const qty = Number(item.deliveredQuantityBase ?? 0);
+    const includedExtra = Number(item.extraQuantityBase ?? 0);
     const amt = Number(item.actualAmountPaise ?? 0);
     const existing = groups.get(key);
     if (existing) {
       existing.quantityBase += qty;
+      existing.includedExtraQuantityBase += includedExtra;
       existing.lineAmountPaise += amt;
       existing.deliveredOccurrenceCount += 1;
       existing.itemIds.push(String(item._id));
@@ -199,18 +222,22 @@ function groupDeliveryItemsForInvoiceLines(
       const productName = String(item.productNameSnapshot);
       const rateSuffix =
         pricingModeSnapshot === 'CUSTOMER_FIXED_RATE' ? ' (Fixed Rate)' : '';
+      const modeSuffix =
+        fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP ? ' (Store Pickup)' : '';
       groups.set(key, {
         productId,
+        fulfilmentMode,
         productNameSnapshot: productName,
         baseUnit,
         displayUnit,
         quantityBase: qty,
+        includedExtraQuantityBase: includedExtra,
         ratePaise,
         pricingQuantityBase,
         pricingModeSnapshot,
         lineAmountPaise: amt,
         deliveredOccurrenceCount: 1,
-        description: `${productName}${rateSuffix}`,
+        description: `${productName}${rateSuffix}${modeSuffix}`,
         itemIds: [String(item._id)],
       });
     }
@@ -219,6 +246,9 @@ function groupDeliveryItemsForInvoiceLines(
   return Array.from(groups.values()).sort((a, b) => {
     const nameCmp = a.productNameSnapshot.localeCompare(b.productNameSnapshot);
     if (nameCmp !== 0) return nameCmp;
+    if (a.fulfilmentMode !== b.fulfilmentMode) {
+      return a.fulfilmentMode === FULFILMENT_MODES.HOME_DELIVERY ? -1 : 1;
+    }
     return a.ratePaise - b.ratePaise;
   });
 }
@@ -245,9 +275,22 @@ export interface MissingDeliveryOccurrenceItem {
   deliveryDate: string;
   deliveryShift: SubscriptionDeliveryShift;
   sourceType: 'RECURRING_SUBSCRIPTION' | 'EXTRA_REQUIREMENT';
+  expectedFulfilmentMode?: FulfilmentMode;
   productId: string;
   productName: string;
   occurrenceKey: string;
+}
+
+export interface ConflictingDeliveryOccurrenceItem {
+  deliveryItemId: string;
+  customerId: string;
+  customerCode: string;
+  fullName: string;
+  deliveryDate: string;
+  deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode: FulfilmentMode;
+  conflictCode: string;
+  message: string;
 }
 
 export async function getMonthlyBillingCompleteness(
@@ -275,6 +318,8 @@ export async function getMonthlyBillingCompleteness(
     productId: Types.ObjectId;
     status: string;
     deliveryShift: SubscriptionDeliveryShift;
+    fulfilmentMode?: string | null;
+    hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
   }> = [];
   let statusHistories: Array<{
     customerId: Types.ObjectId;
@@ -298,8 +343,16 @@ export async function getMonthlyBillingCompleteness(
     deliveryDate: string;
     deliveryShift: SubscriptionDeliveryShift;
     occurrenceKey?: string | null;
+    fulfilmentMode?: string | null;
     status: string;
+    pickupStatus?: string | null;
     rateStatus?: string;
+    scheduledQuantityBase?: number | null;
+    deliveredQuantityBase?: number | null;
+    extraQuantityBase?: number | null;
+    pricePaiseSnapshot?: number | null;
+    pricingQuantityBaseSnapshot?: number | null;
+    actualAmountPaise?: number | null;
   }> = [];
 
   if (session) {
@@ -364,7 +417,7 @@ export async function getMonthlyBillingCompleteness(
         customerId: { $in: custIds },
         deliveryDate: { $gte: range.startDate, $lt: range.endDateExclusive },
       })
-        .select('_id customerId deliveryDate deliveryShift occurrenceKey status rateStatus')
+        .select(DELIVERY_ITEM_BILLING_SELECT)
         .session(session)
         .lean()) as unknown as typeof monthItems;
     }
@@ -410,7 +463,7 @@ export async function getMonthlyBillingCompleteness(
           customerId: { $in: custIds },
           deliveryDate: { $gte: range.startDate, $lt: range.endDateExclusive },
         })
-          .select('_id customerId deliveryDate deliveryShift occurrenceKey status rateStatus')
+          .select(DELIVERY_ITEM_BILLING_SELECT)
           .lean(),
       ]);
       subscriptions = subs as unknown as typeof subscriptions;
@@ -463,9 +516,51 @@ export async function getMonthlyBillingCompleteness(
   let generatedOccurrencesCount = 0;
   let suppressedOccurrencesCount = 0;
   let missingOccurrencesCount = 0;
+  let missingHomeDeliveryOccurrencesCount = 0;
+  let missingPickupOccurrencesCount = 0;
   let pendingOccurrencesCount = 0;
+  let pendingHomeDeliveryOccurrencesCount = 0;
+  let pendingPickupOccurrencesCount = 0;
   let rateUnavailableOccurrencesCount = 0;
+  let conflictingOccurrencesCount = 0;
   const missingOccurrences: MissingDeliveryOccurrenceItem[] = [];
+  const conflictingOccurrences: ConflictingDeliveryOccurrenceItem[] = [];
+  const inspectedItemIds = new Set<string>();
+  const customerInfoById = new Map(customers.map((c) => [String(c._id), c]));
+
+  const inspectExistingItem = (
+    existingItem: (typeof monthItems)[number],
+    customerInfo: { customerCode: string; fullName: string } | undefined
+  ) => {
+    inspectedItemIds.add(String(existingItem._id));
+    const classified = classifyDeliveryItemForBilling(existingItem);
+    if (classified.kind === 'PENDING') {
+      pendingOccurrencesCount += 1;
+      if (classified.fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP) {
+        pendingPickupOccurrencesCount += 1;
+      } else {
+        pendingHomeDeliveryOccurrencesCount += 1;
+      }
+    } else if (classified.kind === 'CONFLICT') {
+      conflictingOccurrencesCount += 1;
+      if (conflictingOccurrences.length < 200) {
+        conflictingOccurrences.push({
+          deliveryItemId: String(existingItem._id),
+          customerId: String(existingItem.customerId),
+          customerCode: String(customerInfo?.customerCode ?? ''),
+          fullName: String(customerInfo?.fullName ?? 'Customer'),
+          deliveryDate: existingItem.deliveryDate,
+          deliveryShift: existingItem.deliveryShift,
+          fulfilmentMode: classified.fulfilmentMode,
+          conflictCode: classified.conflictCode,
+          message: classified.message,
+        });
+      }
+    }
+    if (hasUnresolvedBillingRate(existingItem)) {
+      rateUnavailableOccurrencesCount += 1;
+    }
+  };
   const missingByCustomer = new Map<
     string,
     { customerId: string; customerCode: string; fullName: string; missingCount: number }
@@ -519,6 +614,8 @@ export async function getMonthlyBillingCompleteness(
           | ({
               lifecycleStatus: string;
               deliveryShift: SubscriptionDeliveryShift;
+              fulfilmentMode?: string | null;
+              hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
             } & Parameters<typeof doesRecurrenceMatchDate>[0])
           | null;
         if (!rev || rev.lifecycleStatus !== CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE) {
@@ -544,6 +641,17 @@ export async function getMonthlyBillingCompleteness(
           continue;
         }
 
+        const resolvedFulfilment = resolveConcreteFulfilmentForOccurrence({
+          dateStr,
+          shift: rev.deliveryShift,
+          customerId: cid,
+          subscriptionId: String(sub._id),
+          productId: String(sub.productId),
+          subscription: sub,
+          revision: rev,
+          customerExceptions: customerExceptions as unknown as FulfilmentOverrideLike[],
+        });
+
         const occKey = buildRecurringOccurrenceKey(
           sub._id,
           dateStr,
@@ -553,6 +661,11 @@ export async function getMonthlyBillingCompleteness(
         const existingItem = itemByOccurrenceKey.get(occKey);
         if (!existingItem) {
           missingOccurrencesCount += 1;
+          if (resolvedFulfilment.mode === FULFILMENT_MODES.STORE_PICKUP) {
+            missingPickupOccurrencesCount += 1;
+          } else {
+            missingHomeDeliveryOccurrencesCount += 1;
+          }
           if (missingOccurrences.length < 200) {
             missingOccurrences.push({
               customerId: cid,
@@ -561,6 +674,7 @@ export async function getMonthlyBillingCompleteness(
               deliveryDate: dateStr,
               deliveryShift: rev.deliveryShift,
               sourceType: 'RECURRING_SUBSCRIPTION',
+              expectedFulfilmentMode: resolvedFulfilment.mode,
               productId: String(sub.productId),
               productName: product?.name ?? 'Product',
               occurrenceKey: occKey,
@@ -576,16 +690,7 @@ export async function getMonthlyBillingCompleteness(
           missingByCustomer.set(cid, cEntry);
         } else {
           generatedOccurrencesCount += 1;
-          if (existingItem.status === DELIVERY_ITEM_STATUS.PENDING) {
-            pendingOccurrencesCount += 1;
-          }
-          if (
-            existingItem.status !== DELIVERY_ITEM_STATUS.CANCELLED &&
-            existingItem.status !== DELIVERY_ITEM_STATUS.NOT_DELIVERED &&
-            existingItem.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE
-          ) {
-            rateUnavailableOccurrencesCount += 1;
-          }
+          inspectExistingItem(existingItem, customer);
         }
       }
 
@@ -616,6 +721,7 @@ export async function getMonthlyBillingCompleteness(
         const existingItem = itemByOccurrenceKey.get(occKey);
         if (!existingItem) {
           missingOccurrencesCount += 1;
+          missingHomeDeliveryOccurrencesCount += 1;
           if (missingOccurrences.length < 200) {
             missingOccurrences.push({
               customerId: cid,
@@ -624,6 +730,7 @@ export async function getMonthlyBillingCompleteness(
               deliveryDate: dateStr,
               deliveryShift: extra.deliveryShift,
               sourceType: 'EXTRA_REQUIREMENT',
+              expectedFulfilmentMode: FULFILMENT_MODES.HOME_DELIVERY,
               productId: String(extra.exception.productId),
               productName: product?.name ?? 'Product',
               occurrenceKey: occKey,
@@ -639,19 +746,18 @@ export async function getMonthlyBillingCompleteness(
           missingByCustomer.set(cid, cEntry);
         } else {
           generatedOccurrencesCount += 1;
-          if (existingItem.status === DELIVERY_ITEM_STATUS.PENDING) {
-            pendingOccurrencesCount += 1;
-          }
-          if (
-            existingItem.status !== DELIVERY_ITEM_STATUS.CANCELLED &&
-            existingItem.status !== DELIVERY_ITEM_STATUS.NOT_DELIVERED &&
-            existingItem.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE
-          ) {
-            rateUnavailableOccurrencesCount += 1;
-          }
+          inspectExistingItem(existingItem, customer);
         }
       }
     }
+  }
+
+  // Inspect any remaining generated items in the month (such as ad-hoc EXTRA_ORDER
+  // home delivery or store pickup rows, or rows from stopped subscriptions) so
+  // unresolved pending, unrated, or conflicting records are never silently omitted.
+  for (const item of monthItems) {
+    if (inspectedItemIds.has(String(item._id))) continue;
+    inspectExistingItem(item, customerInfoById.get(String(item.customerId)));
   }
 
   const checkedThroughDate = range.endDate < todayIst ? range.endDate : todayIst;
@@ -662,13 +768,20 @@ export async function getMonthlyBillingCompleteness(
     generatedOccurrencesCount,
     suppressedOccurrencesCount,
     missingOccurrencesCount,
+    missingHomeDeliveryOccurrencesCount,
+    missingPickupOccurrencesCount,
     pendingOccurrencesCount,
+    pendingHomeDeliveryOccurrencesCount,
+    pendingPickupOccurrencesCount,
     rateUnavailableOccurrencesCount,
+    conflictingOccurrencesCount,
     isComplete:
       missingOccurrencesCount === 0 &&
       pendingOccurrencesCount === 0 &&
-      rateUnavailableOccurrencesCount === 0,
+      rateUnavailableOccurrencesCount === 0 &&
+      conflictingOccurrencesCount === 0,
     missingOccurrences,
+    conflictingOccurrences,
     customersWithMissingDeliveries: Array.from(missingByCustomer.values()).sort(
       (a, b) => b.missingCount - a.missingCount
     ),
@@ -704,9 +817,7 @@ export async function getBillingSummary(
       shopId,
       deliveryDate: { $gte: range.startDate, $lt: range.endDateExclusive },
     })
-      .select(
-        '_id customerId deliveryDate status rateStatus billingLockStatus lockedInvoiceId actualAmountPaise deliveredQuantityBase sourceType'
-      )
+      .select(DELIVERY_ITEM_BILLING_SELECT)
       .lean(),
     InvoiceModel.find({
       shopId,
@@ -738,13 +849,19 @@ export async function getBillingSummary(
   interface CustomerMonthBucket {
     customerId: string;
     pendingCount: number;
+    pendingPickupCount: number;
     rateUnavailableCount: number;
+    conflictingCount: number;
     unlockedDeliveredCount: number;
     unlockedDeliveredPaise: number;
+    unlockedPickupCount: number;
+    unlockedPickupPaise: number;
     preCutoverExcludedCount: number;
     preCutoverExcludedPaise: number;
     lockedDeliveredCount: number;
     lockedDeliveredPaise: number;
+    lockedPickupCount: number;
+    lockedPickupPaise: number;
   }
 
   const buckets = new Map<string, CustomerMonthBucket>();
@@ -754,13 +871,19 @@ export async function getBillingSummary(
       b = {
         customerId: cid,
         pendingCount: 0,
+        pendingPickupCount: 0,
         rateUnavailableCount: 0,
+        conflictingCount: 0,
         unlockedDeliveredCount: 0,
         unlockedDeliveredPaise: 0,
+        unlockedPickupCount: 0,
+        unlockedPickupPaise: 0,
         preCutoverExcludedCount: 0,
         preCutoverExcludedPaise: 0,
         lockedDeliveredCount: 0,
         lockedDeliveredPaise: 0,
+        lockedPickupCount: 0,
+        lockedPickupPaise: 0,
       };
       buckets.set(cid, b);
     }
@@ -772,27 +895,38 @@ export async function getBillingSummary(
     const bucket = ensureBucket(cid);
     const cust = customerMap.get(cid);
     const cutoverDate = cust?.openingBalanceAsOfDate ?? null;
+    const classified = classifyDeliveryItemForBilling(item);
 
-    if (item.status === DELIVERY_ITEM_STATUS.PENDING) {
+    if (classified.kind === 'PENDING') {
       bucket.pendingCount += 1;
+      if (classified.fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP) {
+        bucket.pendingPickupCount += 1;
+      }
+    } else if (classified.kind === 'CONFLICT') {
+      bucket.conflictingCount += 1;
     }
-    if (
-      item.status !== DELIVERY_ITEM_STATUS.CANCELLED &&
-      item.status !== DELIVERY_ITEM_STATUS.NOT_DELIVERED &&
-      item.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE
-    ) {
+    if (hasUnresolvedBillingRate(item)) {
       bucket.rateUnavailableCount += 1;
     }
-    if (item.status === DELIVERY_ITEM_STATUS.DELIVERED) {
+    if (classified.kind === 'ELIGIBLE') {
+      const isPickup = classified.fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP;
       if (item.billingLockStatus === DELIVERY_BILLING_LOCK_STATUS.LOCKED) {
         bucket.lockedDeliveredCount += 1;
-        bucket.lockedDeliveredPaise += Number(item.actualAmountPaise ?? 0);
+        bucket.lockedDeliveredPaise += classified.billableAmountPaise;
+        if (isPickup) {
+          bucket.lockedPickupCount += 1;
+          bucket.lockedPickupPaise += classified.billableAmountPaise;
+        }
       } else if (cutoverDate && item.deliveryDate < cutoverDate) {
         bucket.preCutoverExcludedCount += 1;
-        bucket.preCutoverExcludedPaise += Number(item.actualAmountPaise ?? 0);
+        bucket.preCutoverExcludedPaise += classified.billableAmountPaise;
       } else {
         bucket.unlockedDeliveredCount += 1;
-        bucket.unlockedDeliveredPaise += Number(item.actualAmountPaise ?? 0);
+        bucket.unlockedDeliveredPaise += classified.billableAmountPaise;
+        if (isPickup) {
+          bucket.unlockedPickupCount += 1;
+          bucket.unlockedPickupPaise += classified.billableAmountPaise;
+        }
       }
     }
   }
@@ -802,6 +936,7 @@ export async function getBillingSummary(
   let supplementalCandidatesCount = 0;
   let blockedPendingCount = 0;
   let blockedUnresolvedRateCount = 0;
+  let blockedConflictingCount = 0;
   let totalUnbilledDeliveredAmountPaise = 0;
   let totalPostedInvoiceAmountPaise = 0;
   let totalPendingItems = 0;
@@ -834,15 +969,25 @@ export async function getBillingSummary(
         | 'SUPPLEMENTAL_CANDIDATE'
         | 'BLOCKED_PENDING'
         | 'BLOCKED_UNRESOLVED_RATE'
+        | 'BLOCKED_CONFLICTING_RECORDS'
         | 'NO_BILLABLE_DELIVERIES';
 
-      if (regInv && b.unlockedDeliveredCount > 0 && b.pendingCount === 0 && b.rateUnavailableCount === 0) {
+      if (
+        regInv &&
+        b.unlockedDeliveredCount > 0 &&
+        b.pendingCount === 0 &&
+        b.rateUnavailableCount === 0 &&
+        b.conflictingCount === 0
+      ) {
         eligibilityStatus = 'SUPPLEMENTAL_CANDIDATE';
         alreadyInvoicedCustomersCount += 1;
         supplementalCandidatesCount += 1;
       } else if (regInv) {
         eligibilityStatus = 'ALREADY_INVOICED';
         alreadyInvoicedCustomersCount += 1;
+      } else if (b.conflictingCount > 0) {
+        eligibilityStatus = 'BLOCKED_CONFLICTING_RECORDS';
+        blockedConflictingCount += 1;
       } else if (b.rateUnavailableCount > 0) {
         eligibilityStatus = 'BLOCKED_UNRESOLVED_RATE';
         blockedUnresolvedRateCount += 1;
@@ -871,13 +1016,19 @@ export async function getBillingSummary(
             : null,
         supplementalInvoicesCount: suppCount,
         pendingCount: b.pendingCount,
+        pendingPickupCount: b.pendingPickupCount,
         rateUnavailableCount: b.rateUnavailableCount,
+        conflictingCount: b.conflictingCount,
         unlockedDeliveredCount: b.unlockedDeliveredCount,
         unlockedDeliveredPaise: b.unlockedDeliveredPaise,
+        unlockedPickupCount: b.unlockedPickupCount,
+        unlockedPickupPaise: b.unlockedPickupPaise,
         preCutoverExcludedCount: b.preCutoverExcludedCount,
         preCutoverExcludedPaise: b.preCutoverExcludedPaise,
         lockedDeliveredCount: b.lockedDeliveredCount,
         lockedDeliveredPaise: b.lockedDeliveredPaise,
+        lockedPickupCount: b.lockedPickupCount,
+        lockedPickupPaise: b.lockedPickupPaise,
       };
     });
 
@@ -897,6 +1048,7 @@ export async function getBillingSummary(
       supplementalCandidatesCount,
       blockedPendingCount,
       blockedUnresolvedRateCount,
+      blockedConflictingCount,
       totalPendingItems,
       totalRateUnavailableItems,
       totalPreCutoverExcludedCount,
@@ -963,22 +1115,36 @@ export async function previewCustomerMonthlyInvoice(
     (inv) => inv.invoiceType === INVOICE_TYPES.REGULAR_MONTHLY
   );
 
-  const pendingItems = monthItems.filter(
-    (i) => i.status === DELIVERY_ITEM_STATUS.PENDING
-  );
-  const rateUnavailableItems = monthItems.filter(
-    (i) =>
-      i.status !== DELIVERY_ITEM_STATUS.CANCELLED &&
-      i.status !== DELIVERY_ITEM_STATUS.NOT_DELIVERED &&
-      i.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE
+  const classifiedMonth = monthItems.map((item) => ({
+    item,
+    classified: classifyDeliveryItemForBilling(item),
+    rateUnavailable: hasUnresolvedBillingRate(item),
+  }));
+  const pendingItems = classifiedMonth
+    .filter((entry) => entry.classified.kind === 'PENDING')
+    .map((entry) => entry.item);
+  const pendingPickupItems = classifiedMonth
+    .filter(
+      (entry) =>
+        entry.classified.kind === 'PENDING' &&
+        entry.classified.fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP
+    )
+    .map((entry) => entry.item);
+  const rateUnavailableItems = classifiedMonth
+    .filter((entry) => entry.rateUnavailable)
+    .map((entry) => entry.item);
+  const conflictingItems = classifiedMonth.filter(
+    (entry) => entry.classified.kind === 'CONFLICT'
   );
 
   const cutoverDate = customer.openingBalanceAsOfDate ?? null;
-  const deliveredUnlocked = monthItems.filter(
-    (i) =>
-      i.status === DELIVERY_ITEM_STATUS.DELIVERED &&
-      i.billingLockStatus !== DELIVERY_BILLING_LOCK_STATUS.LOCKED
-  );
+  const deliveredUnlocked = classifiedMonth
+    .filter(
+      (entry) =>
+        entry.classified.kind === 'ELIGIBLE' &&
+        entry.item.billingLockStatus !== DELIVERY_BILLING_LOCK_STATUS.LOCKED
+    )
+    .map((entry) => entry.item);
 
   const preCutoverExcludedItems = cutoverDate
     ? deliveredUnlocked.filter((i) => i.deliveryDate < cutoverDate)
@@ -989,6 +1155,8 @@ export async function previewCustomerMonthlyInvoice(
     : deliveredUnlocked.filter(
         (i) => !cutoverDate || i.deliveryDate >= cutoverDate
       );
+
+  const fulfilmentSummary = buildInvoiceFulfilmentSummary(eligibleItems);
 
   const groupedLines = groupDeliveryItemsForInvoiceLines(
     eligibleItems as unknown as Array<Record<string, unknown>>
@@ -1067,9 +1235,19 @@ export async function previewCustomerMonthlyInvoice(
     });
   }
   if (pendingItems.length > 0) {
+    const pickupNote =
+      pendingPickupItems.length > 0
+        ? ` (including ${pendingPickupItems.length} store pickup item(s))`
+        : '';
     blockers.push({
       code: 'PENDING_DELIVERIES_EXIST',
-      message: `${pendingItems.length} pending delivery item(s) remain in ${input.billingMonth}. Complete, cancel, or mark not delivered first.`,
+      message: `${pendingItems.length} pending delivery/pickup item(s)${pickupNote} remain in ${input.billingMonth}. Complete, cancel, or mark not delivered/not collected first.`,
+    });
+  }
+  if (conflictingItems.length > 0) {
+    blockers.push({
+      code: 'CONFLICTING_DELIVERY_RECORDS',
+      message: `${conflictingItems.length} delivery/pickup item(s) have conflicting status, quantity, or pricing snapshots in ${input.billingMonth}. Resolve them before posting.`,
     });
   }
   if (rateUnavailableItems.length > 0) {
@@ -1081,7 +1259,7 @@ export async function previewCustomerMonthlyInvoice(
   if (eligibleItems.length === 0) {
     blockers.push({
       code: 'NO_BILLABLE_DELIVERIES',
-      message: 'No unlocked completed deliveries are eligible to bill in this period.',
+      message: 'No unlocked completed deliveries or pickups are eligible to bill in this period.',
     });
   }
 
@@ -1103,9 +1281,13 @@ export async function previewCustomerMonthlyInvoice(
     invoiceType === INVOICE_TYPES.REGULAR_MONTHLY &&
     completeness.missingOccurrencesCount > 0
   ) {
+    const missingPickupNote =
+      completeness.missingPickupOccurrencesCount > 0
+        ? ` (including ${completeness.missingPickupOccurrencesCount} store pickup occurrence(s))`
+        : '';
     blockers.push({
       code: 'MISSING_EXPECTED_DELIVERIES',
-      message: `${completeness.missingOccurrencesCount} expected subscription/planned-extra delivery occurrence(s) have not been generated or suppressed in ${input.billingMonth}. Reconcile deliveries before posting.`,
+      message: `${completeness.missingOccurrencesCount} expected subscription/planned-extra occurrence(s)${missingPickupNote} have not been generated or suppressed in ${input.billingMonth}. Reconcile deliveries and pickups before posting.`,
     });
   }
 
@@ -1164,6 +1346,7 @@ export async function previewCustomerMonthlyInvoice(
     deliveredCalendarDaysCount: deliveredDaysSet.size,
     deliveredVisitsCount: deliveredVisitsSet.size,
     sourceDeliveryItemCount: eligibleItems.length,
+    fulfilmentSummary,
     groupedLines,
     regularSubscriptionSubtotalPaise,
     extraDeliveriesSubtotalPaise,
@@ -1183,9 +1366,16 @@ export async function previewCustomerMonthlyInvoice(
       generatedOccurrencesCount: completeness.generatedOccurrencesCount,
       suppressedOccurrencesCount: completeness.suppressedOccurrencesCount,
       missingOccurrencesCount: completeness.missingOccurrencesCount,
+      missingHomeDeliveryOccurrencesCount:
+        completeness.missingHomeDeliveryOccurrencesCount,
+      missingPickupOccurrencesCount: completeness.missingPickupOccurrencesCount,
+      pendingPickupOccurrencesCount: completeness.pendingPickupOccurrencesCount,
+      conflictingOccurrencesCount: completeness.conflictingOccurrencesCount,
       missingOccurrences: completeness.missingOccurrences.slice(0, 20),
     },
     pendingItemsCount: pendingItems.length,
+    pendingPickupItemsCount: pendingPickupItems.length,
+    conflictingItemsCount: conflictingItems.length,
     rateUnavailableItemsCount: rateUnavailableItems.length,
     existingRegularInvoice: existingRegular
       ? {
@@ -1199,6 +1389,9 @@ export async function previewCustomerMonthlyInvoice(
       deliveryDate: i.deliveryDate,
       deliveryShift: i.deliveryShift,
       sourceType: i.sourceType,
+      fulfilmentMode: resolveFulfilmentMode(i.fulfilmentMode),
+      pickupStatus: i.pickupStatus ?? null,
+      extraQuantityBase: Number(i.extraQuantityBase ?? 0),
       productNameSnapshot: i.productNameSnapshot,
       displayUnitSnapshot: i.displayUnitSnapshot,
       deliveredQuantityBase: i.deliveredQuantityBase,
@@ -1405,22 +1598,44 @@ export async function generateCustomerInvoice(
       .session(session ?? null)
       .lean();
 
-    const pendingItems = monthItems.filter(
-      (i) => i.status === DELIVERY_ITEM_STATUS.PENDING
+    const classifiedMonth = monthItems.map((item) => ({
+      item,
+      classified: classifyDeliveryItemForBilling(item),
+      rateUnavailable: hasUnresolvedBillingRate(item),
+    }));
+
+    const pendingItems = classifiedMonth.filter(
+      (entry) => entry.classified.kind === 'PENDING'
     );
     if (pendingItems.length > 0) {
+      const pendingPickupCount = pendingItems.filter(
+        (entry) =>
+          entry.classified.fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP
+      ).length;
+      const pickupNote =
+        pendingPickupCount > 0
+          ? ` (including ${pendingPickupCount} store pickup item(s))`
+          : '';
       throw new AppError(
         409,
         'PENDING_DELIVERIES_EXIST',
-        `Cannot generate invoice while ${pendingItems.length} pending delivery item(s) remain in ${input.billingMonth}.`
+        `Cannot generate invoice while ${pendingItems.length} pending delivery/pickup item(s)${pickupNote} remain in ${input.billingMonth}.`
       );
     }
 
-    const rateUnavailable = monthItems.filter(
-      (i) =>
-        i.status !== DELIVERY_ITEM_STATUS.CANCELLED &&
-        i.status !== DELIVERY_ITEM_STATUS.NOT_DELIVERED &&
-        i.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE
+    const conflictingItems = classifiedMonth.filter(
+      (entry) => entry.classified.kind === 'CONFLICT'
+    );
+    if (conflictingItems.length > 0) {
+      throw new AppError(
+        409,
+        'CONFLICTING_DELIVERY_RECORDS',
+        `Cannot generate invoice while ${conflictingItems.length} delivery/pickup item(s) have conflicting status, quantity, or pricing snapshots in ${input.billingMonth}.`
+      );
+    }
+
+    const rateUnavailable = classifiedMonth.filter(
+      (entry) => entry.rateUnavailable
     );
     if (rateUnavailable.length > 0) {
       throw new AppError(
@@ -1438,30 +1653,45 @@ export async function generateCustomerInvoice(
         session
       );
       if (completeness.missingOccurrencesCount > 0) {
+        const pickupNote =
+          completeness.missingPickupOccurrencesCount > 0
+            ? ` (including ${completeness.missingPickupOccurrencesCount} store pickup occurrence(s))`
+            : '';
         throw new AppError(
           409,
           'MISSING_EXPECTED_DELIVERIES',
-          `Cannot finalize monthly invoice: ${completeness.missingOccurrencesCount} expected delivery occurrence(s) are missing in ${input.billingMonth}. Reconcile deliveries first.`
+          `Cannot finalize monthly invoice: ${completeness.missingOccurrencesCount} expected occurrence(s)${pickupNote} are missing in ${input.billingMonth}. Reconcile deliveries and pickups first.`
+        );
+      }
+      if (completeness.conflictingOccurrencesCount > 0) {
+        throw new AppError(
+          409,
+          'CONFLICTING_DELIVERY_RECORDS',
+          `Cannot finalize monthly invoice: ${completeness.conflictingOccurrencesCount} conflicting delivery/pickup record(s) exist in ${input.billingMonth}.`
         );
       }
     }
 
     const cutoverDate = customer.openingBalanceAsOfDate ?? null;
     const includePreCutover = Boolean(input.includePreCutoverDeliveries);
-    const eligibleItems = monthItems.filter(
-      (i) =>
-        i.status === DELIVERY_ITEM_STATUS.DELIVERED &&
-        i.billingLockStatus !== DELIVERY_BILLING_LOCK_STATUS.LOCKED &&
-        (includePreCutover || !cutoverDate || i.deliveryDate >= cutoverDate)
-    );
+    const eligibleItems = classifiedMonth
+      .filter(
+        (entry) =>
+          entry.classified.kind === 'ELIGIBLE' &&
+          entry.item.billingLockStatus !== DELIVERY_BILLING_LOCK_STATUS.LOCKED &&
+          (includePreCutover || !cutoverDate || entry.item.deliveryDate >= cutoverDate)
+      )
+      .map((entry) => entry.item);
 
     if (eligibleItems.length === 0) {
       throw new AppError(
         409,
         'NO_BILLABLE_DELIVERIES',
-        'No unlocked completed deliveries are available to bill for this customer and month.'
+        'No unlocked completed deliveries or pickups are available to bill for this customer and month.'
       );
     }
+
+    const fulfilmentSummary = buildInvoiceFulfilmentSummary(eligibleItems);
 
     const preCutoverIncludedItems = cutoverDate
       ? eligibleItems.filter((i) => i.deliveryDate < cutoverDate)
@@ -1527,7 +1757,7 @@ export async function generateCustomerInvoice(
     const now = new Date();
     const eligibleIds = eligibleItems.map((i) => i._id);
 
-    // Atomic conditional lock on source DeliveryItems
+    // Atomic conditional lock on source DeliveryItems (both home deliveries and store pickups)
     const lockResult = await DeliveryItemModel.updateMany(
       {
         _id: { $in: eligibleIds },
@@ -1535,6 +1765,17 @@ export async function generateCustomerInvoice(
         customerId: customer._id,
         status: DELIVERY_ITEM_STATUS.DELIVERED,
         billingLockStatus: { $ne: DELIVERY_BILLING_LOCK_STATUS.LOCKED },
+        ...(fulfilmentSummary.hasStorePickup
+          ? {
+              pickupStatus: {
+                $in: [
+                  PICKUP_ITEM_STATUS.COLLECTED,
+                  PICKUP_ITEM_STATUS.PARTIALLY_COLLECTED,
+                  null,
+                ],
+              },
+            }
+          : {}),
       },
       {
         $set: {
@@ -1594,6 +1835,16 @@ export async function generateCustomerInvoice(
           deliveredCalendarDaysCount: deliveredDaysSet.size,
           deliveredVisitsCount: deliveredVisitsSet.size,
           sourceDeliveryItemCount: eligibleItems.length,
+          ...(fulfilmentSummary.hasStorePickup
+            ? {
+                homeDeliveryItemCount: fulfilmentSummary.homeDeliveryItemCount,
+                storePickupItemCount: fulfilmentSummary.storePickupItemCount,
+                homeDeliverySubtotalPaise:
+                  fulfilmentSummary.homeDeliverySubtotalPaise,
+                storePickupSubtotalPaise:
+                  fulfilmentSummary.storePickupSubtotalPaise,
+              }
+            : {}),
           reissuedFromInvoiceId: input.reissuedFromInvoiceId
             ? new mongoose.Types.ObjectId(input.reissuedFromInvoiceId)
             : null,
@@ -1620,6 +1871,9 @@ export async function generateCustomerInvoice(
             shopId,
             invoiceId: createdInvoice._id,
             lineType: INVOICE_LINE_TYPES.DELIVERY,
+            ...(fulfilmentSummary.hasStorePickup
+              ? { fulfilmentMode: grp.fulfilmentMode }
+              : {}),
             productId: new mongoose.Types.ObjectId(grp.productId),
             productNameSnapshot: grp.productNameSnapshot,
             productCodeSnapshot: null,
@@ -1677,25 +1931,36 @@ export async function generateCustomerInvoice(
 
     // Create InvoiceDeliverySource snapshots
     await InvoiceDeliverySourceModel.insertMany(
-      eligibleItems.map((item) => ({
-        shopId,
-        invoiceId: createdInvoice._id,
-        invoiceLineId: lineIdByItemId.get(String(item._id)) ?? null,
-        billingPeriodId: period._id,
-        customerId: customer._id,
-        deliveryItemId: item._id,
-        deliveryStopId: item.deliveryStopId,
-        deliveryDate: item.deliveryDate,
-        deliveryShift: item.deliveryShift,
-        sourceType: item.sourceType,
-        productId: item.productId,
-        deliveredQuantityBase: item.deliveredQuantityBase,
-        ratePaise: item.pricePaiseSnapshot!,
-        pricingQuantityBase: item.pricingQuantityBaseSnapshot,
-        pricingModeSnapshot: item.pricingModeSnapshot,
-        actualAmountPaise: item.actualAmountPaise,
-        sourceStatus: INVOICE_DELIVERY_SOURCE_STATUS.ACTIVE,
-      })),
+      eligibleItems.map((item) => {
+        const mode = resolveFulfilmentMode(item.fulfilmentMode);
+        const extraQty = Number(item.extraQuantityBase ?? 0);
+        return {
+          shopId,
+          invoiceId: createdInvoice._id,
+          invoiceLineId: lineIdByItemId.get(String(item._id)) ?? null,
+          billingPeriodId: period._id,
+          customerId: customer._id,
+          deliveryItemId: item._id,
+          deliveryStopId: item.deliveryStopId,
+          deliveryDate: item.deliveryDate,
+          deliveryShift: item.deliveryShift,
+          sourceType: item.sourceType,
+          fulfilmentMode: mode,
+          ...(mode === FULFILMENT_MODES.STORE_PICKUP && item.pickupStatus
+            ? { pickupStatusSnapshot: item.pickupStatus }
+            : {}),
+          ...(mode === FULFILMENT_MODES.STORE_PICKUP && extraQty > 0
+            ? { extraQuantityBase: extraQty }
+            : {}),
+          productId: item.productId,
+          deliveredQuantityBase: item.deliveredQuantityBase,
+          ratePaise: item.pricePaiseSnapshot!,
+          pricingQuantityBase: item.pricingQuantityBaseSnapshot,
+          pricingModeSnapshot: item.pricingModeSnapshot,
+          actualAmountPaise: item.actualAmountPaise,
+          sourceStatus: INVOICE_DELIVERY_SOURCE_STATUS.ACTIVE,
+        };
+      }),
       session ? { session } : {}
     );
 
@@ -1826,6 +2091,16 @@ export async function generateCustomerInvoice(
         invoiceTotalPaise,
         advanceAppliedPaiseAtIssue: advanceAppliedPaise,
         sourceDeliveryItemCount: eligibleItems.length,
+        ...(fulfilmentSummary.hasStorePickup
+          ? {
+              homeDeliveryItemCount: fulfilmentSummary.homeDeliveryItemCount,
+              storePickupItemCount: fulfilmentSummary.storePickupItemCount,
+              homeDeliverySubtotalPaise:
+                fulfilmentSummary.homeDeliverySubtotalPaise,
+              storePickupSubtotalPaise:
+                fulfilmentSummary.storePickupSubtotalPaise,
+            }
+          : {}),
         ...(preCutoverIncludedItems.length > 0
           ? {
               preCutoverIncludedCount: preCutoverIncludedItems.length,
@@ -2355,7 +2630,7 @@ function enrichInvoiceListItem(
 }
 
 const INVOICE_LIST_SELECT =
-  '_id shopId customerId billingPeriodId billingMonth invoiceNumber invoiceType invoiceStatus issueDate dueDate periodStartDate periodEndDateExclusive customerSnapshot currency deliverySubtotalPaise additionalChargePaise discountPaise invoiceTotalPaise previousOutstandingSnapshotPaise availableAdvanceSnapshotPaise advanceAppliedPaiseAtIssue deliveredCalendarDaysCount deliveredVisitsCount sourceDeliveryItemCount reissuedFromInvoiceId supplementsInvoiceId notes version postedAt voidedAt voidReason createdAt updatedAt';
+  '_id shopId customerId billingPeriodId billingMonth invoiceNumber invoiceType invoiceStatus issueDate dueDate periodStartDate periodEndDateExclusive customerSnapshot currency deliverySubtotalPaise additionalChargePaise discountPaise invoiceTotalPaise previousOutstandingSnapshotPaise availableAdvanceSnapshotPaise advanceAppliedPaiseAtIssue deliveredCalendarDaysCount deliveredVisitsCount sourceDeliveryItemCount homeDeliveryItemCount storePickupItemCount homeDeliverySubtotalPaise storePickupSubtotalPaise reissuedFromInvoiceId supplementsInvoiceId notes version postedAt voidedAt voidReason createdAt updatedAt';
 
 export async function listInvoices(params: {
   shopId: Types.ObjectId | string;
@@ -2363,6 +2638,7 @@ export async function listInvoices(params: {
   customerId?: string;
   invoiceStatus?: string;
   paymentStatus?: string;
+  fulfilmentMode?: 'ALL' | 'HOME_DELIVERY' | 'STORE_PICKUP';
   search?: string;
   overdueOnly?: boolean;
   page?: number;
@@ -2371,6 +2647,7 @@ export async function listInvoices(params: {
 }) {
   const todayIst = getIstBusinessDateString();
   const filter: Record<string, unknown> = { shopId: params.shopId };
+  const andFilters: Array<Record<string, unknown>> = [];
   if (params.billingMonth) {
     assertValidBillingMonth(params.billingMonth);
     filter.billingMonth = params.billingMonth;
@@ -2381,14 +2658,39 @@ export async function listInvoices(params: {
   if (params.invoiceStatus) {
     filter.invoiceStatus = params.invoiceStatus;
   }
+  if (params.fulfilmentMode === 'STORE_PICKUP') {
+    filter.storePickupItemCount = { $gt: 0 };
+  } else if (params.fulfilmentMode === 'HOME_DELIVERY') {
+    andFilters.push({
+      $or: [
+        { homeDeliveryItemCount: { $gt: 0 } },
+        {
+          $and: [
+            {
+              $or: [
+                { storePickupItemCount: { $exists: false } },
+                { storePickupItemCount: 0 },
+              ],
+            },
+            { sourceDeliveryItemCount: { $gt: 0 } },
+          ],
+        },
+      ],
+    });
+  }
   if (params.search?.trim()) {
     const q = params.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    filter.$or = [
-      { invoiceNumber: { $regex: q, $options: 'i' } },
-      { 'customerSnapshot.fullName': { $regex: q, $options: 'i' } },
-      { 'customerSnapshot.customerCode': { $regex: q, $options: 'i' } },
-      { 'customerSnapshot.mobile': { $regex: q, $options: 'i' } },
-    ];
+    andFilters.push({
+      $or: [
+        { invoiceNumber: { $regex: q, $options: 'i' } },
+        { 'customerSnapshot.fullName': { $regex: q, $options: 'i' } },
+        { 'customerSnapshot.customerCode': { $regex: q, $options: 'i' } },
+        { 'customerSnapshot.mobile': { $regex: q, $options: 'i' } },
+      ],
+    });
+  }
+  if (andFilters.length > 0) {
+    filter.$and = andFilters;
   }
 
   const page = Math.max(1, params.page ?? 1);
@@ -2538,10 +2840,42 @@ export async function getInvoiceDetail(
     billingLockStatus: { $ne: DELIVERY_BILLING_LOCK_STATUS.LOCKED },
   });
 
+  const lineById = new Map(lines.map((ln) => [String(ln._id), ln]));
+  const enrichedSources = sources.map((src) => {
+    const line = src.invoiceLineId ? lineById.get(String(src.invoiceLineId)) : undefined;
+    const rawSrc = src as unknown as Record<string, unknown>;
+    return {
+      ...src,
+      fulfilmentMode: resolveFulfilmentMode(src.fulfilmentMode),
+      pickupStatusSnapshot: src.pickupStatusSnapshot ?? null,
+      extraQuantityBase: Number(src.extraQuantityBase ?? 0),
+      productNameSnapshot:
+        (rawSrc.productNameSnapshot as string | undefined) ??
+        line?.productNameSnapshot ??
+        line?.description ??
+        '',
+      baseUnitSnapshot:
+        (rawSrc.baseUnitSnapshot as ProductBaseUnit | undefined) ??
+        line?.baseUnit ??
+        undefined,
+      displayUnitSnapshot:
+        (rawSrc.displayUnitSnapshot as ProductDisplayUnit | undefined) ??
+        line?.displayUnit ??
+        undefined,
+      pricePaiseSnapshot:
+        (rawSrc.pricePaiseSnapshot as number | undefined) ?? src.ratePaise,
+      pricingQuantityBaseSnapshot:
+        (rawSrc.pricingQuantityBaseSnapshot as number | undefined) ??
+        src.pricingQuantityBase,
+    };
+  });
+  const fulfilmentSummary = buildInvoiceFulfilmentSummary(enrichedSources);
+
   return {
     invoice: enrichedInvoice,
+    fulfilmentSummary,
     lines,
-    sourceDeliveries: sources,
+    sourceDeliveries: enrichedSources,
     allocations,
     billingPeriod: period,
     customerAccount,
@@ -2905,26 +3239,40 @@ export async function closeBillingPeriod(
       shopId,
       deliveryDate: { $gte: range.startDate, $lt: range.endDateExclusive },
     })
-      .select('customerId deliveryDate status rateStatus billingLockStatus')
+      .select(DELIVERY_ITEM_BILLING_SELECT)
       .session(session ?? null)
       .lean();
 
-    const pendingCount = monthItems.filter(
-      (i) => i.status === DELIVERY_ITEM_STATUS.PENDING
+    const classifiedClose = monthItems.map((item) => ({
+      item,
+      classified: classifyDeliveryItemForBilling(item),
+      rateUnavailable: hasUnresolvedBillingRate(item),
+    }));
+
+    const pendingCount = classifiedClose.filter(
+      (entry) => entry.classified.kind === 'PENDING'
     ).length;
     if (pendingCount > 0) {
       throw new AppError(
         409,
         'PENDING_DELIVERIES_BLOCK_CLOSE',
-        `Cannot close ${billingMonth}: ${pendingCount} pending delivery item(s) remain.`
+        `Cannot close ${billingMonth}: ${pendingCount} pending delivery/pickup item(s) remain.`
       );
     }
 
-    const unresolvedRatesCount = monthItems.filter(
-      (i) =>
-        i.status !== DELIVERY_ITEM_STATUS.CANCELLED &&
-        i.status !== DELIVERY_ITEM_STATUS.NOT_DELIVERED &&
-        i.rateStatus === DELIVERY_RATE_STATUS.RATE_UNAVAILABLE
+    const conflictingCount = classifiedClose.filter(
+      (entry) => entry.classified.kind === 'CONFLICT'
+    ).length;
+    if (conflictingCount > 0) {
+      throw new AppError(
+        409,
+        'CONFLICTING_DELIVERIES_BLOCK_CLOSE',
+        `Cannot close ${billingMonth}: ${conflictingCount} delivery/pickup item(s) have conflicting status, quantity, or pricing snapshots.`
+      );
+    }
+
+    const unresolvedRatesCount = classifiedClose.filter(
+      (entry) => entry.rateUnavailable
     ).length;
     if (unresolvedRatesCount > 0) {
       throw new AppError(
@@ -2934,7 +3282,7 @@ export async function closeBillingPeriod(
       );
     }
 
-    // Check unbilled delivered items on or after customer cutover date
+    // Check unbilled delivered/collected items on or after customer cutover date
     const customers = await CustomerModel.find({ shopId })
       .select('_id openingBalanceAsOfDate')
       .session(session ?? null)
@@ -2942,22 +3290,22 @@ export async function closeBillingPeriod(
     const cutoverByCust = new Map(
       customers.map((c) => [String(c._id), c.openingBalanceAsOfDate ?? null])
     );
-    const unbilledEligibleCount = monthItems.filter((i) => {
+    const unbilledEligibleCount = classifiedClose.filter(({ item, classified }) => {
       if (
-        i.status !== DELIVERY_ITEM_STATUS.DELIVERED ||
-        i.billingLockStatus === DELIVERY_BILLING_LOCK_STATUS.LOCKED
+        classified.kind !== 'ELIGIBLE' ||
+        item.billingLockStatus === DELIVERY_BILLING_LOCK_STATUS.LOCKED
       ) {
         return false;
       }
-      const cutover = cutoverByCust.get(String(i.customerId));
-      return !cutover || i.deliveryDate >= cutover;
+      const cutover = cutoverByCust.get(String(item.customerId));
+      return !cutover || item.deliveryDate >= cutover;
     }).length;
 
     if (unbilledEligibleCount > 0) {
       throw new AppError(
         409,
         'UNBILLED_DELIVERIES_BLOCK_CLOSE',
-        `Cannot close ${billingMonth}: ${unbilledEligibleCount} unbilled completed delivery item(s) exist. Generate monthly or supplemental invoices first.`
+        `Cannot close ${billingMonth}: ${unbilledEligibleCount} unbilled completed delivery/pickup item(s) exist. Generate monthly or supplemental invoices first.`
       );
     }
 
@@ -2971,7 +3319,14 @@ export async function closeBillingPeriod(
       throw new AppError(
         409,
         'MISSING_DELIVERIES_BLOCK_CLOSE',
-        `Cannot close ${billingMonth}: ${completeness.missingOccurrencesCount} expected delivery occurrence(s) are missing. Reconcile daily deliveries first.`
+        `Cannot close ${billingMonth}: ${completeness.missingOccurrencesCount} expected delivery/pickup occurrence(s) are missing. Reconcile daily deliveries and pickups first.`
+      );
+    }
+    if (completeness.conflictingOccurrencesCount > 0) {
+      throw new AppError(
+        409,
+        'CONFLICTING_DELIVERIES_BLOCK_CLOSE',
+        `Cannot close ${billingMonth}: ${completeness.conflictingOccurrencesCount} conflicting delivery/pickup occurrence(s) remain.`
       );
     }
 

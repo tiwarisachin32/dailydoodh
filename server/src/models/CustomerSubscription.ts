@@ -2,9 +2,12 @@ import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
   CUSTOMER_SUBSCRIPTION_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
+  SUBSCRIPTION_FULFILMENT_MODES,
   type CustomerSubscriptionStatus,
   type SubscriptionDeliveryShift,
+  type SubscriptionFulfilmentMode,
 } from '../constants/domain.ts';
+import type { HybridFulfilmentSchedule } from '../utils/fulfilmentResolver.ts';
 
 export interface ICustomerSubscription extends Document {
   _id: Types.ObjectId;
@@ -13,6 +16,8 @@ export interface ICustomerSubscription extends Document {
   subscriptionCode: string;
   productId: Types.ObjectId;
   deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode: SubscriptionFulfilmentMode;
+  hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
   status: CustomerSubscriptionStatus;
   version: number;
   createdBy: Types.ObjectId;
@@ -48,6 +53,17 @@ const customerSubscriptionSchema = new Schema<ICustomerSubscription>(
       type: String,
       enum: Object.values(SUBSCRIPTION_DELIVERY_SHIFTS),
       required: true,
+    },
+    fulfilmentMode: {
+      type: String,
+      enum: Object.values(SUBSCRIPTION_FULFILMENT_MODES),
+      default: SUBSCRIPTION_FULFILMENT_MODES.HOME_DELIVERY,
+      required: true,
+    },
+    hybridFulfilmentSchedule: {
+      type: Schema.Types.Mixed,
+      required: false,
+      default: undefined,
     },
     status: {
       type: String,

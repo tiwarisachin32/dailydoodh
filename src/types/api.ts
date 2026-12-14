@@ -402,8 +402,13 @@ export type CustomerStatus = 'ACTIVE' | 'PAUSED' | 'INACTIVE';
 export type OpeningBalanceType = 'NONE' | 'DUE' | 'ADVANCE';
 export type RouteStatus = 'ACTIVE' | 'INACTIVE';
 export type EmployeeProfileStatus = 'ACTIVE' | 'INACTIVE';
+export type EmployeeResponsibilityMode =
+  | 'HOME_DELIVERY_ONLY'
+  | 'STORE_PICKUP_ONLY'
+  | 'HOME_DELIVERY_AND_STORE_PICKUP';
 
 export interface EmployeePermissions {
+  canHandleHomeDelivery: boolean;
   canViewAssignedCustomers: boolean;
   canMarkDelivery: boolean;
   canUpdateDeliveredQuantity: boolean;
@@ -413,6 +418,34 @@ export interface EmployeePermissions {
   canAddExtraDeliveryItems: boolean;
   canUndoOwnDelivery: boolean;
   canBulkMarkDelivery: boolean;
+  canHandleStorePickup: boolean;
+  canViewPickupQueue: boolean;
+  canConfirmStorePickup: boolean;
+  canAdjustPickupQuantity: boolean;
+  canAddExtraPickupItems: boolean;
+  canMarkPickupNotCollected: boolean;
+}
+
+export interface StorePickupPermissions {
+  canHandleStorePickup: boolean;
+  canViewPickupQueue: boolean;
+  canConfirmStorePickup: boolean;
+  canAdjustPickupQuantity: boolean;
+  canAddExtraPickupItems: boolean;
+  canMarkPickupNotCollected: boolean;
+}
+
+export interface EmployeePickupCapabilitiesResponse {
+  shopId: string;
+  employeeProfileId: string;
+  employeeCode: string;
+  employeeName: string;
+  operationalResponsibility: EmployeeResponsibilityMode;
+  permissions: StorePickupPermissions;
+  operationsAvailable: boolean;
+  invoiceLockEnforced: boolean;
+  auditActions: string[];
+  pickupModuleStatus: string;
 }
 
 export interface DeliveryRouteSummary {
@@ -439,6 +472,7 @@ export interface EmployeeProfileRecord {
   preferredShift: DeliveryShift;
   assignedRouteIds: string[];
   permissions: EmployeePermissions;
+  operationalResponsibility?: EmployeeResponsibilityMode;
   notes?: string | null;
   status: EmployeeProfileStatus;
   deactivatedAt?: string | null;
@@ -723,6 +757,8 @@ export interface CustomerSubscriptionRevisionRecord {
   intervalDays?: number | null;
   recurrenceAnchorDate: string;
   deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode?: SubscriptionFulfilmentMode;
+  hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
   pricingMode: SubscriptionPricingMode;
   fixedPricePaise?: number | null;
   fixedPricingQuantityBase?: number | null;
@@ -738,6 +774,8 @@ export interface CustomerSubscriptionRecord {
   subscriptionCode: string;
   productId: string;
   deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode?: SubscriptionFulfilmentMode;
+  hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
   status: CustomerSubscriptionStatus;
   version: number;
   createdAt: string;
@@ -1364,7 +1402,8 @@ export type CustomerDeliveryExceptionType =
   | 'VACATION'
   | 'SKIP_DELIVERY'
   | 'QUANTITY_OVERRIDE'
-  | 'EXTRA_REQUIREMENT';
+  | 'EXTRA_REQUIREMENT'
+  | 'FULFILMENT_OVERRIDE';
 
 export type ExceptionScopeType =
   | 'ALL_CUSTOMER_SUBSCRIPTIONS'
@@ -1432,6 +1471,7 @@ export interface CustomerDeliveryExceptionRecord {
   applicableShift: ExceptionApplicableShift;
   overrideQuantityBase?: number | null;
   extraQuantityBase?: number | null;
+  overrideFulfilmentMode?: FulfilmentMode | null;
   recurrenceMode?: ExtraRecurrenceMode | null;
   selectedWeekdays?: WeekdayName[];
   status: OperationalExceptionStatus;
@@ -1673,6 +1713,7 @@ export type OperationsCalendarEventType =
   | 'SKIP_DELIVERY'
   | 'QUANTITY_OVERRIDE'
   | 'EXTRA_REQUIREMENT'
+  | 'FULFILMENT_OVERRIDE'
   | 'EMPLOYEE_LEAVE'
   | 'TEMPORARY_COVERAGE'
   | 'SHOP_HOLIDAY';
@@ -1893,7 +1934,12 @@ export interface BillingCompletenessResponse {
   generatedOccurrencesCount: number;
   suppressedOccurrencesCount: number;
   missingOccurrencesCount: number;
+  missingHomeDeliveryOccurrencesCount?: number;
+  missingPickupOccurrencesCount?: number;
   pendingOccurrencesCount: number;
+  pendingHomeDeliveryOccurrencesCount?: number;
+  pendingPickupOccurrencesCount?: number;
+  conflictingOccurrencesCount?: number;
   rateUnavailableOccurrencesCount: number;
   isComplete: boolean;
   missingOccurrences: Array<{
@@ -1902,6 +1948,7 @@ export interface BillingCompletenessResponse {
     fullName: string;
     deliveryDate: string;
     deliveryShift: 'MORNING' | 'EVENING';
+    expectedFulfilmentMode?: 'HOME_DELIVERY' | 'STORE_PICKUP';
     sourceType: 'RECURRING_SUBSCRIPTION' | 'EXTRA_REQUIREMENT';
     productId: string;
     productName: string;
@@ -1915,12 +1962,39 @@ export interface BillingCompletenessResponse {
   }>;
 }
 
+export interface FulfilmentQuantityBucket {
+  baseUnit: ProductBaseUnit;
+  displayUnit: ProductDisplayUnit;
+  quantityBase: number;
+}
+
+export interface InvoiceFulfilmentSummary {
+  hasHomeDelivery: boolean;
+  hasStorePickup: boolean;
+  isMixedFulfilment: boolean;
+  homeDeliveryItemCount: number;
+  homeDeliveryDaysCount: number;
+  homeDeliveryVisitsCount: number;
+  homeDeliverySubtotalPaise: number;
+  homeDeliveryQuantityByUnit: FulfilmentQuantityBucket[];
+  storePickupItemCount: number;
+  storePickupDaysCount: number;
+  storePickupVisitsCount: number;
+  storePickupSubtotalPaise: number;
+  storePickupQuantityByUnit: FulfilmentQuantityBucket[];
+  storePickupIncludedExtraQuantityByUnit: FulfilmentQuantityBucket[];
+  combinedItemCount: number;
+  combinedSubtotalPaise: number;
+}
+
 export interface InvoicePreviewGroupedLine {
   productId: string;
+  fulfilmentMode?: FulfilmentMode;
   productNameSnapshot: string;
   baseUnit: ProductBaseUnit;
   displayUnit: ProductDisplayUnit;
   quantityBase: number;
+  includedExtraQuantityBase?: number;
   ratePaise: number;
   pricingQuantityBase: number;
   pricingModeSnapshot: string;
@@ -1978,6 +2052,7 @@ export interface InvoicePreviewResponse {
   deliveredCalendarDaysCount: number;
   deliveredVisitsCount: number;
   sourceDeliveryItemCount: number;
+  fulfilmentSummary?: InvoiceFulfilmentSummary;
   groupedLines: InvoicePreviewGroupedLine[];
   regularSubscriptionSubtotalPaise: number;
   extraDeliveriesSubtotalPaise: number;
@@ -1997,9 +2072,15 @@ export interface InvoicePreviewResponse {
     generatedOccurrencesCount: number;
     suppressedOccurrencesCount: number;
     missingOccurrencesCount: number;
+    missingHomeDeliveryOccurrencesCount?: number;
+    missingPickupOccurrencesCount?: number;
+    pendingPickupOccurrencesCount?: number;
+    conflictingOccurrencesCount?: number;
     missingOccurrences: BillingCompletenessResponse['missingOccurrences'];
   };
   pendingItemsCount: number;
+  pendingPickupItemsCount?: number;
+  conflictingItemsCount?: number;
   rateUnavailableItemsCount: number;
   existingRegularInvoice: {
     _id: string;
@@ -2011,6 +2092,9 @@ export interface InvoicePreviewResponse {
     deliveryDate: string;
     deliveryShift: 'MORNING' | 'EVENING';
     sourceType: 'RECURRING_SUBSCRIPTION' | 'EXTRA_ORDER';
+    fulfilmentMode?: FulfilmentMode;
+    pickupStatus?: PickupItemStatus | null;
+    extraQuantityBase?: number;
     productNameSnapshot: string;
     displayUnitSnapshot: ProductDisplayUnit;
     deliveredQuantityBase: number;
@@ -2050,6 +2134,11 @@ export interface InvoiceRecord {
   deliveredCalendarDaysCount: number;
   deliveredVisitsCount: number;
   sourceDeliveryItemCount: number;
+  homeDeliveryItemCount?: number;
+  storePickupItemCount?: number;
+  homeDeliverySubtotalPaise?: number;
+  storePickupSubtotalPaise?: number;
+  fulfilmentComposition?: 'HOME_DELIVERY' | 'STORE_PICKUP' | 'MIXED';
   notes?: string | null;
   voidedAt?: string | null;
   voidReason?: string | null;
@@ -2067,6 +2156,7 @@ export interface InvoiceRecord {
 export interface InvoiceLineRecord {
   _id: string;
   lineType: 'DELIVERY' | 'DELIVERY_GROUP' | 'ADDITIONAL_CHARGE' | 'DISCOUNT';
+  fulfilmentMode?: FulfilmentMode;
   productId?: string | null;
   productNameSnapshot?: string | null;
   baseUnit?: ProductBaseUnit | null;
@@ -2086,6 +2176,9 @@ export interface InvoiceDeliverySourceRecord {
   deliveryDate: string;
   deliveryShift: 'MORNING' | 'EVENING';
   sourceType: 'RECURRING_SUBSCRIPTION' | 'EXTRA_ORDER';
+  fulfilmentMode?: FulfilmentMode;
+  pickupStatusSnapshot?: string | null;
+  extraQuantityBase?: number;
   productNameSnapshot: string;
   baseUnitSnapshot: ProductBaseUnit;
   displayUnitSnapshot: ProductDisplayUnit;
@@ -2183,6 +2276,7 @@ export interface AuthoritativeCustomerAccountSnapshot {
 
 export interface InvoiceDetailResponse {
   invoice: InvoiceRecord;
+  fulfilmentSummary?: InvoiceFulfilmentSummary;
   lines: InvoiceLineRecord[];
   sourceDeliveries: InvoiceDeliverySourceRecord[];
   allocations: PaymentAllocationRecord[];
@@ -2569,8 +2663,11 @@ export interface CashMovementReportResponse {
   }>;
 }
 
+export type ReportFulfilmentModeFilter = 'ALL' | 'HOME_DELIVERY' | 'STORE_PICKUP';
+
 export interface UnbilledDeliveriesReportResponse {
   billingMonth: string | null;
+  fulfilmentMode?: ReportFulfilmentModeFilter;
   summary: {
     itemsCount: number;
     totalUnbilledPaise: number;
@@ -2578,11 +2675,18 @@ export interface UnbilledDeliveriesReportResponse {
     preCutoverPaise: number;
     billableCount: number;
     billablePaise: number;
+    homeDeliveryCount?: number;
+    homeDeliveryPaise?: number;
+    storePickupCount?: number;
+    storePickupPaise?: number;
   };
   items: Array<{
     _id: string;
     deliveryDate: string;
     deliveryShift: 'MORNING' | 'EVENING';
+    fulfilmentMode?: FulfilmentMode;
+    pickupStatus?: string | null;
+    extraQuantityBase?: number;
     productNameSnapshot: string;
     displayUnitSnapshot: ProductDisplayUnit;
     deliveredQuantityBase: number;
@@ -2594,6 +2698,127 @@ export interface UnbilledDeliveriesReportResponse {
       fullName: string;
       mobile: string;
     } | null;
+  }>;
+}
+
+export interface FulfilmentOperationsReportResponse {
+  fromDate: string;
+  toDate: string;
+  fulfilmentMode: ReportFulfilmentModeFilter;
+  shift: 'ALL' | 'MORNING' | 'EVENING';
+  summary: {
+    totalItemsCount: number;
+    homeDeliveryScheduledCount: number;
+    homeDeliveryDeliveredCount: number;
+    homeDeliveryPendingCount: number;
+    homeDeliveryNotDeliveredCount: number;
+    homeDeliveryCancelledCount: number;
+    pickupScheduledCount: number;
+    pickupCollectedCount: number;
+    pickupPartiallyCollectedCount: number;
+    pickupPendingCount: number;
+    pickupNotCollectedCount: number;
+    pickupCancelledCount: number;
+    totalScheduledQuantityBase: number;
+    totalActualQuantityBase: number;
+    totalExtraIncludedQuantityBase: number;
+    pickupPartialShortfallQuantityBase: number;
+    totalCancelledQuantityBase: number;
+    totalNotCollectedOrDeliveredQuantityBase: number;
+    homeDeliverySupplyValuePaise: number;
+    storePickupSupplyValuePaise: number;
+    combinedMilkSupplyValuePaise: number;
+  };
+  dailySeries: Array<{
+    date: string;
+    homeDeliveryScheduledCount: number;
+    homeDeliveryDeliveredCount: number;
+    pickupScheduledCount: number;
+    pickupCollectedCount: number;
+    pickupPartiallyCollectedCount: number;
+    pendingCount: number;
+    notCollectedOrDeliveredCount: number;
+    cancelledCount: number;
+    scheduledQuantityBase: number;
+    actualQuantityBase: number;
+    extraIncludedQuantityBase: number;
+    supplyValuePaise: number;
+  }>;
+  subscriptionModes: {
+    totals: {
+      totalActiveOrPaused: number;
+      homeDeliveryCount: number;
+      storePickupCount: number;
+      hybridCount: number;
+      activeCount: number;
+      pausedCount: number;
+    };
+    items: Array<{
+      subscriptionId: string;
+      subscriptionCode: string;
+      customerId: string;
+      customerCode: string;
+      customerName: string;
+      customerMobile: string;
+      productName: string;
+      deliveryShift: string;
+      quantityBase: number;
+      baseUnit: ProductBaseUnit;
+      displayUnit: ProductDisplayUnit;
+      status: string;
+      fulfilmentMode: string;
+      hybridDefaultMode: string | null;
+    }>;
+  };
+  employeeActivity: Array<{
+    employeeProfileId: string | null;
+    userId: string;
+    employeeCode: string;
+    fullName: string;
+    operationalResponsibility: string;
+    homeDeliveryCompletedCount: number;
+    homeDeliveryNotDeliveredCount: number;
+    homeDeliveryQuantityBase: number;
+    pickupCollectedCount: number;
+    pickupPartiallyCollectedCount: number;
+    pickupNotCollectedCount: number;
+    pickupQuantityBase: number;
+    totalActionsCount: number;
+  }>;
+  productConsumption: Array<{
+    productId: string;
+    productName: string;
+    baseUnit: ProductBaseUnit;
+    displayUnit: ProductDisplayUnit;
+    scheduledQuantityBase: number;
+    homeDeliveredQuantityBase: number;
+    pickupCollectedQuantityBase: number;
+    combinedActualQuantityBase: number;
+    extraIncludedQuantityBase: number;
+    notDeliveredQuantityBase: number;
+    notCollectedQuantityBase: number;
+    cancelledQuantityBase: number;
+    homeDeliveryCount: number;
+    pickupCount: number;
+    supplyValuePaise: number;
+  }>;
+  pendingAndUncollected: Array<{
+    itemId: string;
+    deliveryDate: string;
+    deliveryShift: string;
+    fulfilmentMode: FulfilmentMode;
+    status: string;
+    pickupStatus: string | null;
+    customerId: string;
+    customerCode: string;
+    customerName: string;
+    productName: string;
+    baseUnit: ProductBaseUnit;
+    displayUnit: ProductDisplayUnit;
+    scheduledQuantityBase: number;
+    deliveredQuantityBase: number;
+    uncollectedOrPendingQuantityBase: number;
+    reason: string | null;
   }>;
 }
 
@@ -3154,5 +3379,196 @@ export interface AdminAnalyticsOverviewResponse {
 }
 
 export type BulkInvoiceDownloadFormat = 'COMBINED_PDF' | 'ZIP';
+
+export type FulfilmentMode = 'HOME_DELIVERY' | 'STORE_PICKUP';
+
+export type SubscriptionFulfilmentMode =
+  | 'HOME_DELIVERY'
+  | 'STORE_PICKUP'
+  | 'HYBRID';
+
+export type HybridShiftFulfilmentMap = Partial<
+  Record<SubscriptionDeliveryShift, FulfilmentMode>
+>;
+
+export interface HybridFulfilmentSchedule {
+  defaultMode: FulfilmentMode;
+  shiftDefaults?: HybridShiftFulfilmentMap;
+  weekdayModes?: Partial<Record<WeekdayName, FulfilmentMode>>;
+  weekdayShiftModes?: Partial<Record<WeekdayName, HybridShiftFulfilmentMap>>;
+}
+
+export type FulfilmentResolutionSource =
+  | 'TEMPORARY_OVERRIDE'
+  | 'HYBRID_WEEKDAY_SHIFT'
+  | 'HYBRID_WEEKDAY'
+  | 'HYBRID_SHIFT_DEFAULT'
+  | 'HYBRID_DEFAULT'
+  | 'SUBSCRIPTION_REVISION'
+  | 'SUBSCRIPTION'
+  | 'LEGACY_DEFAULT';
+
+export interface FulfilmentPreviewEntry {
+  date: string;
+  weekday: WeekdayName;
+  shift: SubscriptionDeliveryShift;
+  suppressed: boolean;
+  suppressionReason: string | null;
+  fulfilmentMode: FulfilmentMode;
+  source: FulfilmentResolutionSource;
+  overrideExceptionId: string | null;
+  overrideReason: string | null;
+  quantityOverrideBase: number | null;
+}
+
+export interface FulfilmentPreviewResponse {
+  windowStart: string;
+  windowEnd: string;
+  days: number;
+  fulfilmentMode: SubscriptionFulfilmentMode;
+  entries: FulfilmentPreviewEntry[];
+  summary: {
+    totalOccurrences: number;
+    homeDeliveryCount: number;
+    storePickupCount: number;
+    suppressedCount: number;
+    overriddenCount: number;
+  };
+}
+
+export type PickupItemStatus =
+  | 'PENDING'
+  | 'COLLECTED'
+  | 'PARTIALLY_COLLECTED'
+  | 'NOT_COLLECTED'
+  | 'CANCELLED';
+
+export type PickupStopStatus = PickupItemStatus;
+
+export interface StorePickupSettings {
+  enabled: boolean;
+  morningPickupEnabled: boolean;
+  eveningPickupEnabled: boolean;
+  morningPickupWindow?: string | null;
+  eveningPickupWindow?: string | null;
+  pickupInstructions?: string | null;
+}
+
+export interface PickupItemRecord {
+  _id: string;
+  deliveryStopId: string;
+  customerId: string;
+  deliveryDate: string;
+  deliveryShift: 'MORNING' | 'EVENING';
+  fulfilmentMode: 'STORE_PICKUP';
+  sourceType: 'RECURRING_SUBSCRIPTION' | 'EXTRA_ORDER' | 'MANUAL_ADJUSTMENT';
+  subscriptionId: string | null;
+  productId: string;
+  productNameSnapshot: string;
+  baseUnitSnapshot: 'ML' | 'GRAM' | 'PIECE' | 'PACKET';
+  displayUnitSnapshot: 'ML' | 'LITRE' | 'GRAM' | 'KG' | 'PIECE' | 'PACKET';
+  occurrenceKey: string;
+  scheduledQuantityBase: number;
+  deliveredQuantityBase: number;
+  extraQuantityBase: number;
+  status: 'PENDING' | 'DELIVERED' | 'NOT_DELIVERED' | 'CANCELLED';
+  pickupStatus: PickupItemStatus;
+  previousPickupStatus: PickupItemStatus | null;
+  exceptionCode: DeliveryExceptionReason | null;
+  completionReason: string | null;
+  notes: string | null;
+  collectedAt: string | null;
+  collectedBy: string | null;
+  collectedByName: string | null;
+  billingLockStatus: DeliveryBillingLockStatus;
+  version: number;
+  canUndo: boolean;
+  undoExpiresAt: string | null;
+  // Owner-only pricing fields (always stripped for DELIVERY_EMPLOYEE)
+  pricingModeSnapshot?: string | null;
+  pricePaiseSnapshot?: number | null;
+  pricingQuantityBaseSnapshot?: number;
+  rateStatus?: DeliveryRateStatus;
+  estimatedAmountPaise?: number | null;
+  actualAmountPaise?: number | null;
+}
+
+export interface PickupStopRecord {
+  _id: string;
+  customerId: string;
+  customerCode: string;
+  customerNameSnapshot: string;
+  customerMobileSnapshot: string;
+  deliveryDate: string;
+  deliveryShift: 'MORNING' | 'EVENING';
+  fulfilmentMode: 'STORE_PICKUP';
+  pickupStatus: PickupStopStatus;
+  status: string;
+  deliveryInstructionsSnapshot: string | null;
+  version: number;
+  items: PickupItemRecord[];
+}
+
+export interface DailyPickupSummary {
+  scheduledStopsCount: number;
+  scheduledCount: number;
+  collectedCount: number;
+  partiallyCollectedCount: number;
+  pendingCount: number;
+  notCollectedCount: number;
+  cancelledCount: number;
+}
+
+export interface DailyPickupsResponse {
+  date: string;
+  shift: 'ALL' | 'MORNING' | 'EVENING';
+  status: 'ALL' | PickupItemStatus;
+  summary: DailyPickupSummary;
+  pickupSettings: StorePickupSettings | null;
+  stops: PickupStopRecord[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface GenerateDailyPickupsResponse {
+  date: string;
+  shift: 'ALL' | 'MORNING' | 'EVENING';
+  createdStops: number;
+  createdItems: number;
+  skippedExisting: number;
+  skippedSuppressed: number;
+  skippedShiftDisabled: number;
+  skippedHomeDeliveryConflict: number;
+  skippedHybridConflict: number;
+  totalEligible: number;
+  replayed?: boolean;
+}
+
+export interface PickupEventRecord {
+  _id: string;
+  eventType: string;
+  businessDate: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole: UserRole;
+  previousValues: Record<string, unknown> | null;
+  newValues: Record<string, unknown> | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface PickupItemHistoryResponse {
+  itemId: string;
+  productNameSnapshot: string;
+  baseUnitSnapshot: 'ML' | 'GRAM' | 'PIECE' | 'PACKET';
+  displayUnitSnapshot: 'ML' | 'LITRE' | 'GRAM' | 'KG' | 'PIECE' | 'PACKET';
+  pickupStatus: PickupItemStatus;
+  events: PickupEventRecord[];
+}
+
 
 

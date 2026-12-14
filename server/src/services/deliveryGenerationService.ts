@@ -11,6 +11,7 @@ import {
   DELIVERY_RATE_STATUS,
   DELIVERY_STOP_STATUS,
   EMPLOYEE_PROFILE_STATUS,
+  FULFILMENT_MODES,
   OPERATIONAL_EXCEPTION_STATUS,
   PRODUCT_PRICE_STATUS,
   PRODUCT_STATUS,
@@ -51,6 +52,8 @@ import {
   formatCustomerDeliveryAddress,
 } from '../utils/deliveryMath.ts';
 import { AppError } from '../utils/errors.ts';
+import { resolveConcreteFulfilmentForOccurrence } from '../utils/fulfilmentResolver.ts';
+import { resolveFulfilmentMode } from '../utils/pickupMath.ts';
 import {
   calculateLineAmountPaise,
   doesRecurrenceMatchDate,
@@ -353,6 +356,19 @@ async function computeEligibleOccurrencesForDate(params: {
     const rev = findRevisionCoveringDate(subRevs, params.targetDate);
     if (!rev) continue;
     if (params.shift !== 'ALL' && rev.deliveryShift !== params.shift) continue;
+    const concreteFulfilment = resolveConcreteFulfilmentForOccurrence({
+      dateStr: params.targetDate,
+      shift: rev.deliveryShift,
+      customerId: String(customer._id),
+      subscriptionId: String(sub._id),
+      productId: String(product._id),
+      subscription: sub,
+      revision: rev,
+      customerExceptions,
+    });
+    if (concreteFulfilment.mode !== FULFILMENT_MODES.HOME_DELIVERY) {
+      continue;
+    }
     if (rev.lifecycleStatus !== CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE) continue;
     if (!doesRecurrenceMatchDate(rev, params.targetDate)) continue;
 
@@ -732,6 +748,38 @@ export async function generateDailyDeliveries(params: {
         stop = Array.isArray(createdStops) ? createdStops[0] : createdStops;
         createdStopsCount += 1;
         stopNewlyCreated = true;
+      } else if (
+        resolveFulfilmentMode(stop.fulfilmentMode) ===
+          FULFILMENT_MODES.STORE_PICKUP &&
+        !stop.hasMixedFulfilment
+      ) {
+        const upgraded = await DeliveryStopModel.findOneAndUpdate(
+          { _id: stop._id, shopId: params.shopId },
+          {
+            $set: {
+              hasMixedFulfilment: true,
+              assignedEmployeeId: cov.effectiveEmployeeId
+                ? new mongoose.Types.ObjectId(cov.effectiveEmployeeId)
+                : stop.assignedEmployeeId ?? null,
+              temporaryAssignmentId: cov.temporaryAssignmentId
+                ? new mongoose.Types.ObjectId(cov.temporaryAssignmentId)
+                : stop.temporaryAssignmentId ?? null,
+              originalAssignedEmployeeId: cov.originalEmployeeId
+                ? new mongoose.Types.ObjectId(cov.originalEmployeeId)
+                : stop.originalAssignedEmployeeId ?? null,
+              isTemporaryCoverage: Boolean(cov.isTemporaryCoverage),
+              routeId: cust.routeId ?? stop.routeId ?? null,
+              deliverySequence: cust.deliverySequence ?? stop.deliverySequence ?? null,
+              deliveryAddressSnapshot:
+                formatCustomerDeliveryAddress(cust) || stop.deliveryAddressSnapshot,
+            },
+            $inc: { version: 1 },
+          },
+          { new: true, session: session ?? undefined }
+        );
+        if (upgraded) {
+          stop = upgraded;
+        }
       }
 
       let addedToStop = 0;
@@ -1300,6 +1348,42 @@ export async function reconcileDailyDeliveriesInSession(params: {
       stop = Array.isArray(createdStops) ? createdStops[0] : createdStops;
       stopByCustShift.set(custShiftKey, stop);
       stopMap.set(String(stop._id), stop);
+    } else if (
+      resolveFulfilmentMode(stop.fulfilmentMode) ===
+        FULFILMENT_MODES.STORE_PICKUP &&
+      !stop.hasMixedFulfilment
+    ) {
+      const upgraded = await DeliveryStopModel.findOneAndUpdate(
+        { _id: stop._id, shopId: params.shopId },
+        {
+          $set: {
+            hasMixedFulfilment: true,
+            assignedEmployeeId: cov.effectiveEmployeeId
+              ? new mongoose.Types.ObjectId(cov.effectiveEmployeeId)
+              : stop.assignedEmployeeId ?? null,
+            temporaryAssignmentId: cov.temporaryAssignmentId
+              ? new mongoose.Types.ObjectId(cov.temporaryAssignmentId)
+              : stop.temporaryAssignmentId ?? null,
+            originalAssignedEmployeeId: cov.originalEmployeeId
+              ? new mongoose.Types.ObjectId(cov.originalEmployeeId)
+              : stop.originalAssignedEmployeeId ?? null,
+            isTemporaryCoverage: Boolean(cov.isTemporaryCoverage),
+            routeId: occ.customer.routeId ?? stop.routeId ?? null,
+            deliverySequence:
+              occ.customer.deliverySequence ?? stop.deliverySequence ?? null,
+            deliveryAddressSnapshot:
+              formatCustomerDeliveryAddress(occ.customer) ||
+              stop.deliveryAddressSnapshot,
+          },
+          $inc: { version: 1 },
+        },
+        { new: true, session: params.session ?? undefined }
+      );
+      if (upgraded) {
+        stop = upgraded;
+        stopByCustShift.set(custShiftKey, stop);
+        stopMap.set(String(stop._id), stop);
+      }
     }
 
     const createdItems = await DeliveryItemModel.create(

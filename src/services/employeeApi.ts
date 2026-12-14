@@ -8,8 +8,10 @@ import type {
   EmployeeCustomerBalanceResponse,
   EmployeeDeliverySummaryResponse,
   EmployeeOwnLeaveItem,
+  EmployeePickupCapabilitiesResponse,
   EmployeeProductOption,
   EmployeeProfileRecord,
+  EmployeeResponsibilityMode,
   EmployeeSubscriptionSummary,
   EmployeeTemporaryAssignmentItem,
   PaymentMethod,
@@ -26,6 +28,18 @@ export interface EmployeeShopInfo {
   status: string;
 }
 
+export interface EmployeeTodayPickupSummary {
+  date: string;
+  scheduledStopsCount: number;
+  scheduledItemsCount: number;
+  pendingCount: number;
+  collectedCount: number;
+  partiallyCollectedCount: number;
+  notCollectedCount: number;
+  cancelledCount: number;
+  handledByEmployeeCount: number;
+}
+
 export const employeeApi = {
   async getDashboard() {
     const res = await apiRequest<{
@@ -35,13 +49,18 @@ export const employeeApi = {
       assignedActiveCustomerCount: number;
       assignedPausedCustomerCount: number;
       todayDeliverySummary?: EmployeeDeliverySummaryResponse;
+      todayPickupSummary?: EmployeeTodayPickupSummary | null;
       ownUpcomingLeaves?: EmployeeOwnLeaveItem[];
       temporaryAssignmentsTodayCount?: number;
       temporaryAssignmentsUpcoming?: EmployeeTemporaryAssignmentItem[];
       shop: EmployeeShopInfo;
       operationsAvailable: boolean;
       paymentCollectionAvailable?: boolean;
+      operationalResponsibility?: EmployeeResponsibilityMode;
+      deliveryAccessAvailable?: boolean;
+      pickupAccessAvailable?: boolean;
       deliveryModuleStatus: string;
+      pickupModuleStatus?: string;
     }>('/api/employee/dashboard');
     return res.data;
   },
@@ -64,6 +83,7 @@ export const employeeApi = {
     const res = await apiRequest<{
       employee: AuthUser;
       employeeProfile: EmployeeProfileRecord | null;
+      operationalResponsibility?: EmployeeResponsibilityMode;
       assignedRoutes: DeliveryRouteSummary[];
       shop: EmployeeShopInfo;
     }>('/api/employee/profile');
@@ -166,6 +186,13 @@ export const employeeApi = {
       '/api/employee/payments/collected-by-me'
     );
     return res.data.items;
+  },
+
+  async getPickupCapabilities() {
+    const res = await apiRequest<EmployeePickupCapabilitiesResponse>(
+      '/api/employee/pickups/capabilities'
+    );
+    return res.data;
   },
 };
 

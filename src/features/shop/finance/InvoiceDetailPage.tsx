@@ -20,12 +20,14 @@ import { useAuth } from '../../../hooks/useAuth';
 import { AppShell } from '../../../layouts/AppShell';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
+import type { FulfilmentQuantityBucket } from '../../../types/api';
 import {
   formatIstDate,
   formatMobileDisplay,
   formatPaiseToInr,
   formatQuantityWithUnit,
 } from '../../../utils/formatters';
+
 import { InvoicePdfPreviewModal } from './InvoicePdfPreviewModal';
 import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { PaymentFormModal } from './PaymentFormModal';
@@ -33,6 +35,12 @@ import {
   WhatsAppShareModal,
   type WhatsAppShareTarget,
 } from './WhatsAppShareModal';
+
+function formatFulfilmentBuckets(buckets: FulfilmentQuantityBucket[]): string {
+  return buckets
+    .map((b) => formatQuantityWithUnit(b.quantityBase, b.baseUnit, b.displayUnit))
+    .join(' + ');
+}
 
 export function InvoiceDetailPage() {
   const { t } = useTranslation(['finance', 'common']);
@@ -463,7 +471,9 @@ export function InvoiceDetailPage() {
 
                 <div className="sm:text-right">
                   <p className="font-semibold text-slate-500">
-                    {t('finance:invoices.detail.deliverySummary')}
+                    {detail.fulfilmentSummary?.hasStorePickup
+                      ? t('finance:invoices.fulfilment.summaryTitle')
+                      : t('finance:invoices.detail.deliverySummary')}
                   </p>
                   <p className="mt-1 font-mono text-slate-800 tabular-nums">
                     {t('finance:invoices.detail.daysVisits', {
@@ -476,6 +486,24 @@ export function InvoiceDetailPage() {
                       count: inv.sourceDeliveryItemCount,
                     })}
                   </p>
+                  {detail.fulfilmentSummary?.hasStorePickup && (
+                    <div className="mt-1 space-y-0.5 text-[11px] font-mono text-slate-600 tabular-nums">
+                      {detail.fulfilmentSummary.hasHomeDelivery && (
+                        <p>
+                          {t('finance:invoices.fulfilment.homeDelivery')}:{' '}
+                          {formatFulfilmentBuckets(
+                            detail.fulfilmentSummary.homeDeliveryQuantityByUnit
+                          )}
+                        </p>
+                      )}
+                      <p>
+                        {t('finance:invoices.fulfilment.storePickup')}:{' '}
+                        {formatFulfilmentBuckets(
+                          detail.fulfilmentSummary.storePickupQuantityByUnit
+                        )}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -508,10 +536,20 @@ export function InvoiceDetailPage() {
                             line.lineType === 'DELIVERY_GROUP') &&
                             line.deliveredOccurrenceCount !== undefined && (
                               <p className="text-[11px] text-slate-500">
-                                {t(
-                                  'finance:invoices.detail.linesTable.deliveryItemsSub',
-                                  { count: line.deliveredOccurrenceCount }
-                                )}
+                                {detail.fulfilmentSummary?.hasStorePickup
+                                  ? line.fulfilmentMode === 'STORE_PICKUP'
+                                    ? `${t('finance:invoices.fulfilment.storePickup')} · ${t(
+                                        'finance:invoices.fulfilment.pickupItemsSub',
+                                        { count: line.deliveredOccurrenceCount }
+                                      )}`
+                                    : `${t('finance:invoices.fulfilment.homeDelivery')} · ${t(
+                                        'finance:invoices.detail.linesTable.deliveryItemsSub',
+                                        { count: line.deliveredOccurrenceCount }
+                                      )}`
+                                  : t(
+                                      'finance:invoices.detail.linesTable.deliveryItemsSub',
+                                      { count: line.deliveredOccurrenceCount }
+                                    )}
                               </p>
                             )}
                         </td>
@@ -572,9 +610,29 @@ export function InvoiceDetailPage() {
                 </div>
 
                 <div className="rounded-xl bg-slate-50 p-4 space-y-1.5 text-xs">
+                  {detail.fulfilmentSummary?.isMixedFulfilment && (
+                    <>
+                      <div className="flex justify-between text-slate-600">
+                        <span>{t('finance:invoices.fulfilment.homeDeliverySubtotal')}</span>
+                        <span className="font-mono tabular-nums">
+                          {formatPaiseToInr(detail.fulfilmentSummary.homeDeliverySubtotalPaise)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>{t('finance:invoices.fulfilment.storePickupSubtotal')}</span>
+                        <span className="font-mono tabular-nums">
+                          {formatPaiseToInr(detail.fulfilmentSummary.storePickupSubtotalPaise)}
+                        </span>
+                      </div>
+                    </>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-slate-600">
-                      {t('finance:invoices.detail.totals.deliverySubtotal')}
+                      {detail.fulfilmentSummary?.isMixedFulfilment
+                        ? t('finance:invoices.fulfilment.combinedSubtotal')
+                        : detail.fulfilmentSummary?.hasStorePickup
+                        ? t('finance:invoices.fulfilment.storePickupSubtotal')
+                        : t('finance:invoices.detail.totals.deliverySubtotal')}
                     </span>
                     <span className="font-mono font-semibold tabular-nums">
                       {formatPaiseToInr(inv.deliverySubtotalPaise)}
@@ -793,6 +851,11 @@ export function InvoiceDetailPage() {
                         <th className="px-3 py-2 font-semibold">
                           {t('finance:invoices.detail.sourceDeliveries.type')}
                         </th>
+                        {detail.fulfilmentSummary?.hasStorePickup && (
+                          <th className="px-3 py-2 font-semibold">
+                            {t('finance:invoices.fulfilment.modeCol')}
+                          </th>
+                        )}
                         <th className="px-3 py-2 font-semibold text-right">
                           {t(
                             'finance:invoices.detail.sourceDeliveries.deliveredQty'
@@ -824,11 +887,31 @@ export function InvoiceDetailPage() {
                                   'finance:invoices.detail.sourceDeliveries.recurring'
                                 )}
                           </td>
+                          {detail.fulfilmentSummary?.hasStorePickup && (
+                            <td className="px-3 py-2 text-slate-600">
+                              {src.fulfilmentMode === 'STORE_PICKUP'
+                                ? t('finance:invoices.fulfilment.storePickup')
+                                : t('finance:invoices.fulfilment.homeDelivery')}
+                            </td>
+                          )}
                           <td className="px-3 py-2 text-right font-mono tabular-nums">
-                            {formatQuantityWithUnit(
-                              src.deliveredQuantityBase,
-                              src.baseUnitSnapshot,
-                              src.displayUnitSnapshot
+                            <span>
+                              {formatQuantityWithUnit(
+                                src.deliveredQuantityBase,
+                                src.baseUnitSnapshot,
+                                src.displayUnitSnapshot
+                              )}
+                            </span>
+                            {(src.extraQuantityBase ?? 0) > 0 && (
+                              <span className="block text-[11px] text-teal-800">
+                                {t('finance:invoices.fulfilment.includesExtra', {
+                                  qty: formatQuantityWithUnit(
+                                    src.extraQuantityBase!,
+                                    src.baseUnitSnapshot,
+                                    src.displayUnitSnapshot
+                                  ),
+                                })}
+                              </span>
                             )}
                           </td>
                           <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">

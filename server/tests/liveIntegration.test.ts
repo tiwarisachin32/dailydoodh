@@ -60,9 +60,11 @@ import { runManagedBootstrap } from '../src/services/bootstrapService.ts';
 import { deriveEffectiveSubscriptionState } from '../src/services/subscriptionService.ts';
 import {
   addCalendarMonths,
+  addDaysToBusinessDate,
   fromIstDateParts,
   getIstBusinessDateString,
   getIstDateParts,
+  getWeekdayForBusinessDate,
 } from '../src/utils/dateTime.ts';
 
 const hasIsolatedTestDb = isIsolatedTestDbConfigured(process.env);
@@ -2259,7 +2261,548 @@ describe.skipIf(!hasIsolatedTestDb)(
       expect(finalRecon.body.data.healthy).toBe(true);
       expect(finalRecon.body.data.summary.errorCount).toBe(0);
     });
+
+    it('verifies Phase 8.13 live MongoDB pickup confirmation concurrency, hybrid occurrence generation, invoice locking, duplicate billing prevention, and transaction rollback', async () => {
+      const { env } = await import('../src/config/env.ts');
+      const { runCapacityTransaction } = await import(
+        '../src/services/shopCounterService.ts'
+      );
+
+      const adminAgent = request.agent(app);
+      await adminAgent
+        .post('/api/auth/login')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({ identifier: superAdminEmail, password: superAdminPassword })
+        .expect(200);
+
+      const ownerMobile = `9780${uniqueSuffix}`;
+      const ownerPassword = `LiveP813Owner!${uniqueSuffix}`;
+      const shopRes = await adminAgent
+        .post('/api/admin/shops')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          shopName: `Live Phase813 Dairy ${uniqueSuffix}`,
+          ownerName: 'Live P813 Owner',
+          mobile: ownerMobile,
+          email: `p813owner.${uniqueSuffix}@dailydoodh.test`,
+          address: '813 Store Pickup Plaza',
+          city: 'Pune',
+          state: 'Maharashtra',
+          postalCode: '411001',
+          initialPassword: ownerPassword,
+        })
+        .expect(201);
+
+      const shopId = new mongoose.Types.ObjectId(shopRes.body.data.shop._id);
+      const ownerId = new mongoose.Types.ObjectId(shopRes.body.data.owner._id);
+      createdShopIds.push(shopId);
+      createdUserIds.push(ownerId);
+      createdSubscriptionIds.push(
+        new mongoose.Types.ObjectId(shopRes.body.data.subscription._id)
+      );
+
+      const ownerAgent = request.agent(app);
+      await ownerAgent
+        .post('/api/auth/login')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({ identifier: ownerMobile, password: ownerPassword })
+        .expect(200);
+      await ownerAgent
+        .post('/api/auth/change-password')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          currentPassword: ownerPassword,
+          newPassword: `LiveP813Strong!${uniqueSuffix}`,
+        })
+        .expect(200);
+
+      const todayIst = getIstBusinessDateString();
+      const [curY, curM] = todayIst.slice(0, 7).split('-').map(Number);
+      const prevTotal = curY * 12 + (curM - 1) - 1;
+      const prevMonth = `${String(Math.floor(prevTotal / 12)).padStart(4, '0')}-${String(
+        (((prevTotal % 12) + 12) % 12) + 1
+      ).padStart(2, '0')}`;
+      const monthStart = `${prevMonth}-01`;
+
+      // Choose 2 deterministic dates in prevMonth with distinct weekdays
+      const pickupWeekday = getWeekdayForBusinessDate(`${prevMonth}-05`);
+      const prevPickupDate = `${prevMonth}-05`;
+      let prevHomeDate = `${prevMonth}-06`;
+      for (let day = 6; day <= 15; day += 1) {
+        const candidate = `${prevMonth}-${String(day).padStart(2, '0')}`;
+        if (getWeekdayForBusinessDate(candidate) !== pickupWeekday) {
+          prevHomeDate = candidate;
+          break;
+        }
+      }
+
+      // Create Route, Home Rider, and Pickup Counter Staff
+      const routeRes = await ownerAgent
+        .post('/api/shop/routes')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          routeName: `Route 813-${uniqueSuffix}`,
+          locality: 'Pickup Sector',
+        })
+        .expect(201);
+      const routeId = routeRes.body.data.route._id;
+
+      const riderRes = await ownerAgent
+        .post('/api/shop/employees')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          fullName: 'Live P813 Rider',
+          mobile: `9781${uniqueSuffix}`,
+          preferredShift: 'MORNING',
+          assignedRouteIds: [routeId],
+          generateTempPassword: true,
+        })
+        .expect(201);
+      const riderId = riderRes.body.data.employee._id;
+
+      const counterMobile = `9782${uniqueSuffix}`;
+      const counterTempPass = `CounterInit!${uniqueSuffix}`;
+      const counterRes = await ownerAgent
+        .post('/api/shop/employees')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          fullName: 'Live P813 Counter',
+          mobile: counterMobile,
+          preferredShift: 'MORNING',
+          temporaryPassword: counterTempPass,
+        })
+        .expect(201);
+      const counterId = counterRes.body.data.employee._id;
+
+      // Grant store-pickup-only permissions to counter employee
+      await ownerAgent
+        .patch(`/api/shop/employees/${counterId}/permissions`)
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          canHandleHomeDelivery: false,
+          canHandleStorePickup: true,
+          canViewPickupQueue: true,
+          canConfirmStorePickup: true,
+          canAdjustPickupQuantity: true,
+          canAddExtraPickupItems: true,
+          canMarkPickupNotCollected: true,
+        })
+        .expect(200);
+
+      const counterAgent = request.agent(app);
+      await counterAgent
+        .post('/api/auth/login')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({ identifier: counterMobile, password: counterTempPass })
+        .expect(200);
+      await counterAgent
+        .post('/api/auth/change-password')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          currentPassword: counterTempPass,
+          newPassword: `LiveP813Counter!${uniqueSuffix}`,
+        })
+        .expect(200);
+
+      const custRes = await ownerAgent
+        .post('/api/shop/customers')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          fullName: 'Live P813 Hybrid Customer',
+          mobile: `9783${uniqueSuffix}`,
+          addressLine1: '813 Counter Road',
+          city: 'Pune',
+          state: 'Maharashtra',
+          postalCode: '411001',
+          preferredShift: 'MORNING',
+          routeId,
+          assignedEmployeeId: riderId,
+          customerSince: monthStart,
+        })
+        .expect(201);
+      const customerId = custRes.body.data.customer._id;
+
+      const prodRes = await ownerAgent
+        .post('/api/shop/products')
+        .set('X-Requested-With', 'DailyDoodh')
+        .send({
+          name: 'P813 Buffalo Milk',
+          category: 'MILK',
+          baseUnit: 'ML',
+          displayUnit: 'LITRE',
+          minimumQuantityBase: 500,
+          quantityStepBase: 500,
+          initialPricePaise: 6000,
+          initialPriceEffectiveFromDate: monthStart,
+        })
+        .expect(201);
+      const productId = prodRes.body.data.product._id;
+
+      const prevEnvFlag = env.enableStorePickupSubscriptions;
+      try {
+        // Confirm default activation gating rejects HYBRID / STORE_PICKUP when flags are false
+        await ownerAgent
+          .post(`/api/shop/customers/${customerId}/subscriptions`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            productId,
+            quantityBase: 1000,
+            frequency: 'DAILY',
+            deliveryShift: 'MORNING',
+            fulfilmentMode: 'HYBRID',
+            hybridFulfilmentSchedule: {
+              defaultMode: 'HOME_DELIVERY',
+              weekdayModes: { [pickupWeekday]: 'STORE_PICKUP' },
+            },
+            pricingMode: 'STANDARD_RATE',
+            startDate: monthStart,
+          })
+          .expect(409);
+
+        // Temporarily opt-in isolated test shop only inside try/finally
+        (env as { enableStorePickupSubscriptions: boolean }).enableStorePickupSubscriptions =
+          true;
+        await ShopModel.updateOne(
+          { _id: shopId },
+          {
+            $set: {
+              storePickupSettings: {
+                enabled: true,
+                morningPickupEnabled: true,
+                eveningPickupEnabled: true,
+                morningPickupWindow: '06:00-09:00',
+              },
+            },
+          }
+        );
+
+        // 1. Hybrid occurrence generation: concrete HOME_DELIVERY / STORE_PICKUP resolution + temporary override
+        const subRes = await ownerAgent
+          .post(`/api/shop/customers/${customerId}/subscriptions`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            productId,
+            quantityBase: 1000,
+            frequency: 'DAILY',
+            deliveryShift: 'MORNING',
+            fulfilmentMode: 'HYBRID',
+            hybridFulfilmentSchedule: {
+              defaultMode: 'HOME_DELIVERY',
+              weekdayModes: { [pickupWeekday]: 'STORE_PICKUP' },
+            },
+            pricingMode: 'STANDARD_RATE',
+            startDate: monthStart,
+          })
+          .expect(201);
+        const subId = subRes.body.data.subscription._id;
+        expect(subRes.body.data.subscription.fulfilmentMode).toBe('HYBRID');
+
+        // Generate occurrences on prevPickupDate & prevHomeDate
+        await ownerAgent
+          .post('/api/shop/pickups/generate')
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            date: prevPickupDate,
+            shift: 'MORNING',
+            operationId: `p813-gen-pu-${uniqueSuffix}`,
+          })
+          .expect(200);
+
+        await ownerAgent
+          .post('/api/shop/deliveries/generate')
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            date: prevHomeDate,
+            shift: 'MORNING',
+            allowHistoricalBackfill: true,
+            operationId: `p813-gen-hd-${uniqueSuffix}`,
+          })
+          .expect(200);
+
+        // Add temporary FULFILMENT_OVERRIDE on todayIst -> STORE_PICKUP so we also test today's concurrent pickup confirmation
+        const tomorrowIst = addDaysToBusinessDate(todayIst, 1);
+        await ownerAgent
+          .post(`/api/shop/customers/${customerId}/delivery-exceptions`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            exceptionType: 'FULFILMENT_OVERRIDE',
+            scopeType: 'SPECIFIC_SUBSCRIPTION',
+            customerSubscriptionId: subId,
+            startDate: todayIst,
+            endDateInclusive: tomorrowIst,
+            applicableShift: 'MORNING',
+            overrideFulfilmentMode: 'STORE_PICKUP',
+            reason: 'Live hybrid temporary override verification',
+          })
+          .expect(201);
+
+        const previewRes = await ownerAgent
+          .post(`/api/shop/customers/${customerId}/fulfilment-preview`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            subscriptionId: subId,
+            productId,
+            frequency: 'DAILY',
+            deliveryShift: 'MORNING',
+            fulfilmentMode: 'HYBRID',
+            hybridFulfilmentSchedule: {
+              defaultMode: 'HOME_DELIVERY',
+              weekdayModes: { [pickupWeekday]: 'STORE_PICKUP' },
+            },
+            startDate: todayIst,
+            days: 2,
+          })
+          .expect(200);
+        expect(previewRes.body.data.entries[0].fulfilmentMode).toBe('STORE_PICKUP');
+        expect(previewRes.body.data.entries[0].source).toBe('TEMPORARY_OVERRIDE');
+
+        await counterAgent
+          .post('/api/employee/pickups/prepare-today')
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            date: todayIst,
+            shift: 'MORNING',
+            operationId: `p813-emp-prep-${uniqueSuffix}`,
+          })
+          .expect(200);
+
+        const allGeneratedItems = await DeliveryItemModel.find({
+          shopId,
+          customerId,
+        }).lean();
+        expect(allGeneratedItems.length).toBe(3);
+        for (const it of allGeneratedItems) {
+          expect(['HOME_DELIVERY', 'STORE_PICKUP']).toContain(it.fulfilmentMode);
+        }
+
+        const prevPickupItem = allGeneratedItems.find(
+          (i) => i.deliveryDate === prevPickupDate
+        )!;
+        const prevHomeItem = allGeneratedItems.find(
+          (i) => i.deliveryDate === prevHomeDate
+        )!;
+        const todayPickupItem = allGeneratedItems.find(
+          (i) => i.deliveryDate === todayIst
+        )!;
+        expect(prevPickupItem.fulfilmentMode).toBe('STORE_PICKUP');
+        expect(prevHomeItem.fulfilmentMode).toBe('HOME_DELIVERY');
+        expect(todayPickupItem.fulfilmentMode).toBe('STORE_PICKUP');
+
+        // Verify DeliveryStop uniqueness per (shopId, customerId, deliveryDate, deliveryShift)
+        expect(
+          await DeliveryStopModel.countDocuments({
+            shopId,
+            customerId,
+            deliveryDate: todayIst,
+            deliveryShift: 'MORNING',
+          })
+        ).toBe(1);
+
+        // 2. Pickup confirmation concurrency + idempotent replay on todayPickupItem
+        const confirmWinOp = `p813-confirm-win-${uniqueSuffix}`;
+        const [confirmRaceA, confirmRaceB] = await Promise.all([
+          counterAgent
+            .post(`/api/employee/pickups/items/${String(todayPickupItem._id)}/confirm`)
+            .set('X-Requested-With', 'DailyDoodh')
+            .send({
+              actualQuantityBase: 1000,
+              extraQuantityBase: 500,
+              expectedVersion: todayPickupItem.version,
+              operationId: confirmWinOp,
+            }),
+          counterAgent
+            .post(`/api/employee/pickups/items/${String(todayPickupItem._id)}/confirm`)
+            .set('X-Requested-With', 'DailyDoodh')
+            .send({
+              actualQuantityBase: 500,
+              expectedVersion: todayPickupItem.version,
+              operationId: `p813-confirm-lose-${uniqueSuffix}`,
+            }),
+        ]);
+        const confirmStatuses = [confirmRaceA.status, confirmRaceB.status].sort();
+        expect(confirmStatuses).toEqual([200, 409]);
+
+        // Replaying the winning confirmation operationId returns idempotent response without double counting
+        if (confirmRaceA.status === 200) {
+          const replayRes = await counterAgent
+            .post(`/api/employee/pickups/items/${String(todayPickupItem._id)}/confirm`)
+            .set('X-Requested-With', 'DailyDoodh')
+            .send({
+              actualQuantityBase: 1000,
+              extraQuantityBase: 500,
+              expectedVersion: todayPickupItem.version,
+              operationId: confirmWinOp,
+            })
+            .expect(200);
+          expect(replayRes.body.data.item.deliveredQuantityBase).toBe(1500);
+        }
+
+        // Confirm prevPickupItem (1000ml + 500ml extra = 1500ml -> ₹90) and prevHomeItem (1000ml -> ₹60)
+        await ownerAgent
+          .post(`/api/shop/pickups/items/${String(prevPickupItem._id)}/confirm`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            actualQuantityBase: 1000,
+            extraQuantityBase: 500,
+            expectedVersion: prevPickupItem.version,
+            operationId: `p813-prev-pu-confirm-${uniqueSuffix}`,
+          })
+          .expect(200);
+
+        await ownerAgent
+          .post(`/api/shop/delivery-items/${String(prevHomeItem._id)}/complete`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            deliveredQuantityBase: 1000,
+            expectedVersion: prevHomeItem.version,
+            operationId: `p813-prev-hd-complete-${uniqueSuffix}`,
+          })
+          .expect(200);
+
+        // 3. Duplicate billing prevention: concurrent regular monthly invoice generation over home + pickup items
+        const [invRaceA, invRaceB] = await Promise.all([
+          ownerAgent
+            .post('/api/shop/invoices/generate')
+            .set('X-Requested-With', 'DailyDoodh')
+            .send({
+              customerId,
+              billingMonth: prevMonth,
+              invoiceType: 'REGULAR_MONTHLY',
+              operationId: `p813-inv-a-${uniqueSuffix}`,
+            }),
+          ownerAgent
+            .post('/api/shop/invoices/generate')
+            .set('X-Requested-With', 'DailyDoodh')
+            .send({
+              customerId,
+              billingMonth: prevMonth,
+              invoiceType: 'REGULAR_MONTHLY',
+              operationId: `p813-inv-b-${uniqueSuffix}`,
+            }),
+        ]);
+        expect([invRaceA.status, invRaceB.status].sort()).toEqual([201, 409]);
+        const winningInvRes = invRaceA.status === 201 ? invRaceA : invRaceB;
+        const invoiceId = winningInvRes.body.data.invoice._id;
+        expect(winningInvRes.body.data.invoice.homeDeliverySubtotalPaise).toBe(6000);
+        expect(winningInvRes.body.data.invoice.storePickupSubtotalPaise).toBe(9000);
+        expect(winningInvRes.body.data.invoice.invoiceTotalPaise).toBe(15000);
+
+        // Strictly 1 active InvoiceDeliverySource per item
+        expect(
+          await InvoiceDeliverySourceModel.countDocuments({
+            shopId,
+            deliveryItemId: { $in: [prevHomeItem._id, prevPickupItem._id] },
+            sourceStatus: 'ACTIVE',
+          })
+        ).toBe(2);
+
+        // 4. Invoice locking & void/reissue lock restoration
+        const lockedPickup = await DeliveryItemModel.findById(prevPickupItem._id).lean();
+        const lockedHome = await DeliveryItemModel.findById(prevHomeItem._id).lean();
+        expect(lockedPickup?.billingLockStatus).toBe('LOCKED');
+        expect(String(lockedPickup?.lockedInvoiceId)).toBe(invoiceId);
+        expect(lockedHome?.billingLockStatus).toBe('LOCKED');
+
+        // Locked pickup item rejects undo & fulfilment switch with 409
+        await ownerAgent
+          .post(`/api/shop/pickups/items/${String(prevPickupItem._id)}/undo`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            reason: 'Blocked while locked',
+            expectedVersion: lockedPickup!.version,
+            operationId: `p813-locked-undo-${uniqueSuffix}`,
+          })
+          .expect(409);
+
+        await ownerAgent
+          .post(`/api/shop/delivery-items/${String(prevPickupItem._id)}/switch-fulfilment`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            targetFulfilmentMode: 'HOME_DELIVERY',
+            reason: 'Blocked while locked',
+            operationId: `p813-locked-switch-${uniqueSuffix}`,
+          })
+          .expect(409);
+
+        // Voiding invoice restores UNLOCKED state; reissuing re-locks items cleanly
+        await ownerAgent
+          .post(`/api/shop/invoices/${invoiceId}/void`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            expectedVersion: 1,
+            reason: 'Verify Phase 8.13 lock restoration',
+            confirm: true,
+          })
+          .expect(200);
+
+        const unlockedPickup = await DeliveryItemModel.findById(prevPickupItem._id).lean();
+        expect(unlockedPickup?.billingLockStatus).toBe('UNLOCKED');
+        expect(unlockedPickup?.lockedInvoiceId).toBeNull();
+
+        const reissueRes = await ownerAgent
+          .post(`/api/shop/invoices/${invoiceId}/reissue`)
+          .set('X-Requested-With', 'DailyDoodh')
+          .send({
+            operationId: `p813-reissue-${uniqueSuffix}`,
+          })
+          .expect(201);
+        const relockedPickup = await DeliveryItemModel.findById(prevPickupItem._id).lean();
+        expect(relockedPickup?.billingLockStatus).toBe('LOCKED');
+        expect(String(relockedPickup?.lockedInvoiceId)).toBe(
+          reissueRes.body.data.invoice._id
+        );
+
+        // 5. Transaction rollback on failure inside runCapacityTransaction
+        const beforeEvents = await DeliveryEventModel.countDocuments({ shopId });
+        const beforeStop = await DeliveryStopModel.findById(
+          todayPickupItem.deliveryStopId
+        ).lean();
+        await expect(
+          runCapacityTransaction(async (session) => {
+            await DeliveryStopModel.updateOne(
+              { _id: todayPickupItem.deliveryStopId, shopId },
+              { $inc: { version: 1 } },
+              { session }
+            );
+            await DeliveryEventModel.create(
+              [
+                {
+                  shopId,
+                  deliveryStopId: todayPickupItem.deliveryStopId,
+                  deliveryItemId: todayPickupItem._id,
+                  customerId,
+                  actorUserId: ownerId,
+                  actorRole: 'SHOP_OWNER',
+                  eventType: 'PICKUP_CONFIRMED',
+                  businessDate: todayIst,
+                  newValues: { simulated: true },
+                },
+              ],
+              { session }
+            );
+            throw new Error('INJECTED_PICKUP_TX_ABORT');
+          })
+        ).rejects.toThrow('INJECTED_PICKUP_TX_ABORT');
+
+        const afterStop = await DeliveryStopModel.findById(
+          todayPickupItem.deliveryStopId
+        ).lean();
+        expect(afterStop?.version).toBe(beforeStop?.version);
+        expect(await DeliveryEventModel.countDocuments({ shopId })).toBe(beforeEvents);
+
+        // 6. Final reconciliation across unified home + pickup billing reports zero errors
+        const reconRes = await ownerAgent
+          .get('/api/shop/finance/reconciliation')
+          .expect(200);
+        expect(reconRes.body.data.healthy).toBe(true);
+        expect(reconRes.body.data.summary.errorCount).toBe(0);
+      } finally {
+        (env as { enableStorePickupSubscriptions: boolean }).enableStorePickupSubscriptions =
+          prevEnvFlag;
+      }
+    });
   }
 );
+
 
 

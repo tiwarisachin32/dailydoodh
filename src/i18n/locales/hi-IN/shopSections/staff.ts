@@ -5,6 +5,20 @@ const staffHi = {
     BOTH: 'दोनों शिफ्ट',
     BOTH_SHORT: 'दोनों',
   },
+  responsibilityHeading: 'संचालन जिम्मेदारी',
+  routeNotRequiredPickupOnly:
+    'केवल स्टोर पिकअप वाले कर्मचारियों के लिए डिलीवरी रूट असाइनमेंट आवश्यक नहीं है।',
+  responsibilities: {
+    ALL: 'सभी जिम्मेदारियां',
+    HOME_DELIVERY_ONLY: 'केवल होम डिलीवरी',
+    STORE_PICKUP_ONLY: 'केवल स्टोर पिकअप',
+    HOME_DELIVERY_AND_STORE_PICKUP: 'होम डिलीवरी और स्टोर पिकअप',
+  },
+  permissionGroups: {
+    homeDelivery: 'होम डिलीवरी',
+    storePickup: 'स्टोर पिकअप',
+    financial: 'वित्तीय',
+  },
   list: {
     title: 'डिलीवरी कर्मचारी',
     readOnlyBanner:
@@ -25,6 +39,7 @@ const staffHi = {
     allStatuses: 'सभी स्थितियां',
     filterShiftAria: 'शिफ्ट के अनुसार फ़िल्टर करें',
     allShifts: 'सभी शिफ्ट',
+    filterResponsibilityAria: 'संचालन जिम्मेदारी के अनुसार फ़िल्टर करें',
     loading: 'कर्मचारी लोड हो रहे हैं',
     loadError: 'कर्मचारी लोड नहीं किए जा सके।',
     exportError: 'कर्मचारियों की CSV निर्यात नहीं की जा सकी।',
@@ -72,6 +87,7 @@ const staffHi = {
       passwordMinLengthError: 'प्रारंभिक पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।',
       permissionsTitle: 'अनुमतियां (न्यूनतम-विशेषाधिकार डिफ़ॉल्ट)',
       permissions: {
+        canHandleHomeDelivery: 'होम डिलीवरी संभालें',
         canViewAssignedCustomers: 'नियुक्त ग्राहक देखें',
         canMarkDelivery: 'दैनिक डिलीवरी दर्ज करें',
         canUpdateDeliveredQuantity: 'डिलीवर की गई मात्रा समायोजित करें',
@@ -79,6 +95,12 @@ const staffHi = {
         canAddExtraDeliveryItems: 'रूट पर अतिरिक्त आइटम जोड़ें',
         canUndoOwnDelivery: 'अपनी प्रविष्टि पूर्ववत करें (15 मिनट)',
         canBulkMarkDelivery: 'थोक डिलीवरी दर्ज करें',
+        canHandleStorePickup: 'स्टोर पिकअप संभालें',
+        canViewPickupQueue: 'निर्धारित पिकअप कतार देखें',
+        canConfirmStorePickup: 'स्टोर पिकअप संग्रह की पुष्टि करें',
+        canAdjustPickupQuantity: 'पिकअप मात्रा समायोजित करें',
+        canAddExtraPickupItems: 'अतिरिक्त पिकअप आइटम जोड़ें',
+        canMarkPickupNotCollected: 'पिकअप प्राप्त नहीं हुआ चिह्नित करें',
         canCollectPayment: 'भुगतान संग्रह करें (चरण 5)',
         canViewAssignedCustomerBalance: 'नियुक्त ग्राहक शेष देखें',
       },
@@ -135,6 +157,7 @@ const staffHi = {
       description:
         'डिलीवरी क्रिया फ़्लैग आज की डिलीवरी शीट पर न्यूनतम-विशेषाधिकार पहुंच लागू करते हैं। भुगतान फ़्लैग चरण 5 की पहुंच तैयार करते हैं।',
       items: {
+        canHandleHomeDelivery: 'होम डिलीवरी संचालन प्रबंधित कर सकते हैं',
         canViewAssignedCustomers: 'नियुक्त ग्राहक और पते देख सकते हैं',
         canMarkDelivery: 'दैनिक डिलीवरी दर्ज कर सकते हैं',
         canUpdateDeliveredQuantity: 'डिलीवर की गई मात्रा समायोजित कर सकते हैं',
@@ -142,6 +165,12 @@ const staffHi = {
         canAddExtraDeliveryItems: 'रूट पर अतिरिक्त डिलीवरी आइटम जोड़ सकते हैं',
         canUndoOwnDelivery: '15 मिनट के भीतर अपनी डिलीवरी पूर्ववत कर सकते हैं',
         canBulkMarkDelivery: 'नियुक्त डिलीवरी थोक में दर्ज कर सकते हैं',
+        canHandleStorePickup: 'स्टोर पिकअप काउंटर संचालन प्रबंधित कर सकते हैं',
+        canViewPickupQueue: 'दुकान की निर्धारित पिकअप कतार देख सकते हैं',
+        canConfirmStorePickup: 'ग्राहक स्टोर पिकअप संग्रह की पुष्टि कर सकते हैं',
+        canAdjustPickupQuantity: 'एकत्रित पिकअप मात्रा समायोजित कर सकते हैं',
+        canAddExtraPickupItems: 'स्टोर पिकअप के दौरान अतिरिक्त आइटम जोड़ सकते हैं',
+        canMarkPickupNotCollected: 'निर्धारित पिकअप को प्राप्त नहीं हुआ चिह्नित कर सकते हैं',
         canCollectPayment: 'ग्राहक भुगतान संग्रह कर सकते हैं (चरण 5)',
         canViewAssignedCustomerBalance: 'नियुक्त ग्राहक का प्रारंभिक शेष देख सकते हैं',
       },

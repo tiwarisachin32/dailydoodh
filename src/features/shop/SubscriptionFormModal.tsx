@@ -8,9 +8,13 @@ import { customerSubscriptionApi } from '../../services/customerSubscriptionApi'
 import type {
   CustomerSubscriptionRecord,
   DeliveryShift,
+  FulfilmentMode,
+  FulfilmentPreviewResponse,
+  HybridFulfilmentSchedule,
   ProductRecord,
   SubscriptionDeliveryShift,
   SubscriptionFrequency,
+  SubscriptionFulfilmentMode,
   SubscriptionPricingMode,
   WeekdayName,
 } from '../../types/api';
@@ -124,6 +128,69 @@ export function SubscriptionFormModal({
         (customerPreferredShift === 'EVENING' ? 'EVENING' : 'MORNING')
     );
 
+  const initialFulfilmentMode: SubscriptionFulfilmentMode =
+    currentRev?.fulfilmentMode ?? subscription?.fulfilmentMode ?? 'HOME_DELIVERY';
+  const [fulfilmentMode, setFulfilmentMode] =
+    useState<SubscriptionFulfilmentMode>(initialFulfilmentMode);
+
+  const initialHybrid =
+    currentRev?.hybridFulfilmentSchedule ?? subscription?.hybridFulfilmentSchedule;
+  const [hybridDefaultMode, setHybridDefaultMode] = useState<FulfilmentMode>(
+    initialHybrid?.defaultMode ?? 'HOME_DELIVERY'
+  );
+  const [hybridMorningDefault, setHybridMorningDefault] = useState<
+    '' | FulfilmentMode
+  >(initialHybrid?.shiftDefaults?.MORNING ?? '');
+  const [hybridEveningDefault, setHybridEveningDefault] = useState<
+    '' | FulfilmentMode
+  >(initialHybrid?.shiftDefaults?.EVENING ?? '');
+  const [hybridWeekdayModes, setHybridWeekdayModes] = useState<
+    Partial<Record<WeekdayName, FulfilmentMode>>
+  >(
+    initialHybrid?.weekdayModes ?? {
+      SATURDAY: 'STORE_PICKUP',
+      SUNDAY: 'STORE_PICKUP',
+    }
+  );
+  const [showSchedulePreview, setShowSchedulePreview] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [schedulePreview, setSchedulePreview] =
+    useState<FulfilmentPreviewResponse | null>(null);
+
+  const builtHybridSchedule = useMemo<HybridFulfilmentSchedule | null>(() => {
+    if (fulfilmentMode !== 'HYBRID') return null;
+    const shiftDefaults: HybridFulfilmentSchedule['shiftDefaults'] = {};
+    if (hybridMorningDefault) shiftDefaults.MORNING = hybridMorningDefault;
+    if (hybridEveningDefault) shiftDefaults.EVENING = hybridEveningDefault;
+    const weekdayModes: Partial<Record<WeekdayName, FulfilmentMode>> = {};
+    for (const [day, mode] of Object.entries(hybridWeekdayModes)) {
+      if (mode === 'HOME_DELIVERY' || mode === 'STORE_PICKUP') {
+        weekdayModes[day as WeekdayName] = mode;
+      }
+    }
+    return {
+      defaultMode: hybridDefaultMode,
+      ...(Object.keys(shiftDefaults).length > 0 ? { shiftDefaults } : {}),
+      ...(Object.keys(weekdayModes).length > 0 ? { weekdayModes } : {}),
+    };
+  }, [
+    fulfilmentMode,
+    hybridDefaultMode,
+    hybridEveningDefault,
+    hybridMorningDefault,
+    hybridWeekdayModes,
+  ]);
+
+  const toggleHybridWeekdayMode = (day: WeekdayName) => {
+    setHybridWeekdayModes((prev) => {
+      const current = prev[day] ?? hybridDefaultMode;
+      const next: FulfilmentMode =
+        current === 'HOME_DELIVERY' ? 'STORE_PICKUP' : 'HOME_DELIVERY';
+      return { ...prev, [day]: next };
+    });
+  };
+
   const [pricingMode, setPricingMode] = useState<SubscriptionPricingMode>(
     currentRev?.pricingMode ?? 'STANDARD_RATE'
   );
@@ -143,6 +210,78 @@ export function SubscriptionFormModal({
     currentRev?.recurrenceAnchorDate ?? todayIst
   );
   const [notes, setNotes] = useState(currentRev?.notes ?? '');
+
+  useEffect(() => {
+    if (!showSchedulePreview) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate.trim())) return;
+    if (frequency === 'SELECTED_WEEKDAYS' && selectedWeekdays.length === 0) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setPreviewLoading(true);
+      setPreviewError(null);
+      const parsedInterval =
+        frequency === 'EVERY_N_DAYS'
+          ? Math.max(2, Math.min(90, Number.parseInt(intervalDaysInput, 10) || 3))
+          : null;
+      customerSubscriptionApi
+        .previewFulfilmentSchedule(customerId, {
+          subscriptionId: subscription?._id ?? null,
+          productId: selectedProduct?._id ?? null,
+          frequency,
+          selectedWeekdays:
+            frequency === 'SELECTED_WEEKDAYS' ? selectedWeekdays : [],
+          intervalDays: parsedInterval,
+          recurrenceAnchorDate: isEdit ? recurrenceAnchorDate : effectiveDate.trim(),
+          deliveryShift,
+          fulfilmentMode,
+          hybridFulfilmentSchedule: builtHybridSchedule,
+          startDate: effectiveDate.trim(),
+          endDateExclusive: endDateExclusive.trim() || null,
+          days: 14,
+        })
+        .then((data) => {
+          if (!cancelled) {
+            setSchedulePreview(data);
+            setPreviewError(null);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setSchedulePreview(null);
+            setPreviewError(
+              err instanceof ApiClientError
+                ? err.message
+                : t('shop:subscriptions.fulfilment.previewError')
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false);
+        });
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    builtHybridSchedule,
+    customerId,
+    deliveryShift,
+    effectiveDate,
+    endDateExclusive,
+    frequency,
+    fulfilmentMode,
+    intervalDaysInput,
+    isEdit,
+    recurrenceAnchorDate,
+    selectedProduct?._id,
+    selectedWeekdays,
+    showSchedulePreview,
+    subscription?._id,
+    t,
+  ]);
   const [changeReason, setChangeReason] = useState(() =>
     isEdit
       ? t('shop:subscriptions.formModal.defaultReasons.edit')
@@ -335,6 +474,13 @@ export function SubscriptionFormModal({
           intervalDays: frequency === 'EVERY_N_DAYS' ? intervalDays : null,
           recurrenceAnchorDate: recurrenceAnchorDate || effectiveDate.trim(),
           deliveryShift,
+          ...(fulfilmentMode !== initialFulfilmentMode ||
+          fulfilmentMode === 'HYBRID'
+            ? {
+                fulfilmentMode,
+                hybridFulfilmentSchedule: builtHybridSchedule,
+              }
+            : {}),
           pricingMode,
           fixedPricePaise:
             pricingMode === 'CUSTOMER_FIXED_RATE'
@@ -357,6 +503,12 @@ export function SubscriptionFormModal({
         intervalDays: frequency === 'EVERY_N_DAYS' ? intervalDays : null,
         recurrenceAnchorDate: effectiveDate.trim(),
         deliveryShift,
+        ...(fulfilmentMode !== 'HOME_DELIVERY'
+          ? {
+              fulfilmentMode,
+              hybridFulfilmentSchedule: builtHybridSchedule,
+            }
+          : {}),
         pricingMode,
         fixedPricePaise:
           pricingMode === 'CUSTOMER_FIXED_RATE'
@@ -724,6 +876,250 @@ export function SubscriptionFormModal({
               />
             </div>
           )}
+
+          {/* 5b. Fulfilment Mode (Home Delivery / Store Pickup / Hybrid) */}
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-800">
+                {t('shop:subscriptions.fulfilment.sectionTitle')}
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowSchedulePreview((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
+              >
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {showSchedulePreview
+                    ? t('shop:subscriptions.fulfilment.hidePreview')
+                    : t('shop:subscriptions.fulfilment.showPreview')}
+                </span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  {
+                    value: 'HOME_DELIVERY',
+                    label: t('shop:subscriptions.fulfilment.modeHomeDelivery'),
+                  },
+                  {
+                    value: 'STORE_PICKUP',
+                    label: t('shop:subscriptions.fulfilment.modeStorePickup'),
+                  },
+                  {
+                    value: 'HYBRID',
+                    label: t('shop:subscriptions.fulfilment.modeHybrid'),
+                  },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setFulfilmentMode(opt.value)}
+                  className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    fulfilmentMode === opt.value
+                      ? 'border-teal-700 bg-teal-700 text-white'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {fulfilmentMode !== 'HOME_DELIVERY' && (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950">
+                <AlertTriangle
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700"
+                  aria-hidden="true"
+                />
+                <span>{t('shop:subscriptions.fulfilment.activationGateNotice')}</span>
+              </div>
+            )}
+
+            {fulfilmentMode === 'HYBRID' && (
+              <div className="space-y-3 border-t border-slate-200 pt-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                      {t('shop:subscriptions.fulfilment.defaultModeLabel')}
+                    </label>
+                    <select
+                      value={hybridDefaultMode}
+                      onChange={(e) =>
+                        setHybridDefaultMode(e.target.value as FulfilmentMode)
+                      }
+                      className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900"
+                    >
+                      <option value="HOME_DELIVERY">
+                        {t('shop:subscriptions.fulfilment.modeHomeDelivery')}
+                      </option>
+                      <option value="STORE_PICKUP">
+                        {t('shop:subscriptions.fulfilment.modeStorePickup')}
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                      {t('shop:subscriptions.fulfilment.morningDefaultLabel')}
+                    </label>
+                    <select
+                      value={hybridMorningDefault}
+                      onChange={(e) =>
+                        setHybridMorningDefault(
+                          e.target.value as '' | FulfilmentMode
+                        )
+                      }
+                      className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900"
+                    >
+                      <option value="">
+                        {t('shop:subscriptions.fulfilment.useDefaultOption')}
+                      </option>
+                      <option value="HOME_DELIVERY">
+                        {t('shop:subscriptions.fulfilment.modeHomeDelivery')}
+                      </option>
+                      <option value="STORE_PICKUP">
+                        {t('shop:subscriptions.fulfilment.modeStorePickup')}
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                      {t('shop:subscriptions.fulfilment.eveningDefaultLabel')}
+                    </label>
+                    <select
+                      value={hybridEveningDefault}
+                      onChange={(e) =>
+                        setHybridEveningDefault(
+                          e.target.value as '' | FulfilmentMode
+                        )
+                      }
+                      className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900"
+                    >
+                      <option value="">
+                        {t('shop:subscriptions.fulfilment.useDefaultOption')}
+                      </option>
+                      <option value="HOME_DELIVERY">
+                        {t('shop:subscriptions.fulfilment.modeHomeDelivery')}
+                      </option>
+                      <option value="STORE_PICKUP">
+                        {t('shop:subscriptions.fulfilment.modeStorePickup')}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 text-[11px] font-medium text-slate-700">
+                    {t('shop:subscriptions.fulfilment.weekdayGridHint')}
+                  </p>
+                  <div className="grid grid-cols-7 gap-1">
+                    {WEEKDAY_OPTIONS.map((w) => {
+                      const effective =
+                        hybridWeekdayModes[w.value] ?? hybridDefaultMode;
+                      const isPickup = effective === 'STORE_PICKUP';
+                      return (
+                        <button
+                          key={w.value}
+                          type="button"
+                          onClick={() => toggleHybridWeekdayMode(w.value)}
+                          title={`${w.value}: ${effective}`}
+                          className={`flex min-h-[48px] flex-col items-center justify-center rounded-lg border px-1 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                            isPickup
+                              ? 'border-indigo-300 bg-indigo-50 text-indigo-900'
+                              : 'border-teal-300 bg-teal-50 text-teal-900'
+                          }`}
+                        >
+                          <span>{t(`common:weekdaysShort.${w.shortKey}`)}</span>
+                          <span className="mt-0.5 text-[9px] font-medium opacity-80">
+                            {isPickup
+                              ? t('shop:subscriptions.fulfilment.shortPickup')
+                              : t('shop:subscriptions.fulfilment.shortDelivery')}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {showSchedulePreview && (
+              <div className="space-y-2 border-t border-slate-200 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span className="font-semibold text-slate-800">
+                    {t('shop:subscriptions.fulfilment.previewTitle')}
+                  </span>
+                  {schedulePreview && (
+                    <span className="tabular-nums">
+                      {t('shop:subscriptions.fulfilment.previewCounts', {
+                        delivery: schedulePreview.summary.homeDeliveryCount,
+                        pickup: schedulePreview.summary.storePickupCount,
+                        suppressed: schedulePreview.summary.suppressedCount,
+                      })}
+                    </span>
+                  )}
+                </div>
+                {previewLoading && (
+                  <p className="text-[11px] text-slate-500">
+                    {t('shop:subscriptions.fulfilment.previewLoading')}
+                  </p>
+                )}
+                {previewError && (
+                  <p className="text-[11px] text-red-700" role="alert">
+                    {previewError}
+                  </p>
+                )}
+                {!previewLoading &&
+                  !previewError &&
+                  schedulePreview &&
+                  schedulePreview.entries.length === 0 && (
+                    <p className="text-[11px] text-slate-500">
+                      {t('shop:subscriptions.fulfilment.previewEmpty')}
+                    </p>
+                  )}
+                {!previewLoading &&
+                  !previewError &&
+                  schedulePreview &&
+                  schedulePreview.entries.length > 0 && (
+                    <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                      {schedulePreview.entries.map((entry) => (
+                        <div
+                          key={`${entry.date}-${entry.shift}`}
+                          className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
+                        >
+                          <span className="font-mono text-slate-700 tabular-nums">
+                            {entry.date} · {entry.weekday.slice(0, 3)}
+                          </span>
+                          {entry.suppressed ? (
+                            <span className="text-slate-500">
+                              {t('shop:subscriptions.fulfilment.previewSuppressed')}
+                            </span>
+                          ) : (
+                            <span
+                              className={`font-semibold ${
+                                entry.fulfilmentMode === 'STORE_PICKUP'
+                                  ? 'text-indigo-800'
+                                  : 'text-teal-800'
+                              }`}
+                            >
+                              {entry.fulfilmentMode === 'STORE_PICKUP'
+                                ? t('shop:subscriptions.fulfilment.modeStorePickup')
+                                : t('shop:subscriptions.fulfilment.modeHomeDelivery')}
+                              {entry.source === 'TEMPORARY_OVERRIDE'
+                                ? ` (${t('shop:subscriptions.fulfilment.overrideTag')})`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+              </div>
+            )}
+          </div>
 
           {/* 6. Pricing Mode & 7. Customer Fixed Price */}
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">

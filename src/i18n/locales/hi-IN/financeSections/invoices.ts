@@ -418,6 +418,19 @@ const invoicesHi = {
     postSupplemental: 'पूरक बिल पोस्ट करें',
     postRegular: 'अंतिम रूप दें और बिल पोस्ट करें',
   },
+  fulfilment: {
+    summaryTitle: 'पूर्ति सारांश',
+    homeDelivery: 'होम डिलीवरी',
+    storePickup: 'स्टोर पिकअप',
+    homeDeliverySubtotal: 'होम डिलीवरी उप-योग',
+    storePickupSubtotal: 'स्टोर पिकअप उप-योग',
+    combinedSubtotal: 'संयुक्त उप-योग',
+    pickupItemsSub: '{{count}} पिकअप आइटम',
+    mixedLabel: 'मिश्रित: होम डिलीवरी और स्टोर पिकअप',
+    includesExtra: 'अतिरिक्त {{qty}} शामिल',
+    modeCol: 'तरीका',
+    openDailyPickupsLink: 'दैनिक पिकअप खोलें',
+  },
 } as const;
 
 export default invoicesHi;

@@ -26,7 +26,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const { t } = useTranslation(['auth', 'common', 'nav']);
-  const { user, shop, logout } = useAuth();
+  const { user, shop, employeePermissions, logout } = useAuth();
   const location = useLocation();
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -37,10 +37,13 @@ export function AppShell({
     opts?.defaultValue !== undefined
       ? t(key, { defaultValue: opts.defaultValue })
       : t(key);
-  const navItems = getNavItemsForRole(user.role, translateKey);
+  const navOptions =
+    user.role === 'DELIVERY_EMPLOYEE' ? { employeePermissions } : undefined;
+  const navItems = getNavItemsForRole(user.role, translateKey, navOptions);
   const mobileBottomItems = getMobileBottomNavItemsForRole(
     user.role,
-    translateKey
+    translateKey,
+    navOptions
   );
   const roleLabel =
     user.role === 'SUPER_ADMIN'

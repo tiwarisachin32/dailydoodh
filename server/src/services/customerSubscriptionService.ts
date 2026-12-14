@@ -10,9 +10,11 @@ import {
   type CustomerSubscriptionStatus,
   type SubscriptionDeliveryShift,
   type SubscriptionFrequency,
+  type SubscriptionFulfilmentMode,
   type SubscriptionPricingMode,
   type WeekdayName,
 } from '../constants/domain.ts';
+import { env } from '../config/env.ts';
 import { AuditLogModel } from '../models/AuditLog.ts';
 import { CustomerModel } from '../models/Customer.ts';
 import { CustomerSubscriptionModel } from '../models/CustomerSubscription.ts';
@@ -21,6 +23,14 @@ import { DeliveryRouteModel } from '../models/DeliveryRoute.ts';
 import { EmployeeProfileModel } from '../models/EmployeeProfile.ts';
 import { ProductModel } from '../models/Product.ts';
 import { ProductPriceModel } from '../models/ProductPrice.ts';
+import { ShopModel } from '../models/Shop.ts';
+import {
+  isStorePickupRequiringMode,
+  normalizeSubscriptionFulfilmentMode,
+  validateHybridFulfilmentSchedule,
+  type HybridFulfilmentSchedule,
+} from '../utils/fulfilmentResolver.ts';
+import { isStorePickupSubscriptionActivationAllowed } from '../utils/pickupMath.ts';
 import {
   getIstBusinessDateString,
   getMonthCalendarRange,
@@ -582,6 +592,8 @@ export async function createCustomerSubscription(
     intervalDays?: number | null;
     recurrenceAnchorDate?: string;
     deliveryShift: SubscriptionDeliveryShift;
+    fulfilmentMode?: SubscriptionFulfilmentMode;
+    hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
     pricingMode: SubscriptionPricingMode;
     fixedPricePaise?: number | null;
     startDate?: string;
@@ -590,6 +602,29 @@ export async function createCustomerSubscription(
     changeReason?: string;
   }
 ) {
+  const fulfilmentMode = normalizeSubscriptionFulfilmentMode(input.fulfilmentMode);
+  const hybridFulfilmentSchedule = validateHybridFulfilmentSchedule(
+    fulfilmentMode,
+    input.hybridFulfilmentSchedule
+  );
+  if (isStorePickupRequiringMode(fulfilmentMode)) {
+    const shop = await ShopModel.findById(shopId)
+      .select('storePickupSettings')
+      .lean();
+    if (
+      !isStorePickupSubscriptionActivationAllowed(
+        env.enableStorePickupSubscriptions,
+        Boolean(shop?.storePickupSettings?.enabled)
+      )
+    ) {
+      throw new AppError(
+        409,
+        'STORE_PICKUP_ACTIVATION_GATED',
+        'Store pickup and hybrid subscription activation is currently disabled. Both the deployment rollout flag and shop pickup settings must be enabled.'
+      );
+    }
+  }
+
   const todayIst = getIstBusinessDateString();
   const startDate = input.startDate?.trim() || todayIst;
   const endDateExclusive = input.endDateExclusive?.trim() || null;
@@ -735,6 +770,10 @@ export async function createCustomerSubscription(
           subscriptionCode,
           productId: product._id,
           deliveryShift: input.deliveryShift,
+          fulfilmentMode,
+          ...(hybridFulfilmentSchedule !== undefined
+            ? { hybridFulfilmentSchedule }
+            : {}),
           status: CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE,
           version: 1,
           createdBy: actorUserId,
@@ -762,6 +801,10 @@ export async function createCustomerSubscription(
           intervalDays: freqConfig.intervalDays,
           recurrenceAnchorDate,
           deliveryShift: input.deliveryShift,
+          fulfilmentMode,
+          ...(hybridFulfilmentSchedule !== undefined
+            ? { hybridFulfilmentSchedule }
+            : {}),
           pricingMode: input.pricingMode,
           fixedPricePaise: pricingConfig.fixedPricePaise,
           fixedPricingQuantityBase: pricingConfig.fixedPricingQuantityBase,
@@ -807,6 +850,8 @@ export async function createCustomerSubscription(
           selectedWeekdays: revision.selectedWeekdays,
           intervalDays: revision.intervalDays,
           deliveryShift: revision.deliveryShift,
+          fulfilmentMode: revision.fulfilmentMode,
+          hybridFulfilmentSchedule: revision.hybridFulfilmentSchedule ?? null,
           pricingMode: revision.pricingMode,
           fixedPricePaise: revision.fixedPricePaise,
           effectiveFromDate: revision.effectiveFromDate,
@@ -839,6 +884,8 @@ export async function updateCustomerSubscription(
     intervalDays?: number | null;
     recurrenceAnchorDate?: string;
     deliveryShift?: SubscriptionDeliveryShift;
+    fulfilmentMode?: SubscriptionFulfilmentMode;
+    hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
     pricingMode?: SubscriptionPricingMode;
     fixedPricePaise?: number | null;
     notes?: string | null;
@@ -846,6 +893,35 @@ export async function updateCustomerSubscription(
     expectedVersion?: number;
   }
 ) {
+  if (
+    input.fulfilmentMode !== undefined &&
+    isStorePickupRequiringMode(
+      normalizeSubscriptionFulfilmentMode(input.fulfilmentMode)
+    )
+  ) {
+    if (input.hybridFulfilmentSchedule !== undefined) {
+      validateHybridFulfilmentSchedule(
+        normalizeSubscriptionFulfilmentMode(input.fulfilmentMode),
+        input.hybridFulfilmentSchedule
+      );
+    }
+    const shop = await ShopModel.findById(shopId)
+      .select('storePickupSettings')
+      .lean();
+    if (
+      !isStorePickupSubscriptionActivationAllowed(
+        env.enableStorePickupSubscriptions,
+        Boolean(shop?.storePickupSettings?.enabled)
+      )
+    ) {
+      throw new AppError(
+        409,
+        'STORE_PICKUP_ACTIVATION_GATED',
+        'Store pickup and hybrid subscription activation is currently disabled. Both the deployment rollout flag and shop pickup settings must be enabled.'
+      );
+    }
+  }
+
   const todayIst = getIstBusinessDateString();
   const effectiveFromDate = input.effectiveFromDate?.trim() || todayIst;
   if (!isValidBusinessDateString(effectiveFromDate)) {
@@ -1026,15 +1102,37 @@ export async function updateCustomerSubscription(
       }
     }
 
+    const nextFulfilmentMode =
+      input.fulfilmentMode !== undefined
+        ? normalizeSubscriptionFulfilmentMode(input.fulfilmentMode)
+        : normalizeSubscriptionFulfilmentMode(
+            latestRev.fulfilmentMode ?? subscription.fulfilmentMode
+          );
+    const nextHybridSchedule = validateHybridFulfilmentSchedule(
+      nextFulfilmentMode,
+      input.hybridFulfilmentSchedule !== undefined
+        ? input.hybridFulfilmentSchedule
+        : latestRev.hybridFulfilmentSchedule ?? subscription.hybridFulfilmentSchedule
+    );
+
+    const subUpdateDoc: Record<string, unknown> = {
+      $set: {
+        deliveryShift: nextShift,
+        fulfilmentMode: nextFulfilmentMode,
+        ...(nextHybridSchedule !== undefined
+          ? { hybridFulfilmentSchedule: nextHybridSchedule }
+          : {}),
+        updatedBy: actorUserId,
+      },
+      $inc: { version: 1 },
+    };
+    if (nextHybridSchedule === undefined) {
+      subUpdateDoc.$unset = { hybridFulfilmentSchedule: 1 };
+    }
+
     const updatedSub = await CustomerSubscriptionModel.findOneAndUpdate(
       { _id: subscription._id, shopId, version: subscription.version },
-      {
-        $set: {
-          deliveryShift: nextShift,
-          updatedBy: actorUserId,
-        },
-        $inc: { version: 1 },
-      },
+      subUpdateDoc,
       { new: true, session: session ?? undefined }
     );
     if (!updatedSub) {
@@ -1071,6 +1169,10 @@ export async function updateCustomerSubscription(
           intervalDays: freqConfig.intervalDays,
           recurrenceAnchorDate: nextAnchorDate,
           deliveryShift: nextShift,
+          fulfilmentMode: nextFulfilmentMode,
+          ...(nextHybridSchedule !== undefined
+            ? { hybridFulfilmentSchedule: nextHybridSchedule }
+            : {}),
           pricingMode: nextPricingMode,
           fixedPricePaise: pricingConfig.fixedPricePaise,
           fixedPricingQuantityBase: pricingConfig.fixedPricingQuantityBase,
@@ -1121,6 +1223,14 @@ export async function updateCustomerSubscription(
     }
     if (latestRev.deliveryShift !== newRevision.deliveryShift) {
       actions.push('SUBSCRIPTION_SHIFT_CHANGED');
+    }
+    if (
+      (latestRev.fulfilmentMode ?? 'HOME_DELIVERY') !==
+        (newRevision.fulfilmentMode ?? 'HOME_DELIVERY') ||
+      JSON.stringify(latestRev.hybridFulfilmentSchedule ?? null) !==
+        JSON.stringify(newRevision.hybridFulfilmentSchedule ?? null)
+    ) {
+      actions.push('SUBSCRIPTION_FULFILMENT_CHANGED');
     }
     if (
       latestRev.pricingMode !== newRevision.pricingMode ||
@@ -1218,6 +1328,28 @@ export async function transitionCustomerSubscriptionStatus(
     }
 
     if (input.status === CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE) {
+      if (
+        isStorePickupRequiringMode(
+          normalizeSubscriptionFulfilmentMode(subscription.fulfilmentMode)
+        )
+      ) {
+        const shop = await ShopModel.findById(shopId)
+          .select('storePickupSettings')
+          .session(session ?? null)
+          .lean();
+        if (
+          !isStorePickupSubscriptionActivationAllowed(
+            env.enableStorePickupSubscriptions,
+            Boolean(shop?.storePickupSettings?.enabled)
+          )
+        ) {
+          throw new AppError(
+            409,
+            'STORE_PICKUP_ACTIVATION_GATED',
+            'Store pickup and hybrid subscription activation is currently disabled. Both the deployment rollout flag and shop pickup settings must be enabled.'
+          );
+        }
+      }
       // Resuming (from PAUSED or STOPPED): verify customer is not INACTIVE, product is ACTIVE, and no overlap
       const customer = await lockCustomerForSubscriptionMutation(
         shopId,

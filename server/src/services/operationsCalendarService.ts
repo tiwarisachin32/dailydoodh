@@ -52,6 +52,7 @@ export type CalendarEventTypeFilter =
   | 'SKIP_DELIVERY'
   | 'QUANTITY_OVERRIDE'
   | 'EXTRA_REQUIREMENT'
+  | 'FULFILMENT_OVERRIDE'
   | 'EMPLOYEE_LEAVE'
   | 'TEMPORARY_COVERAGE'
   | 'SHOP_HOLIDAY';
@@ -219,6 +220,8 @@ export async function getOperationsCalendar(
         ? 'Skip'
         : ex.exceptionType === CUSTOMER_DELIVERY_EXCEPTION_TYPES.QUANTITY_OVERRIDE
         ? 'Qty Change'
+        : ex.exceptionType === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE
+        ? 'Fulfilment Switch'
         : 'Extra Milk';
 
     events.push({

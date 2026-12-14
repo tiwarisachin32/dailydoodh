@@ -10,6 +10,7 @@ import {
   Phone,
   Repeat,
   Search,
+  Store,
   Truck,
   UserCheck,
   X,
@@ -57,10 +58,17 @@ export function EmployeeDashboardPage() {
     queryFn: () => employeeApi.getDashboard(),
   });
 
+  const dash = dashboardQuery.data;
+  const hasDeliveryAccess = dash ? dash.deliveryAccessAvailable !== false : true;
+  const hasPickupAccess = Boolean(dash?.pickupAccessAvailable);
+
   const requirementsQuery = useQuery({
     queryKey: ['employee-daily-requirements', selectedDate],
     queryFn: () => employeeApi.getDailyRequirements(selectedDate),
-    enabled: /^\d{4}-\d{2}-\d{2}$/.test(selectedDate),
+    enabled:
+      Boolean(dash) &&
+      hasDeliveryAccess &&
+      /^\d{4}-\d{2}-\d{2}$/.test(selectedDate),
   });
 
   const customersQuery = useQuery({
@@ -77,6 +85,7 @@ export function EmployeeDashboardPage() {
         shift: shiftFilter,
         limit: 100,
       }),
+    enabled: Boolean(dash) && hasDeliveryAccess,
   });
 
   const customerSubsQuery = useQuery({
@@ -93,7 +102,6 @@ export function EmployeeDashboardPage() {
     return shift ?? '';
   };
 
-  const dash = dashboardQuery.data;
   const customers = customersQuery.data?.items ?? [];
   const req = requirementsQuery.data;
 
@@ -137,34 +145,59 @@ export function EmployeeDashboardPage() {
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-slate-50 p-3.5">
-                <p className="text-[11px] text-slate-500">
-                  {t('employee:dashboard.assignedActiveCount')}
-                </p>
-                <p className="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums">
-                  {dash.assignedActiveCustomerCount}
-                </p>
+            {hasDeliveryAccess ? (
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">
+                    {t('employee:dashboard.assignedActiveCount')}
+                  </p>
+                  <p className="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums">
+                    {dash.assignedActiveCustomerCount}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">
+                    {t('employee:dashboard.pausedCount')}
+                  </p>
+                  <p className="mt-1 font-mono text-xl font-bold text-amber-700 tabular-nums">
+                    {dash.assignedPausedCustomerCount}
+                  </p>
+                </div>
+                <div className="col-span-2 sm:col-span-1 rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">
+                    {t('employee:dashboard.assignedRoutes')}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-slate-900">
+                    {dash.assignedRoutes.length > 0
+                      ? dash.assignedRoutes.map((r) => r.routeName).join(', ')
+                      : t('employee:dashboard.noSpecificRoute')}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3.5">
-                <p className="text-[11px] text-slate-500">
-                  {t('employee:dashboard.pausedCount')}
-                </p>
-                <p className="mt-1 font-mono text-xl font-bold text-amber-700 tabular-nums">
-                  {dash.assignedPausedCustomerCount}
-                </p>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">
+                    {t('employee:profile.responsibility')}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-slate-900">
+                    {dash.operationalResponsibility
+                      ? t(
+                          `employee:responsibilities.${dash.operationalResponsibility}`
+                        )
+                      : '—'}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">
+                    {t('employee:profile.assignedRoutes')}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-slate-900">
+                    {t('employee:profile.routeNotRequired')}
+                  </p>
+                </div>
               </div>
-              <div className="col-span-2 sm:col-span-1 rounded-xl bg-slate-50 p-3.5">
-                <p className="text-[11px] text-slate-500">
-                  {t('employee:dashboard.assignedRoutes')}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-slate-900">
-                  {dash.assignedRoutes.length > 0
-                    ? dash.assignedRoutes.map((r) => r.routeName).join(', ')
-                    : t('employee:dashboard.noSpecificRoute')}
-                </p>
-              </div>
-            </div>
+            )}
           </section>
 
           {/* Employee Own Leaves & Temporary Route Coverage (Non-Financial & Privacy-Safe) */}
@@ -267,7 +300,86 @@ export function EmployeeDashboardPage() {
             </div>
           )}
 
-          {/* Expected Daily Requirement Forecast (Non-Financial) */}
+          {/* Today's Store Pickup Queue Summary (Authorized Pickup Staff Only, Non-Financial) */}
+          {hasPickupAccess && dash.todayPickupSummary && (
+            <section className="rounded-2xl border border-teal-200 bg-white p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Store className="h-4 w-4 text-teal-700" aria-hidden="true" />
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {t('employee:dashboard.pickupQueueTitle', {
+                        date:
+                          dash.todayPickupSummary.date ?? getTodayIstIsoDate(),
+                      })}
+                    </h3>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    {t('employee:dashboard.pickupQueueSubtitle')}
+                  </p>
+                </div>
+                <Link
+                  to="/employee/pickups"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
+                >
+                  <span>{t('employee:dashboard.openPickupQueueBtn')}</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-[11px] text-slate-500">
+                    {t('employee:dashboard.pickupScheduledItems')}
+                  </p>
+                  <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
+                    {dash.todayPickupSummary.scheduledItemsCount}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    {t('employee:dashboard.pickupStopsSub', {
+                      count: dash.todayPickupSummary.scheduledStopsCount,
+                    })}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-sky-50/70 p-3">
+                  <p className="text-[11px] text-sky-800">
+                    {t('employee:dashboard.pickupPendingItems')}
+                  </p>
+                  <p className="mt-1 font-mono text-lg font-bold text-sky-800 tabular-nums">
+                    {dash.todayPickupSummary.pendingCount}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-emerald-50/70 p-3">
+                  <p className="text-[11px] text-emerald-800">
+                    {t('employee:dashboard.pickupCollectedPartial')}
+                  </p>
+                  <p className="mt-1 font-mono text-lg font-bold text-emerald-800 tabular-nums">
+                    {dash.todayPickupSummary.collectedCount +
+                      dash.todayPickupSummary.partiallyCollectedCount}
+                  </p>
+                  <p className="text-[11px] text-emerald-800/80 tabular-nums">
+                    {t('employee:dashboard.pickupPartialSub', {
+                      count: dash.todayPickupSummary.partiallyCollectedCount,
+                      cancelled: dash.todayPickupSummary.cancelledCount,
+                    })}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-amber-50/70 p-3">
+                  <p className="text-[11px] text-amber-800">
+                    {t('employee:dashboard.pickupNotCollectedHandled', {
+                      count: dash.todayPickupSummary.handledByEmployeeCount,
+                    })}
+                  </p>
+                  <p className="mt-1 font-mono text-lg font-bold text-amber-800 tabular-nums">
+                    {dash.todayPickupSummary.notCollectedCount}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Expected Daily Requirement Forecast (Non-Financial, Home Delivery Authorized) */}
+          {hasDeliveryAccess && (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -442,8 +554,10 @@ export function EmployeeDashboardPage() {
               </>
             )}
           </section>
+          )}
 
-          {/* Live Today's Delivery Sheet Progress (Phase 4, Non-Financial) */}
+          {/* Live Today's Delivery Sheet Progress (Phase 4, Non-Financial, Home Delivery Authorized) */}
+          {hasDeliveryAccess && (
           <section className="rounded-2xl border border-teal-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -509,8 +623,11 @@ export function EmployeeDashboardPage() {
               </div>
             )}
           </section>
+          )}
 
-          {/* Assigned Customers Search & Filters */}
+          {/* Assigned Customers Search & Filters (Home Delivery Authorized) */}
+          {hasDeliveryAccess && (
+          <>
           <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
             <h3 className="text-sm font-semibold text-slate-900">
               {t('employee:dashboard.myAssignedCustomersTitle')}
@@ -749,6 +866,8 @@ export function EmployeeDashboardPage() {
                 );
               })}
             </div>
+          )}
+          </>
           )}
         </div>
       )}

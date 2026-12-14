@@ -5,6 +5,20 @@ const staffTe = {
     BOTH: 'రెండు షిఫ్టులు',
     BOTH_SHORT: 'రెండూ',
   },
+  responsibilityHeading: 'కార్యకలాపాల బాధ్యత',
+  routeNotRequiredPickupOnly:
+    'స్టోర్ పికప్ మాత్రమే చేసే ఉద్యోగులకు డెలివరీ రూట్ కేటాయింపు అవసరం లేదు.',
+  responsibilities: {
+    ALL: 'అన్ని బాధ్యతలు',
+    HOME_DELIVERY_ONLY: 'హోమ్ డెలివరీ మాత్రమే',
+    STORE_PICKUP_ONLY: 'స్టోర్ పికప్ మాత్రమే',
+    HOME_DELIVERY_AND_STORE_PICKUP: 'హోమ్ డెలివరీ & స్టోర్ పికప్',
+  },
+  permissionGroups: {
+    homeDelivery: 'హోమ్ డెలివరీ',
+    storePickup: 'స్టోర్ పికప్',
+    financial: 'ఆర్థిక',
+  },
   list: {
     title: 'డెలివరీ ఉద్యోగులు',
     readOnlyBanner:
@@ -25,6 +39,7 @@ const staffTe = {
     allStatuses: 'అన్ని స్థితులు',
     filterShiftAria: 'షిఫ్ట్ ప్రకారం ఫిల్టర్ చేయండి',
     allShifts: 'అన్ని షిఫ్టులు',
+    filterResponsibilityAria: 'కార్యకలాపాల బాధ్యత ప్రకారం ఫిల్టర్ చేయండి',
     loading: 'ఉద్యోగులు లోడ్ అవుతున్నారు',
     loadError: 'ఉద్యోగులను లోడ్ చేయలేకపోయాము.',
     exportError: 'ఉద్యోగుల CSV ఎగుమతి సాధ్యం కాలేదు.',
@@ -72,6 +87,7 @@ const staffTe = {
       passwordMinLengthError: 'ప్రారంభ పాస్‌వర్డ్ కనీసం 8 అక్షరాలు ఉండాలి.',
       permissionsTitle: 'అనుమతులు (కనీస-అధికార డిఫాల్ట్‌లు)',
       permissions: {
+        canHandleHomeDelivery: 'హోమ్ డెలివరీ నిర్వహించండి',
         canViewAssignedCustomers: 'కేటాయించిన కస్టమర్లను చూడండి',
         canMarkDelivery: 'రోజువారీ డెలివరీని నమోదు చేయండి',
         canUpdateDeliveredQuantity: 'డెలివరీ చేసిన పరిమాణాన్ని సర్దుబాటు చేయండి',
@@ -79,6 +95,12 @@ const staffTe = {
         canAddExtraDeliveryItems: 'రూట్‌లో అదనపు వస్తువులను చేర్చండి',
         canUndoOwnDelivery: 'సొంత ఎంట్రీని రద్దు చేయండి (15 నిమి)',
         canBulkMarkDelivery: 'బల్క్ డెలివరీలను నమోదు చేయండి',
+        canHandleStorePickup: 'స్టోర్ పికప్‌లను నిర్వహించండి',
+        canViewPickupQueue: 'షెడ్యూల్ చేసిన పికప్ క్యూను చూడండి',
+        canConfirmStorePickup: 'స్టోర్ పికప్ సేకరణను నిర్ధారించండి',
+        canAdjustPickupQuantity: 'పికప్ పరిమాణాన్ని సర్దుబాటు చేయండి',
+        canAddExtraPickupItems: 'అదనపు పికప్ వస్తువులను చేర్చండి',
+        canMarkPickupNotCollected: 'పికప్ తీసుకోలేదు అని గుర్తించండి',
         canCollectPayment: 'చెల్లింపు వసూలు చేయండి (దశ 5)',
         canViewAssignedCustomerBalance: 'కేటాయించిన కస్టమర్ నిల్వను చూడండి',
       },
@@ -135,6 +157,7 @@ const staffTe = {
       description:
         'డెలివరీ చర్య ఫ్లాగ్‌లు నేటి డెలివరీ షీట్‌లో కనీస-అధికార యాక్సెస్‌ను అమలు చేస్తాయి. చెల్లింపు ఫ్లాగ్‌లు దశ 5 యాక్సెస్‌ను సిద్ధం చేస్తాయి.',
       items: {
+        canHandleHomeDelivery: 'హోమ్ డెలివరీ కార్యకలాపాలను నిర్వహించగలరు',
         canViewAssignedCustomers: 'కేటాయించిన కస్టమర్లు & చిరునామాలను చూడగలరు',
         canMarkDelivery: 'రోజువారీ డెలివరీని నమోదు చేయగలరు',
         canUpdateDeliveredQuantity: 'డెలివరీ చేసిన పరిమాణాన్ని సర్దుబాటు చేయగలరు',
@@ -142,6 +165,12 @@ const staffTe = {
         canAddExtraDeliveryItems: 'రూట్‌లో అదనపు డెలివరీ వస్తువులను చేర్చగలరు',
         canUndoOwnDelivery: '15 నిమిషాల్లోపు సొంత డెలివరీని రద్దు చేయగలరు',
         canBulkMarkDelivery: 'కేటాయించిన డెలివరీలను బల్క్‌గా నమోదు చేయగలరు',
+        canHandleStorePickup: 'స్టోర్ పికప్ కౌంటర్ కార్యకలాపాలను నిర్వహించగలరు',
+        canViewPickupQueue: 'దుకాణం షెడ్యూల్ చేసిన పికప్ క్యూను చూడగలరు',
+        canConfirmStorePickup: 'కస్టమర్ స్టోర్ పికప్ సేకరణను నిర్ధారించగలరు',
+        canAdjustPickupQuantity: 'సేకరించిన పికప్ పరిమాణాన్ని సర్దుబాటు చేయగలరు',
+        canAddExtraPickupItems: 'స్టోర్ పికప్ సమయంలో అదనపు వస్తువులను చేర్చగలరు',
+        canMarkPickupNotCollected: 'షెడ్యూల్ చేసిన పికప్ తీసుకోలేదని గుర్తించగలరు',
         canCollectPayment: 'కస్టమర్ చెల్లింపులను వసూలు చేయగలరు (దశ 5)',
         canViewAssignedCustomerBalance: 'కేటాయించిన కస్టమర్ ప్రారంభ నిల్వను చూడగలరు',
       },

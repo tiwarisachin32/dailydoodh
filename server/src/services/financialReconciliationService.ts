@@ -7,6 +7,7 @@ import {
   DELIVERY_BILLING_LOCK_STATUS,
   DELIVERY_ITEM_STATUS,
   FINANCIAL_AUDIT_EVENT_TYPES,
+  FULFILMENT_MODES,
   INVOICE_DELIVERY_SOURCE_STATUS,
   INVOICE_LINE_TYPES,
   INVOICE_STATUS,
@@ -15,6 +16,7 @@ import {
   LEDGER_SOURCE_TYPES,
   OPENING_BALANCE_TYPES,
   PAYMENT_STATUS,
+  PICKUP_ITEM_STATUS,
 } from '../constants/domain.ts';
 import { CustomerModel } from '../models/Customer.ts';
 import { CustomerAccountBalanceModel } from '../models/CustomerAccountBalance.ts';
@@ -74,7 +76,7 @@ export async function runFinancialReconciliationReport(
     ],
   };
   const deliveryItemSelect =
-    '_id customerId status actualAmountPaise billingLockStatus lockedInvoiceId';
+    '_id customerId fulfilmentMode status pickupStatus actualAmountPaise billingLockStatus lockedInvoiceId';
 
   const loadWithSessionSequentially = async () => {
     const cust = await CustomerModel.find({ shopId })
@@ -667,11 +669,18 @@ export async function runFinancialReconciliationReport(
     }
 
     const dItem = lockedItemMap.get(itemId);
+    const hasInvalidLockedPickupStatus =
+      Boolean(dItem) &&
+      dItem!.fulfilmentMode === FULFILMENT_MODES.STORE_PICKUP &&
+      dItem!.pickupStatus != null &&
+      dItem!.pickupStatus !== PICKUP_ITEM_STATUS.COLLECTED &&
+      dItem!.pickupStatus !== PICKUP_ITEM_STATUS.PARTIALLY_COLLECTED;
     if (
       !dItem ||
       dItem.billingLockStatus !== DELIVERY_BILLING_LOCK_STATUS.LOCKED ||
       String(dItem.lockedInvoiceId ?? '') !== String(src.invoiceId) ||
       dItem.status !== DELIVERY_ITEM_STATUS.DELIVERED ||
+      hasInvalidLockedPickupStatus ||
       dItem.actualAmountPaise !== src.actualAmountPaise
     ) {
       anomalies.push({
