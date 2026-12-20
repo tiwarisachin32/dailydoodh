@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Archive,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   Eye,
   FilePlus2,
@@ -148,6 +150,10 @@ export function MonthlyInvoicesPage() {
     text: string;
   } | null>(null);
   const bulkDownloadAbortRef = useRef<AbortController | null>(null);
+  const [showAdvancedBillingTools, setShowAdvancedBillingTools] =
+    useState(false);
+  const [showReadinessTable, setShowReadinessTable] = useState(false);
+  const [showBulkDownloadTools, setShowBulkDownloadTools] = useState(false);
 
   const handleDownloadInvoicePdf = async (
     invoiceId: string,
@@ -509,10 +515,49 @@ export function MonthlyInvoicesPage() {
   return (
     <AppShell title={t('finance:invoices.monthly.pageTitle')}>
       <div className="space-y-6">
-        {/* Top Controls & Period Status */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
+        {/* Guided 3-Step Monthly Billing Workflow */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5">
+          {/* Guided Step Indicator Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h1 className="text-base font-semibold text-slate-900">
+                {t('finance:invoices.monthly.simplified.guidedTitle')}
+              </h1>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {t('finance:invoices.monthly.simplified.guidedSubtitle')}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-expanded={showAdvancedBillingTools}
+              onClick={() => setShowAdvancedBillingTools((prev) => !prev)}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {showAdvancedBillingTools ? (
+                <ChevronUp className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>
+                {showAdvancedBillingTools
+                  ? t('finance:invoices.monthly.simplified.advancedPeriodHide')
+                  : t('finance:invoices.monthly.simplified.advancedPeriodShow')}
+              </span>
+            </button>
+          </div>
+
+          {/* 3-Step Interactive Guide */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {/* Step 1: Select Billing Month */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-700 font-mono text-xs font-bold text-white">
+                  1
+                </span>
+                <p className="text-xs font-semibold text-slate-900">
+                  {t('finance:invoices.monthly.simplified.step1Title')}
+                </p>
+              </div>
               <div>
                 <label
                   htmlFor="billing-month-input"
@@ -530,12 +575,11 @@ export function MonthlyInvoicesPage() {
                       setPeriodFeedback(null);
                     }
                   }}
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-1.5 font-mono text-sm bg-white"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-1.5 font-mono text-sm bg-white"
                 />
               </div>
-
               {summary && (
-                <div className="pt-4 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600">
                   <span className="font-mono tabular-nums">
                     {t('finance:invoices.monthly.controls.dateRangeSummary', {
                       start: summary.periodStartDate,
@@ -573,7 +617,115 @@ export function MonthlyInvoicesPage() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Step 2: Preview Eligible Customers & Blockers */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-700 font-mono text-xs font-bold text-white">
+                  2
+                </span>
+                <p className="text-xs font-semibold text-slate-900">
+                  {t('finance:invoices.monthly.simplified.step2Title')}
+                </p>
+              </div>
+              {summary ? (
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-slate-600">
+                      {t('finance:invoices.monthly.summary.kpi.readyToBill')}
+                    </span>
+                    <span className="font-mono text-base font-bold text-emerald-700 tabular-nums">
+                      {summary.totals.eligibleUninvoicedCustomersCount}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-slate-600">
+                      {t('finance:invoices.monthly.summary.kpi.unbilledDelivered')}
+                    </span>
+                    <span className="font-mono text-sm font-bold text-teal-700 tabular-nums">
+                      {formatPaiseToInr(summary.totals.totalUnbilledDeliveredAmountPaise)}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-slate-600">
+                      {t('finance:invoices.monthly.summary.kpi.postedBills')}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                      {summary.totals.postedInvoicesCount} (
+                      {t('finance:invoices.monthly.summary.kpi.customersBilled', {
+                        count: summary.totals.alreadyInvoicedCustomersCount,
+                      })}
+                      )
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowReadinessTable(true);
+                      setReadinessFilter(
+                        summary.totals.eligibleUninvoicedCustomersCount > 0
+                          ? 'READY'
+                          : 'ALL'
+                      );
+                    }}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('finance:invoices.monthly.simplified.previewEligibleBtn')}</span>
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  {t('finance:invoices.monthly.summary.loading', { month: billingMonth })}
+                </p>
+              )}
+            </div>
+
+            {/* Step 3: Confirm Bill Generation */}
+            <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 flex flex-col justify-between space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-700 font-mono text-xs font-bold text-white">
+                    3
+                  </span>
+                  <p className="text-xs font-semibold text-slate-900">
+                    {t('finance:invoices.monthly.simplified.step3Title')}
+                  </p>
+                </div>
+                <p className="text-xs text-slate-600">
+                  {summary && !summary.isMonthCompleted
+                    ? t('finance:invoices.monthly.controls.bulkGenerateDisabledTitle')
+                    : isPeriodClosed
+                    ? t('finance:invoices.monthly.simplified.periodClosedNote')
+                    : t('finance:invoices.monthly.simplified.step3Helper')}
+                </p>
+              </div>
+              {!isReadOnly && summary && !isPeriodClosed ? (
+                <button
+                  type="button"
+                  disabled={!summary.isMonthCompleted}
+                  title={
+                    !summary.isMonthCompleted
+                      ? t('finance:invoices.monthly.controls.bulkGenerateDisabledTitle')
+                      : t('finance:invoices.monthly.controls.bulkGenerateEnabledTitle')
+                  }
+                  onClick={() => setBulkOpen(true)}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                >
+                  <Layers className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('finance:invoices.monthly.controls.bulkGenerate')}</span>
+                </button>
+              ) : (
+                <p className="text-xs font-medium text-amber-800">
+                  {isReadOnly
+                    ? t('finance:invoices.monthly.simplified.readOnlyNote')
+                    : t('finance:invoices.monthly.simplified.periodClosedNote')}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {showAdvancedBillingTools && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <button
                 type="button"
                 onClick={() =>
@@ -591,53 +743,31 @@ export function MonthlyInvoicesPage() {
                     search: debouncedInvSearch || undefined,
                   })
                 }
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>{t('finance:invoices.monthly.controls.exportCsv')}</span>
               </button>
 
-              {!isReadOnly && summary && !isPeriodClosed && (
-                <>
+              {!isReadOnly &&
+                summary &&
+                !isPeriodClosed &&
+                summary.isMonthCompleted && (
                   <button
                     type="button"
-                    disabled={!summary.isMonthCompleted}
-                    title={
-                      !summary.isMonthCompleted
-                        ? t(
-                            'finance:invoices.monthly.controls.bulkGenerateDisabledTitle'
-                          )
-                        : t(
-                            'finance:invoices.monthly.controls.bulkGenerateEnabledTitle'
-                          )
-                    }
-                    onClick={() => setBulkOpen(true)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={() => {
+                      setCloseConfirm(false);
+                      setCloseNotes('');
+                      setCloseModalOpen(true);
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Layers className="h-4 w-4" aria-hidden="true" />
+                    <Lock className="h-4 w-4" aria-hidden="true" />
                     <span>
-                      {t('finance:invoices.monthly.controls.bulkGenerate')}
+                      {t('finance:invoices.monthly.controls.closePeriod')}
                     </span>
                   </button>
-
-                  {summary.isMonthCompleted && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCloseConfirm(false);
-                        setCloseNotes('');
-                        setCloseModalOpen(true);
-                      }}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Lock className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        {t('finance:invoices.monthly.controls.closePeriod')}
-                      </span>
-                    </button>
-                  )}
-                </>
-              )}
+                )}
 
               {!isReadOnly && summary && isPeriodClosed && summary.billingPeriod && (
                 <button
@@ -646,7 +776,7 @@ export function MonthlyInvoicesPage() {
                     setReopenReason('');
                     setReopenModalOpen(true);
                   }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LockOpen className="h-4 w-4" aria-hidden="true" />
                   <span>
@@ -655,7 +785,7 @@ export function MonthlyInvoicesPage() {
                 </button>
               )}
             </div>
-          </div>
+          )}
 
           {periodFeedback && (
             <div
@@ -671,14 +801,6 @@ export function MonthlyInvoicesPage() {
                 <AlertTriangle className="h-4 w-4 shrink-0" />
               )}
               <span>{periodFeedback.text}</span>
-            </div>
-          )}
-
-          {summaryQuery.isLoading && (
-            <div className="text-xs text-slate-500">
-              {t('finance:invoices.monthly.summary.loading', {
-                month: billingMonth,
-              })}
             </div>
           )}
 
@@ -708,6 +830,96 @@ export function MonthlyInvoicesPage() {
               </button>
             </div>
           )}
+
+          {/* Consolidated Billing Blockers & Unresolved Deliveries Callout */}
+          {summary &&
+            (summary.totals.totalPendingItems > 0 ||
+              summary.totals.totalRateUnavailableItems > 0 ||
+              (completenessQuery.data?.missingOccurrencesCount ?? 0) > 0) && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+                    <span>{t('finance:invoices.monthly.simplified.blockersTitle')}</span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {summary.totals.totalPendingItems > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowReadinessTable(true);
+                          setReadinessFilter('BLOCKED_PENDING');
+                        }}
+                        className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-950 hover:bg-amber-100 cursor-pointer"
+                      >
+                        {t('finance:invoices.monthly.simplified.showBlockedPendingBtn', {
+                          count: summary.totals.totalPendingItems,
+                        })}
+                      </button>
+                    )}
+                    {summary.totals.totalRateUnavailableItems > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowReadinessTable(true);
+                          setReadinessFilter('BLOCKED_UNRESOLVED_RATE');
+                        }}
+                        className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-950 hover:bg-amber-100 cursor-pointer"
+                      >
+                        {t('finance:invoices.monthly.simplified.showBlockedRateBtn', {
+                          count: summary.totals.totalRateUnavailableItems,
+                        })}
+                      </button>
+                    )}
+                    <Link
+                      to="/shop/deliveries"
+                      className="font-semibold text-amber-950 underline"
+                    >
+                      {t('finance:invoices.monthly.summary.reconcileDeliveriesLink')}
+                    </Link>
+                  </div>
+                </div>
+
+                {(summary.totals.totalPendingItems > 0 ||
+                  summary.totals.totalRateUnavailableItems > 0) && (
+                  <p className="text-amber-900 tabular-nums">
+                    {t('finance:invoices.monthly.simplified.blockersBreakdown', {
+                      pending: summary.totals.totalPendingItems,
+                      missingRate: summary.totals.totalRateUnavailableItems,
+                    })}
+                  </p>
+                )}
+
+                {completenessQuery.data &&
+                  completenessQuery.data.missingOccurrencesCount > 0 && (
+                    <div className="space-y-1 border-t border-amber-200/80 pt-2">
+                      <p className="font-medium">
+                        {t('finance:invoices.monthly.summary.missingTitle', {
+                          count: completenessQuery.data.missingOccurrencesCount,
+                          month: billingMonth,
+                          date: completenessQuery.data.checkedThroughDate,
+                        })}
+                      </p>
+                      <p className="text-amber-900">
+                        {t('finance:invoices.monthly.summary.missingBodyPrefix')}{' '}
+                        {completenessQuery.data.customersWithMissingDeliveries
+                          .slice(0, 5)
+                          .map((c) => `${c.fullName} (${c.missingCount})`)
+                          .join(', ')}
+                        {completenessQuery.data.customersWithMissingDeliveries.length >
+                        5
+                          ? t('finance:invoices.monthly.summary.missingMoreSuffix', {
+                              count:
+                                completenessQuery.data.customersWithMissingDeliveries
+                                  .length - 5,
+                            })
+                          : ''}
+                        .
+                      </p>
+                    </div>
+                  )}
+              </div>
+            )}
 
           {summary && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -812,51 +1024,9 @@ export function MonthlyInvoicesPage() {
               </button>
             </div>
           )}
-
-          {completenessQuery.data &&
-            completenessQuery.data.missingOccurrencesCount > 0 && (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold flex items-center gap-1.5">
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
-                    <span>
-                      {t('finance:invoices.monthly.summary.missingTitle', {
-                        count: completenessQuery.data.missingOccurrencesCount,
-                        month: billingMonth,
-                        date: completenessQuery.data.checkedThroughDate,
-                      })}
-                    </span>
-                  </p>
-                  <Link
-                    to="/shop/deliveries"
-                    className="font-semibold text-amber-950 underline"
-                  >
-                    {t(
-                      'finance:invoices.monthly.summary.reconcileDeliveriesLink'
-                    )}
-                  </Link>
-                </div>
-                <p className="text-amber-900">
-                  {t('finance:invoices.monthly.summary.missingBodyPrefix')}{' '}
-                  {completenessQuery.data.customersWithMissingDeliveries
-                    .slice(0, 5)
-                    .map((c) => `${c.fullName} (${c.missingCount})`)
-                    .join(', ')}
-                  {completenessQuery.data.customersWithMissingDeliveries.length >
-                  5
-                    ? t('finance:invoices.monthly.summary.missingMoreSuffix', {
-                        count:
-                          completenessQuery.data.customersWithMissingDeliveries
-                            .length - 5,
-                      })
-                    : ''}
-                  .
-                </p>
-              </div>
-            )}
         </section>
 
-        {/* Customer Billing Readiness Table */}
+        {/* Customer Billing Readiness (Progressive Disclosure) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -865,63 +1035,93 @@ export function MonthlyInvoicesPage() {
                   month: billingMonth,
                 })}
               </h2>
-              <p className="text-xs text-slate-600">
-                {t('finance:invoices.monthly.readiness.subtitle')}
+              <p className="text-xs text-slate-600 tabular-nums">
+                {summary
+                  ? t('finance:invoices.monthly.simplified.readinessCompactMeta', {
+                      ready: summary.totals.eligibleUninvoicedCustomersCount,
+                      billed: summary.totals.alreadyInvoicedCustomersCount,
+                      blocked:
+                        summary.totals.totalPendingItems +
+                        summary.totals.totalRateUnavailableItems,
+                    })
+                  : t('finance:invoices.monthly.readiness.subtitle')}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="search"
-                  value={readinessSearch}
-                  onChange={(e) => setReadinessSearch(e.target.value)}
-                  placeholder={t(
-                    'finance:invoices.monthly.readiness.searchPlaceholder'
-                  )}
-                  className="min-h-[38px] rounded-xl border border-slate-300 pl-9 pr-3 text-xs w-48"
-                />
-              </div>
-              <select
-                value={readinessFilter}
-                onChange={(e) => setReadinessFilter(e.target.value)}
-                className="min-h-[38px] rounded-xl border border-slate-300 px-3 text-xs bg-white"
-              >
-                <option value="ALL">
-                  {t('finance:invoices.monthly.readiness.filters.ALL')}
-                </option>
-                <option value="READY">
-                  {t('finance:invoices.monthly.readiness.filters.READY')}
-                </option>
-                <option value="SUPPLEMENTAL_CANDIDATE">
-                  {t(
-                    'finance:invoices.monthly.readiness.filters.SUPPLEMENTAL_CANDIDATE'
-                  )}
-                </option>
-                <option value="ALREADY_INVOICED">
-                  {t(
-                    'finance:invoices.monthly.readiness.filters.ALREADY_INVOICED'
-                  )}
-                </option>
-                <option value="BLOCKED_PENDING">
-                  {t(
-                    'finance:invoices.monthly.readiness.filters.BLOCKED_PENDING'
-                  )}
-                </option>
-                <option value="BLOCKED_UNRESOLVED_RATE">
-                  {t(
-                    'finance:invoices.monthly.readiness.filters.BLOCKED_UNRESOLVED_RATE'
-                  )}
-                </option>
-              </select>
-            </div>
+            <button
+              type="button"
+              aria-expanded={showReadinessTable}
+              onClick={() => setShowReadinessTable((prev) => !prev)}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+            >
+              {showReadinessTable ? (
+                <ChevronUp className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>
+                {showReadinessTable
+                  ? t('finance:invoices.monthly.simplified.readinessHide')
+                  : t('finance:invoices.monthly.simplified.readinessShow', {
+                      count: filteredCustomers.length,
+                    })}
+              </span>
+            </button>
           </div>
 
-          {summaryQuery.isLoading && (
-            <LoadingState
-              label={t('finance:invoices.monthly.readiness.loading')}
-            />
-          )}
+          {showReadinessTable && (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={readinessSearch}
+                    onChange={(e) => setReadinessSearch(e.target.value)}
+                    placeholder={t(
+                      'finance:invoices.monthly.readiness.searchPlaceholder'
+                    )}
+                    className="min-h-[40px] rounded-xl border border-slate-300 pl-9 pr-3 text-xs w-52"
+                  />
+                </div>
+                <select
+                  value={readinessFilter}
+                  onChange={(e) => setReadinessFilter(e.target.value)}
+                  className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-xs bg-white"
+                >
+                  <option value="ALL">
+                    {t('finance:invoices.monthly.readiness.filters.ALL')}
+                  </option>
+                  <option value="READY">
+                    {t('finance:invoices.monthly.readiness.filters.READY')}
+                  </option>
+                  <option value="SUPPLEMENTAL_CANDIDATE">
+                    {t(
+                      'finance:invoices.monthly.readiness.filters.SUPPLEMENTAL_CANDIDATE'
+                    )}
+                  </option>
+                  <option value="ALREADY_INVOICED">
+                    {t(
+                      'finance:invoices.monthly.readiness.filters.ALREADY_INVOICED'
+                    )}
+                  </option>
+                  <option value="BLOCKED_PENDING">
+                    {t(
+                      'finance:invoices.monthly.readiness.filters.BLOCKED_PENDING'
+                    )}
+                  </option>
+                  <option value="BLOCKED_UNRESOLVED_RATE">
+                    {t(
+                      'finance:invoices.monthly.readiness.filters.BLOCKED_UNRESOLVED_RATE'
+                    )}
+                  </option>
+                </select>
+              </div>
+
+              {summaryQuery.isLoading && (
+                <LoadingState
+                  label={t('finance:invoices.monthly.readiness.loading')}
+                />
+              )}
 
           {summaryQuery.isError && (
             <div
@@ -1192,6 +1392,8 @@ export function MonthlyInvoicesPage() {
               </table>
             </div>
           )}
+            </>
+          )}
         </section>
 
         {/* Recent Bulk Jobs */}
@@ -1437,8 +1639,27 @@ export function MonthlyInvoicesPage() {
 
           {invoicesQuery.data && invoicesQuery.data.items.length > 0 && (
             <>
-              {/* Bulk Invoice Selection & Download Bar */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  aria-expanded={showBulkDownloadTools || selectedInvoiceIds.length > 0}
+                  onClick={() => setShowBulkDownloadTools((prev) => !prev)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                >
+                  <Archive className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+                  <span>
+                    {showBulkDownloadTools || selectedInvoiceIds.length > 0
+                      ? t('finance:invoices.monthly.simplified.bulkDownloadHide')
+                      : t('finance:invoices.monthly.simplified.bulkDownloadShow')}
+                  </span>
+                </button>
+              </div>
+
+              {(showBulkDownloadTools ||
+                selectedInvoiceIds.length > 0 ||
+                Boolean(bulkDownloadFeedback)) && (
+                /* Bulk Invoice Selection & Download Bar */
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-semibold text-slate-900 tabular-nums">
@@ -1649,6 +1870,7 @@ export function MonthlyInvoicesPage() {
                   </div>
                 )}
               </div>
+              )}
 
               {/* Desktop Invoices Table */}
               <div className="hidden md:block overflow-x-auto">
@@ -2132,6 +2354,14 @@ export function MonthlyInvoicesPage() {
       {bulkOpen && (
         <BulkInvoiceGenerationModal
           billingMonth={billingMonth}
+          eligibleCount={summary?.totals.eligibleUninvoicedCustomersCount}
+          unbilledAmountPaise={summary?.totals.totalUnbilledDeliveredAmountPaise}
+          blockedCount={
+            summary
+              ? summary.totals.totalPendingItems +
+                summary.totals.totalRateUnavailableItems
+              : undefined
+          }
           onClose={() => setBulkOpen(false)}
         />
       )}

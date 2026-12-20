@@ -1,32 +1,35 @@
 import {
-  BarChart3,
-  CalendarDays,
-  CalendarOff,
   ClipboardList,
   CreditCard,
+  Home,
   LayoutDashboard,
-  MapPin,
   MoreHorizontal,
   Package,
-  Receipt,
   ReceiptText,
-  Repeat,
   Settings,
-  ShoppingBag,
+  ShoppingCart,
   Store,
   Truck,
-  UserCheck,
   Users,
-  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import i18n from '../i18n';
-import type { EmployeePermissions } from '../types/api';
+import type {
+  DerivedSubscriptionState,
+  EmployeePermissions,
+  PlatformModule,
+  ResolvedShopModuleEntitlements,
+} from '../types/api';
 
 export type AppRole = 'SUPER_ADMIN' | 'SHOP_OWNER' | 'DELIVERY_EMPLOYEE';
 
 export interface NavRoleOptions {
   employeePermissions?: Partial<EmployeePermissions> | null;
+  moduleEntitlements?: ResolvedShopModuleEntitlements | null;
+  subscriptionState?: Pick<
+    DerivedSubscriptionState,
+    'isReadOnly' | 'effectiveStatus'
+  > | null;
 }
 
 export interface NavItem {
@@ -40,6 +43,48 @@ export interface NavItem {
 }
 
 type TranslateFn = (key: string, options?: { defaultValue?: string }) => string;
+
+function isModuleStateOperationallyAvailable(
+  entitlements: ResolvedShopModuleEntitlements,
+  mod: PlatformModule
+): boolean {
+  const modState = entitlements.modules?.[mod];
+  if (modState) {
+    return (
+      modState.entitled === true &&
+      modState.globalFlagEnabled !== false &&
+      modState.subscriptionWritable !== false
+    );
+  }
+  if (mod === 'DELIVERY') return Boolean(entitlements.canUseHomeDelivery);
+  if (mod === 'PICKUP') return Boolean(entitlements.canUseStorePickup);
+  return Boolean(entitlements.canUsePos);
+}
+
+/**
+ * Resolves which business modules are currently operationally available for primary navigation:
+ * requires platform entitlement, global rollout gate, and writable subscription status.
+ */
+export function resolveShopOperationalModules(
+  options?: NavRoleOptions
+): PlatformModule[] {
+  if (options?.subscriptionState?.isReadOnly) {
+    return [];
+  }
+
+  const entitlements = options?.moduleEntitlements;
+  if (!entitlements) {
+    return ['DELIVERY'];
+  }
+
+  const available: PlatformModule[] = [];
+  for (const mod of ['DELIVERY', 'PICKUP', 'POS'] as const) {
+    if (isModuleStateOperationallyAvailable(entitlements, mod)) {
+      available.push(mod);
+    }
+  }
+  return available;
+}
 
 export function getNavItemsForRole(
   role: AppRole,
@@ -90,12 +135,14 @@ export function getNavItemsForRole(
   }
 
   if (role === 'SHOP_OWNER') {
-    return [
+    const availableModules = resolveShopOperationalModules(options);
+
+    const shopItems: NavItem[] = [
       {
         to: '/shop',
-        label: tr('nav:shop.overview', { defaultValue: 'Overview' }),
+        label: tr('nav:shop.overviewShort', { defaultValue: 'Home' }),
         shortLabel: tr('nav:shop.overviewShort', { defaultValue: 'Home' }),
-        Icon: LayoutDashboard,
+        Icon: Home,
         end: true,
         mobileOrder: 1,
       },
@@ -106,119 +153,105 @@ export function getNavItemsForRole(
         Icon: Users,
         mobileOrder: 2,
       },
-      {
-        to: '/shop/employees',
-        label: tr('nav:shop.employees', { defaultValue: 'Employees' }),
-        shortLabel: tr('nav:shop.employeesShort', { defaultValue: 'Employees' }),
-        Icon: UserCheck,
-        mobileOrder: 3,
-      },
-      {
-        to: '/shop/routes',
-        label: tr('nav:shop.routes', { defaultValue: 'Delivery Routes' }),
-        shortLabel: tr('nav:shop.routesShort', { defaultValue: 'Routes' }),
-        Icon: MapPin,
-      },
-      {
-        to: '/shop/products',
-        label: tr('nav:shop.products', { defaultValue: 'Products & Rates' }),
-        shortLabel: tr('nav:shop.productsShort', { defaultValue: 'Products' }),
-        Icon: ShoppingBag,
-      },
-      {
-        to: '/shop/subscriptions',
-        label: tr('nav:shop.subscriptions', { defaultValue: 'Subscriptions' }),
-        shortLabel: tr('nav:shop.subscriptionsShort', { defaultValue: 'Plans' }),
-        Icon: Repeat,
-      },
-      {
-        to: '/shop/requirements',
-        label: tr('nav:shop.requirements', { defaultValue: 'Daily Forecast' }),
-        shortLabel: tr('nav:shop.requirementsShort', { defaultValue: 'Forecast' }),
+    ];
+
+    if (availableModules.length === 1) {
+      const single = availableModules[0];
+      if (single === 'DELIVERY') {
+        shopItems.push({
+          to: '/shop/deliveries',
+          label: tr('nav:shop.deliverySingle', { defaultValue: 'Delivery' }),
+          shortLabel: tr('nav:shop.deliverySingle', { defaultValue: 'Delivery' }),
+          Icon: Truck,
+          mobileOrder: 3,
+        });
+      } else if (single === 'PICKUP') {
+        shopItems.push({
+          to: '/shop/pickups',
+          label: tr('nav:shop.pickupSingle', { defaultValue: 'Pickup' }),
+          shortLabel: tr('nav:shop.pickupSingle', { defaultValue: 'Pickup' }),
+          Icon: Store,
+          mobileOrder: 3,
+        });
+      } else {
+        shopItems.push({
+          to: '/shop/pos',
+          label: tr('nav:shop.posSingle', { defaultValue: 'POS' }),
+          shortLabel: tr('nav:shop.posSingle', { defaultValue: 'POS' }),
+          Icon: ShoppingCart,
+          mobileOrder: 3,
+        });
+      }
+    } else if (availableModules.length > 1) {
+      shopItems.push({
+        to: '/shop/operations',
+        label: tr('nav:shop.operations', { defaultValue: 'Operations' }),
+        shortLabel: tr('nav:shop.operationsShort', {
+          defaultValue: 'Operations',
+        }),
         Icon: ClipboardList,
-      },
+        mobileOrder: 3,
+      });
+    }
+
+    shopItems.push(
       {
-        to: '/shop/deliveries',
-        label: tr('nav:shop.deliveries', { defaultValue: 'Deliveries' }),
-        shortLabel: tr('nav:shop.deliveriesShort', { defaultValue: 'Deliveries' }),
-        Icon: Truck,
+        to: '/shop/billing',
+        label: tr('nav:shop.billingShort', { defaultValue: 'Billing' }),
+        shortLabel: tr('nav:shop.billingShort', { defaultValue: 'Billing' }),
+        Icon: ReceiptText,
         mobileOrder: 4,
       },
       {
-        to: '/shop/pickups',
-        label: tr('nav:shop.pickups', { defaultValue: 'Store Pickups' }),
-        shortLabel: tr('nav:shop.pickupsShort', { defaultValue: 'Pickups' }),
-        Icon: Store,
-      },
-      {
-        to: '/shop/operations/calendar',
-        label: tr('nav:shop.calendar', { defaultValue: 'Operations Calendar' }),
-        shortLabel: tr('nav:shop.calendarShort', { defaultValue: 'Calendar' }),
-        Icon: CalendarDays,
-      },
-      {
-        to: '/shop/holidays',
-        label: tr('nav:shop.holidays', { defaultValue: 'Shop Holidays' }),
-        shortLabel: tr('nav:shop.holidaysShort', { defaultValue: 'Holidays' }),
-        Icon: CalendarOff,
-      },
-      {
-        to: '/shop/billing',
-        label: tr('nav:shop.billing', { defaultValue: 'Monthly Bills' }),
-        shortLabel: tr('nav:shop.billingShort', { defaultValue: 'Bills' }),
-        Icon: ReceiptText,
-      },
-      {
-        to: '/shop/payments',
-        label: tr('nav:shop.payments', { defaultValue: 'Payments' }),
-        shortLabel: tr('nav:shop.paymentsShort', { defaultValue: 'Payments' }),
-        Icon: Wallet,
-      },
-      {
-        to: '/shop/expenses',
-        label: tr('nav:shop.expenses', { defaultValue: 'Expenses' }),
-        shortLabel: tr('nav:shop.expensesShort', { defaultValue: 'Expenses' }),
-        Icon: Receipt,
-      },
-      {
-        to: '/shop/reports',
-        label: tr('nav:shop.reports', { defaultValue: 'Reports' }),
-        shortLabel: tr('nav:shop.reportsShort', { defaultValue: 'Reports' }),
-        Icon: BarChart3,
-      },
-      {
-        to: '/shop/subscription',
-        label: tr('nav:shop.subscription', { defaultValue: 'Subscription' }),
-        shortLabel: tr('nav:shop.subscriptionShort', { defaultValue: 'Plan' }),
-        Icon: CreditCard,
-      },
-      {
-        to: '/shop/settings',
-        label: tr('nav:shop.settings', { defaultValue: 'Shop Settings' }),
-        shortLabel: tr('nav:shop.settingsShort', { defaultValue: 'Settings' }),
-        Icon: Settings,
-      },
-    ];
+        to: '/shop/more',
+        label: tr('nav:shop.more', { defaultValue: 'More' }),
+        shortLabel: tr('nav:shop.moreShort', { defaultValue: 'More' }),
+        Icon: MoreHorizontal,
+        mobileOrder: 5,
+      }
+    );
+
+    return shopItems;
   }
 
   const perms = options?.employeePermissions;
+  const entitlements = options?.moduleEntitlements;
+  const isReadOnly = Boolean(options?.subscriptionState?.isReadOnly);
+
+  const shopAllowsDelivery = entitlements
+    ? isModuleStateOperationallyAvailable(entitlements, 'DELIVERY')
+    : true;
+  const shopAllowsPickup = entitlements
+    ? isModuleStateOperationallyAvailable(entitlements, 'PICKUP')
+    : true;
+  const shopAllowsPos = entitlements
+    ? isModuleStateOperationallyAvailable(entitlements, 'POS')
+    : true;
+
   const canHomeDelivery =
-    perms == null ? true : perms.canHandleHomeDelivery !== false;
-  const canStorePickup = perms?.canHandleStorePickup === true;
+    (perms == null ? true : perms.canHandleHomeDelivery !== false) &&
+    shopAllowsDelivery &&
+    !isReadOnly;
+  const canStorePickup =
+    perms?.canHandleStorePickup === true && shopAllowsPickup && !isReadOnly;
+  const canPosSales =
+    perms?.canHandlePosSales === true && shopAllowsPos && !isReadOnly;
 
   const employeeItems: NavItem[] = [];
   if (canHomeDelivery) {
     employeeItems.push(
       {
         to: '/employee',
-        label: tr('nav:employee.home', { defaultValue: 'My Route & Customers' }),
+        label: tr('nav:employee.homeShort', { defaultValue: 'Home' }),
         shortLabel: tr('nav:employee.homeShort', { defaultValue: 'Home' }),
-        Icon: LayoutDashboard,
+        Icon: Home,
         end: true,
       },
       {
         to: '/employee/deliveries',
-        label: tr('nav:employee.deliveries', { defaultValue: 'Daily Sheet' }),
+        label: tr('nav:employee.deliveriesShort', {
+          defaultValue: 'Deliveries',
+        }),
         shortLabel: tr('nav:employee.deliveriesShort', {
           defaultValue: 'Deliveries',
         }),
@@ -232,6 +265,14 @@ export function getNavItemsForRole(
       label: tr('nav:employee.pickups', { defaultValue: 'Store Pickup' }),
       shortLabel: tr('nav:employee.pickupsShort', { defaultValue: 'Pickups' }),
       Icon: Store,
+    });
+  }
+  if (canPosSales) {
+    employeeItems.push({
+      to: '/employee/pos',
+      label: tr('nav:employee.pos', { defaultValue: 'Walk-in POS' }),
+      shortLabel: tr('nav:employee.posShort', { defaultValue: 'POS' }),
+      Icon: ShoppingCart,
     });
   }
   employeeItems.push({
@@ -256,18 +297,5 @@ export function getMobileBottomNavItemsForRole(
         ? i18n.t(key, { defaultValue: opts.defaultValue })
         : i18n.t(key));
   const navItems = getNavItemsForRole(role, tr, options);
-  if (role === 'SHOP_OWNER') {
-    return [
-      ...navItems
-        .filter((item) => item.mobileOrder)
-        .sort((a, b) => (a.mobileOrder ?? 99) - (b.mobileOrder ?? 99)),
-      {
-        to: '/shop/more',
-        label: tr('nav:shop.more', { defaultValue: 'More' }),
-        shortLabel: tr('nav:shop.moreShort', { defaultValue: 'More' }),
-        Icon: MoreHorizontal,
-      },
-    ];
-  }
   return navItems.slice(0, 5);
 }

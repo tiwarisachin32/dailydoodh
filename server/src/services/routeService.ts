@@ -2,6 +2,7 @@ import mongoose, { type Types } from 'mongoose';
 import {
   CUSTOMER_STATUS,
   EMPLOYEE_PROFILE_STATUS,
+  PLATFORM_MODULES,
   ROUTE_STATUS,
   type RouteStatus,
 } from '../constants/domain.ts';
@@ -12,6 +13,7 @@ import { EmployeeProfileModel } from '../models/EmployeeProfile.ts';
 import { getIstBusinessDateString } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import { recordAuditLog } from './auditService.ts';
+import { assertShopModuleEntitlement } from './moduleEntitlementService.ts';
 import { allocateRouteCode, runCapacityTransaction } from './shopCounterService.ts';
 
 export async function listRoutes(
@@ -64,6 +66,11 @@ export async function createRoute(
     assignedEmployeeId?: string | null;
   }
 ) {
+  await assertShopModuleEntitlement({
+    shopId,
+    module: PLATFORM_MODULES.DELIVERY,
+  });
+
   let empId: mongoose.Types.ObjectId | null = null;
   if (input.assignedEmployeeId) {
     const emp = await EmployeeProfileModel.findOne({
@@ -173,6 +180,11 @@ export async function updateRoute(
     assignedEmployeeId?: string | null;
   }
 ) {
+  await assertShopModuleEntitlement({
+    shopId,
+    module: PLATFORM_MODULES.DELIVERY,
+  });
+
   const route = await DeliveryRouteModel.findOne({ _id: routeId, shopId });
   if (!route) {
     throw new AppError(404, 'ROUTE_NOT_FOUND', 'Delivery route not found.');
@@ -239,6 +251,11 @@ export async function updateRouteStatus(
     unassignCustomers?: boolean;
   }
 ) {
+  await assertShopModuleEntitlement({
+    shopId,
+    module: PLATFORM_MODULES.DELIVERY,
+  });
+
   const route = await DeliveryRouteModel.findOne({ _id: routeId, shopId });
   if (!route) {
     throw new AppError(404, 'ROUTE_NOT_FOUND', 'Delivery route not found.');
@@ -340,6 +357,11 @@ export async function reorderRouteCustomers(
   actorUserId: Types.ObjectId | string,
   orderedCustomerIds: string[]
 ) {
+  await assertShopModuleEntitlement({
+    shopId,
+    module: PLATFORM_MODULES.DELIVERY,
+  });
+
   const route = await DeliveryRouteModel.findOne({
     _id: routeId,
     shopId,

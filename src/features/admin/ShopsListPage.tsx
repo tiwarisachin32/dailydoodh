@@ -175,6 +175,18 @@ export function ShopsListPage() {
                       )}
                     </span>
                   </div>
+                  {shop.moduleEntitlements && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {shop.moduleEntitlements.activeModules.map((mod) => (
+                        <span
+                          key={mod}
+                          className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                        >
+                          {t(`admin:modules.shortNames.${mod}`)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </Link>
               ))}
             </div>
@@ -209,6 +221,18 @@ export function ShopsListPage() {
                           <div className="font-mono text-xs text-slate-500 tabular-nums">
                             {shop.shopCode}
                           </div>
+                          {shop.moduleEntitlements && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {shop.moduleEntitlements.activeModules.map((mod) => (
+                                <span
+                                  key={mod}
+                                  className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+                                >
+                                  {t(`admin:modules.shortNames.${mod}`)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="text-slate-900">{shop.ownerName}</div>

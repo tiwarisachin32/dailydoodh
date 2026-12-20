@@ -41,7 +41,7 @@ export const pickupApi = {
     params: {
       date?: string;
       shift?: 'ALL' | 'MORNING' | 'EVENING';
-      status?: 'ALL' | PickupItemStatus;
+      status?: 'ALL' | 'COMPLETED' | PickupItemStatus;
       search?: string;
       page?: number;
       limit?: number;

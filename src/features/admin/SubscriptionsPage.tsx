@@ -342,6 +342,49 @@ export function SubscriptionsPage() {
                             <div className="text-slate-500">
                               {payment.requestType.replaceAll('_', ' ')}
                             </div>
+                            {payment.selectedModules &&
+                              payment.selectedModules.length > 0 && (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {payment.selectedModules.map((mod) => {
+                                    const isComp =
+                                      payment.pricingQuoteSnapshot?.complimentaryModules?.includes(
+                                        mod
+                                      );
+                                    return (
+                                      <span
+                                        key={`${payment._id}-${mod}`}
+                                        className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                                          isComp
+                                            ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                                            : 'border-slate-200 bg-slate-50 text-slate-700'
+                                        }`}
+                                      >
+                                        {t(`admin:modules.shortNames.${mod}`)}
+                                        {isComp
+                                          ? ` (${t('admin:modules.complimentaryTag')})`
+                                          : ''}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            {payment.pricingQuoteSnapshot && (
+                              <div className="mt-1 space-y-0.5 text-[11px] text-slate-500">
+                                {payment.pricingQuoteSnapshot.discountPaise > 0 && (
+                                  <div className="text-emerald-700 font-medium">
+                                    {payment.pricingQuoteSnapshot.discountLabel ||
+                                      t('admin:plans.bundleDiscountApplied')}
+                                    : -{formatPaiseToInr(payment.pricingQuoteSnapshot.discountPaise)}
+                                    /mo
+                                  </div>
+                                )}
+                                {payment.pricingQuoteSnapshot.isLegacyRatePreserved && (
+                                  <div className="text-teal-800 font-medium">
+                                    {t('admin:subscriptions.legacyRateBadge')}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                             {payment.notes && (
                               <div className="mt-1 text-slate-600">
                                 {t('admin:subscriptions.notePrefix')}{' '}
@@ -522,6 +565,27 @@ export function SubscriptionsPage() {
                         <div className="font-mono text-xs text-slate-500">
                           {sub.shopId?.shopCode}
                         </div>
+                        {sub.moduleEntitlements && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {sub.moduleEntitlements.activeModules.map((mod) => (
+                              <span
+                                key={mod}
+                                className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+                              >
+                                {t(`admin:modules.shortNames.${mod}`)}
+                              </span>
+                            ))}
+                            {sub.moduleEntitlements.upcomingModules.map((mod) => (
+                              <span
+                                key={`up-${mod}`}
+                                className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700"
+                              >
+                                {t(`admin:modules.shortNames.${mod}`)} (
+                                {t('admin:modules.upcomingShort')})
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="font-medium text-slate-900">
@@ -531,6 +595,18 @@ export function SubscriptionsPage() {
                           {formatPaiseToInr(sub.monthlyPriceSnapshotPaise)}
                           {t('admin:createShopModal.perMo')}
                         </div>
+                        {sub.pricingSnapshot?.isLegacyRatePreserved && (
+                          <div className="mt-0.5 text-[10px] font-medium text-teal-800">
+                            {t('admin:subscriptions.legacyRateBadge')}
+                          </div>
+                        )}
+                        {sub.pricingSnapshot &&
+                          sub.pricingSnapshot.discountPaise > 0 && (
+                            <div className="mt-0.5 text-[10px] text-emerald-700">
+                              -{formatPaiseToInr(sub.pricingSnapshot.discountPaise)}
+                              {t('admin:createShopModal.perMo')}
+                            </div>
+                          )}
                       </td>
                       <td className="px-4 py-3.5 font-mono text-xs text-slate-700 tabular-nums">
                         {t('admin:subscriptions.limitsSummary', {

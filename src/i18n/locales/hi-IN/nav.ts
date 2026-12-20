@@ -30,6 +30,8 @@ const navHi = {
     deliveriesShort: 'डिलीवरी',
     pickups: 'स्टोर पिकअप',
     pickupsShort: 'पिकअप',
+    pos: 'वॉक-इन POS',
+    posShort: 'POS',
     calendar: 'संचालन कैलेंडर',
     calendarShort: 'कैलेंडर',
     holidays: 'दुकान अवकाश',
@@ -48,6 +50,11 @@ const navHi = {
     settingsShort: 'सेटिंग्स',
     more: 'अधिक',
     moreShort: 'अधिक',
+    operations: 'संचालन',
+    operationsShort: 'संचालन',
+    deliverySingle: 'डिलीवरी',
+    pickupSingle: 'पिकअप',
+    posSingle: 'POS',
   },
   employee: {
     home: 'मेरा रूट और ग्राहक',
@@ -56,8 +63,17 @@ const navHi = {
     deliveriesShort: 'डिलीवरी',
     pickups: 'स्टोर पिकअप',
     pickupsShort: 'पिकअप',
+    pos: 'वॉक-इन POS',
+    posShort: 'POS',
     profile: 'मेरी प्रोफ़ाइल',
     profileShort: 'प्रोफ़ाइल',
+  },
+  customer: {
+    home: 'होम',
+    myMilk: 'मेरा दूध',
+    calendar: 'कैलेंडर',
+    bills: 'बिल',
+    profile: 'प्रोफ़ाइल',
   },
 } as const;
 

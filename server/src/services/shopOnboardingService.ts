@@ -11,6 +11,7 @@ import {
   SUBSCRIPTION_STATUS,
   USER_ROLES,
   USER_STATUS,
+  type PlatformModule,
 } from '../constants/domain.ts';
 import { PlanModel } from '../models/Plan.ts';
 import { PlatformSettingsModel } from '../models/PlatformSettings.ts';
@@ -24,7 +25,16 @@ import { normalizeMobile } from '../utils/sanitize.ts';
 import { recordAuditLog } from './auditService.ts';
 import { ensureDefaultExpenseCategories } from './expenseService.ts';
 import { ensureDefaultPlansAndSettings } from './initService.ts';
+import {
+  buildInitialShopModuleEntitlements,
+  resolveShopModuleEntitlements,
+  type ShopModuleGrantInput,
+} from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
+import {
+  buildShopSubscriptionPricingSnapshot,
+  calculateModuleSubscriptionQuote,
+} from './subscriptionPricingService.ts';
 import { calculateTrialSchedule } from './subscriptionService.ts';
 import { invalidatePlatformAnalyticsCache } from './platformAnalyticsService.ts';
 import { validateUpiId } from './upiQrService.ts';
@@ -40,6 +50,8 @@ export interface OnboardShopInput {
   postalCode: string;
   upiId?: string;
   planId?: string;
+  modules?: PlatformModule[];
+  moduleEntitlements?: ShopModuleGrantInput[];
   initialPassword: string;
   actorUserId: string;
 }
@@ -144,6 +156,29 @@ export async function onboardNewShop(input: OnboardShopInput) {
 
   const passwordHash = await hashPassword(input.initialPassword);
   const activatedAt = new Date();
+  const initialModuleEntitlements = buildInitialShopModuleEntitlements({
+    modules: input.modules,
+    moduleEntitlements: input.moduleEntitlements,
+    plan: selectedPlan,
+    actorUserId: input.actorUserId,
+    now: activatedAt,
+  });
+  const initialSelectedModules = initialModuleEntitlements
+    .filter((entry) => entry.status === 'ACTIVE')
+    .map((entry) => entry.module);
+  const onboardingQuote = calculateModuleSubscriptionQuote({
+    plan: selectedPlan,
+    selectedModules: initialSelectedModules,
+    billingMonths: 1,
+    complimentaryOverrides: initialModuleEntitlements,
+    timezone: defaultTimezone,
+    asOfDate: activatedAt,
+    enforcePlanAvailability: false,
+  });
+  const initialPricingSnapshot = buildShopSubscriptionPricingSnapshot(
+    onboardingQuote,
+    activatedAt
+  );
   const schedule = calculateTrialSchedule(
     activatedAt,
     trialMonths,
@@ -216,11 +251,19 @@ export async function onboardNewShop(input: OnboardShopInput) {
           nextRenewalAt: schedule.nextRenewalAt,
           customerLimitSnapshot: selectedPlan.maxCustomers,
           employeeLimitSnapshot: selectedPlan.maxEmployees,
-          monthlyPriceSnapshotPaise: selectedPlan.monthlyPricePaise,
+          monthlyPriceSnapshotPaise: onboardingQuote.netMonthlyPaise,
+          moduleEntitlements: initialModuleEntitlements,
+          pricingSnapshot: initialPricingSnapshot,
         },
       ],
       session ? { session } : undefined
     );
+
+    const resolvedEntitlements = resolveShopModuleEntitlements({
+      shop,
+      subscription,
+      now: activatedAt,
+    });
 
     await ShopSubscriptionHistoryModel.create(
       [
@@ -236,13 +279,27 @@ export async function onboardNewShop(input: OnboardShopInput) {
           newPlanId: selectedPlan._id,
           planCodeSnapshot: selectedPlan.planCode,
           planNameSnapshot: selectedPlan.name,
-          monthlyPriceSnapshotPaise: selectedPlan.monthlyPricePaise,
+          monthlyPriceSnapshotPaise: onboardingQuote.netMonthlyPaise,
           customerLimitSnapshot: selectedPlan.maxCustomers,
           employeeLimitSnapshot: selectedPlan.maxEmployees,
           periodStart: schedule.trialStartedAt,
           periodEnd: schedule.trialEndsAt,
           gracePeriodEndsAt: schedule.gracePeriodEndsAt,
-          reason: `Initial ${trialMonths}-month free trial started on ${selectedPlan.name} plan`,
+          affectedModules: resolvedEntitlements.activeModules,
+          moduleChangesSummary: {
+            initialActiveModules: resolvedEntitlements.activeModules,
+            upcomingModules: resolvedEntitlements.upcomingModules,
+          },
+          pricingSnapshotSummary: {
+            pricingVersion: onboardingQuote.pricingVersion,
+            grossMonthlyPaise: onboardingQuote.grossMonthlyPaise,
+            discountPaise: onboardingQuote.discountPaise,
+            discountType: onboardingQuote.discountType,
+            discountValue: onboardingQuote.discountValue,
+            netMonthlyPaise: onboardingQuote.netMonthlyPaise,
+            complimentaryModules: onboardingQuote.complimentaryModules,
+          },
+          reason: `Initial ${trialMonths}-month free trial started on ${selectedPlan.name} plan (${resolvedEntitlements.activeModules.join(', ')})`,
         },
       ],
       session ? { session } : undefined
@@ -263,6 +320,8 @@ export async function onboardNewShop(input: OnboardShopInput) {
         planId: String(selectedPlan._id),
         planCode: selectedPlan.planCode,
         planName: selectedPlan.name,
+        activeModules: resolvedEntitlements.activeModules,
+        upcomingModules: resolvedEntitlements.upcomingModules,
         trialEndsAt: schedule.trialEndsAt.toISOString(),
       },
       session,
@@ -272,6 +331,7 @@ export async function onboardNewShop(input: OnboardShopInput) {
       shop: shop.toJSON(),
       owner: owner.toJSON(),
       subscription: subscription.toJSON(),
+      moduleEntitlements: resolvedEntitlements,
     };
   });
 

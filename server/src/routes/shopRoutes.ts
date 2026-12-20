@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { USER_ROLES } from '../constants/domain.ts';
+import { PLATFORM_MODULES, USER_ROLES } from '../constants/domain.ts';
 import {
   handleAssignCustomer,
   handleBulkAssignCustomers,
@@ -13,10 +13,23 @@ import {
   handleGetCustomerOpeningBalanceHistory,
   handleGetCustomerStatusHistory,
   handleListCustomers,
+  handleOnboardCustomer,
   handlePreviewCustomerCsvImport,
   handleUpdateCustomer,
   handleUpdateCustomerStatus,
 } from '../controllers/customerController.ts';
+import {
+  handleApproveShopCustomerRequest,
+  handleEnableCustomerPortalAccess,
+  handleGetCustomerPortalAccess,
+  handleGetShopCustomerRequestPolicy,
+  handleListShopCustomerRequests,
+  handleReactivateCustomerPortalAccess,
+  handleRejectShopCustomerRequest,
+  handleResetCustomerPortalPassword,
+  handleSuspendCustomerPortalAccess,
+  handleUpdateShopCustomerRequestPolicy,
+} from '../controllers/customerPortalController.ts';
 import {
   handleCreateCustomerSubscription,
   handleGetCustomerMonthlyCalendar,
@@ -59,6 +72,12 @@ import {
   handleShopUndoPickupItem,
 } from '../controllers/pickupController.ts';
 import {
+  handleGetShopPosCatalog,
+  handleGetShopPosFoundation,
+  handlePreviewShopPosBilling,
+  handleSearchShopPosCustomers,
+} from '../controllers/posController.ts';
+import {
   handleCancelFutureProductPrice,
   handleCreateProduct,
   handleCreateProductPrice,
@@ -83,6 +102,7 @@ import {
   getShopSubscription,
   handleGetShopOnboarding,
   handleUpdateShopOnboarding,
+  quoteShopSubscriptionHandler,
   submitShopSubscriptionPaymentHandler,
   updateShopProfile,
 } from '../controllers/shopController.ts';
@@ -120,6 +140,7 @@ import {
 } from '../middleware/rateLimit.ts';
 import {
   attachSubscriptionState,
+  requireShopModuleEntitlement,
   requireWritableSubscription,
 } from '../middleware/subscription.ts';
 import { requireTenantScope } from '../middleware/tenant.ts';
@@ -200,13 +221,18 @@ import {
   generateDeliveriesSchema,
   idParamSchema,
   notDeliveredDeliveryItemSchema,
+  onboardCustomerSchema,
   operationsCalendarQuerySchema,
   operationsDailySummaryQuerySchema,
+  posBillingPreviewSchema,
+  posCatalogQuerySchema,
+  posCustomersQuerySchema,
   previewCustomerDeliveryExceptionSchema,
   previewEmployeeLeaveSchema,
   previewShopHolidaySchema,
   productListQuerySchema,
   productPriceParamSchema,
+  quoteShopSubscriptionSchema,
   reassignDeliveryStopSchema,
   reconcileDeliveriesSchema,
   reorderRouteCustomersSchema,
@@ -219,6 +245,7 @@ import {
   shopHolidaysQuerySchema,
   submitShopSubscriptionPaymentSchema,
   subscriptionOverviewQuerySchema,
+  suspendCustomerPortalSchema,
   updateCustomerDeliveryExceptionSchema,
   updateCustomerSchema,
   updateCustomerStatusSchema,
@@ -285,6 +312,10 @@ import {
   addExtraPickupItemSchema,
   previewFulfilmentScheduleSchema,
   switchOccurrenceFulfilmentSchema,
+  shopCustomerRequestsQuerySchema,
+  approveCustomerMilkRequestSchema,
+  rejectCustomerMilkRequestSchema,
+  updateCustomerRequestPolicySchema,
 } from '../validators/schemas.ts';
 import {
   handleBulkDownloadInvoicesPdf,
@@ -417,6 +448,11 @@ shopRouter.get(
 
 shopRouter.get('/subscription', asyncHandler(getShopSubscription));
 shopRouter.post(
+  '/subscription/quote',
+  validateRequest({ body: quoteShopSubscriptionSchema }),
+  asyncHandler(quoteShopSubscriptionHandler)
+);
+shopRouter.post(
   '/subscription/payments',
   validateRequest({ body: submitShopSubscriptionPaymentSchema }),
   asyncHandler(submitShopSubscriptionPaymentHandler)
@@ -480,6 +516,12 @@ shopRouter.post(
   validateRequest({ body: createCustomerSchema }),
   asyncHandler(handleCreateCustomer)
 );
+shopRouter.post(
+  '/customers/onboard',
+  requireWritableSubscription,
+  validateRequest({ body: onboardCustomerSchema }),
+  asyncHandler(handleOnboardCustomer)
+);
 
 shopRouter.get(
   '/customers/:id',
@@ -518,6 +560,71 @@ shopRouter.get(
   '/customers/:id/opening-balance-history',
   validateRequest({ params: idParamSchema }),
   asyncHandler(handleGetCustomerOpeningBalanceHistory)
+);
+
+// Phase 8.15.1: Shop Owner Customer App Access Management
+shopRouter.get(
+  '/customers/:id/portal-access',
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleGetCustomerPortalAccess)
+);
+shopRouter.post(
+  '/customers/:id/portal-access/enable',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleEnableCustomerPortalAccess)
+);
+shopRouter.post(
+  '/customers/:id/portal-access/reset-password',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleResetCustomerPortalPassword)
+);
+shopRouter.post(
+  '/customers/:id/portal-access/suspend',
+  validateRequest({ params: idParamSchema, body: suspendCustomerPortalSchema }),
+  asyncHandler(handleSuspendCustomerPortalAccess)
+);
+shopRouter.post(
+  '/customers/:id/portal-access/reactivate',
+  requireWritableSubscription,
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleReactivateCustomerPortalAccess)
+);
+
+// Phase 8.15.4: Shop Owner Customer Milk Request Approvals & Cutoff Policies
+shopRouter.get(
+  '/customer-requests/policy',
+  asyncHandler(handleGetShopCustomerRequestPolicy)
+);
+shopRouter.put(
+  '/customer-requests/policy',
+  requireWritableSubscription,
+  validateRequest({ body: updateCustomerRequestPolicySchema }),
+  asyncHandler(handleUpdateShopCustomerRequestPolicy)
+);
+shopRouter.get(
+  '/customer-requests',
+  validateRequest({ query: shopCustomerRequestsQuerySchema }),
+  asyncHandler(handleListShopCustomerRequests)
+);
+shopRouter.post(
+  '/customer-requests/:id/approve',
+  requireWritableSubscription,
+  validateRequest({
+    params: idParamSchema,
+    body: approveCustomerMilkRequestSchema,
+  }),
+  asyncHandler(handleApproveShopCustomerRequest)
+);
+shopRouter.post(
+  '/customer-requests/:id/reject',
+  requireWritableSubscription,
+  validateRequest({
+    params: idParamSchema,
+    body: rejectCustomerMilkRequestSchema,
+  }),
+  asyncHandler(handleRejectShopCustomerRequest)
 );
 
 // ---------------------------------------------------------------------------
@@ -590,6 +697,7 @@ shopRouter.get(
 );
 shopRouter.post(
   '/routes',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ body: createRouteSchema }),
   asyncHandler(handleCreateRoute)
@@ -601,12 +709,14 @@ shopRouter.get(
 );
 shopRouter.patch(
   '/routes/:id',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: updateRouteSchema }),
   asyncHandler(handleUpdateRoute)
 );
 shopRouter.patch(
   '/routes/:id/status',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: updateRouteStatusSchema }),
   asyncHandler(handleUpdateRouteStatus)
@@ -618,6 +728,7 @@ shopRouter.get(
 );
 shopRouter.post(
   '/routes/:id/reorder-customers',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: reorderRouteCustomersSchema }),
   asyncHandler(handleReorderRouteCustomers)
@@ -756,12 +867,14 @@ shopRouter.get(
 // ---------------------------------------------------------------------------
 shopRouter.post(
   '/deliveries/generate',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ body: generateDeliveriesSchema }),
   asyncHandler(handleGenerateShopDeliveries)
 );
 shopRouter.post(
   '/deliveries/reconcile',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ body: reconcileDeliveriesSchema }),
   asyncHandler(handleReconcileShopDeliveries)
@@ -773,6 +886,7 @@ shopRouter.get(
 );
 shopRouter.post(
   '/deliveries/bulk-complete',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ body: bulkCompleteDeliveriesSchema }),
   asyncHandler(handleShopBulkComplete)
@@ -789,18 +903,21 @@ shopRouter.get(
 );
 shopRouter.post(
   '/deliveries/:id/complete',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: completeDeliveryStopSchema }),
   asyncHandler(handleShopCompleteStop)
 );
 shopRouter.post(
   '/deliveries/:id/items',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: addExtraDeliveryItemSchema }),
   asyncHandler(handleShopAddExtraItem)
 );
 shopRouter.patch(
   '/deliveries/:id/reassign',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: reassignDeliveryStopSchema }),
   asyncHandler(handleShopReassignStop)
@@ -812,24 +929,28 @@ shopRouter.get(
 );
 shopRouter.post(
   '/delivery-items/:id/complete',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: completeDeliveryItemSchema }),
   asyncHandler(handleShopCompleteItem)
 );
 shopRouter.post(
   '/delivery-items/:id/not-delivered',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: notDeliveredDeliveryItemSchema }),
   asyncHandler(handleShopNotDeliveredItem)
 );
 shopRouter.post(
   '/delivery-items/:id/cancel',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: cancelDeliveryItemSchema }),
   asyncHandler(handleShopCancelItem)
 );
 shopRouter.post(
   '/delivery-items/:id/correct',
+  requireShopModuleEntitlement(PLATFORM_MODULES.DELIVERY),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: correctDeliveryItemSchema }),
   asyncHandler(handleShopCorrectItem)
@@ -1408,6 +1529,7 @@ shopRouter.get(
 // ---------------------------------------------------------------------------
 shopRouter.post(
   '/pickups/generate',
+  requireShopModuleEntitlement(PLATFORM_MODULES.PICKUP),
   requireWritableSubscription,
   validateRequest({ body: generatePickupsSchema }),
   asyncHandler(handleShopGeneratePickups)
@@ -1424,30 +1546,35 @@ shopRouter.get(
 );
 shopRouter.post(
   '/pickups/items/:id/confirm',
+  requireShopModuleEntitlement(PLATFORM_MODULES.PICKUP),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: confirmPickupItemSchema }),
   asyncHandler(handleShopConfirmPickupItem)
 );
 shopRouter.post(
   '/pickups/items/:id/not-collected',
+  requireShopModuleEntitlement(PLATFORM_MODULES.PICKUP),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: notCollectedPickupItemSchema }),
   asyncHandler(handleShopMarkPickupNotCollected)
 );
 shopRouter.post(
   '/pickups/items/:id/cancel',
+  requireShopModuleEntitlement(PLATFORM_MODULES.PICKUP),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: cancelPickupItemSchema }),
   asyncHandler(handleShopCancelPickupItem)
 );
 shopRouter.post(
   '/pickups/items/:id/undo',
+  requireShopModuleEntitlement(PLATFORM_MODULES.PICKUP),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: undoPickupItemSchema }),
   asyncHandler(handleShopUndoPickupItem)
 );
 shopRouter.post(
   '/pickups/stops/:id/extra',
+  requireShopModuleEntitlement(PLATFORM_MODULES.PICKUP),
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: addExtraPickupItemSchema }),
   asyncHandler(handleShopAddExtraPickupItem)
@@ -1466,6 +1593,29 @@ shopRouter.post(
   requireWritableSubscription,
   validateRequest({ params: idParamSchema, body: switchOccurrenceFulfilmentSchema }),
   asyncHandler(handleShopSwitchOccurrenceFulfilment)
+);
+
+// ---------------------------------------------------------------------------
+// Phase 8.14.1 + 8.14.2: Walk-in POS Architecture, Catalog & Billing Preview
+// ---------------------------------------------------------------------------
+shopRouter.get('/pos/foundation', asyncHandler(handleGetShopPosFoundation));
+shopRouter.get(
+  '/pos/catalog',
+  requireShopModuleEntitlement(PLATFORM_MODULES.POS),
+  validateRequest({ query: posCatalogQuerySchema }),
+  asyncHandler(handleGetShopPosCatalog)
+);
+shopRouter.get(
+  '/pos/customers',
+  requireShopModuleEntitlement(PLATFORM_MODULES.POS),
+  validateRequest({ query: posCustomersQuerySchema }),
+  asyncHandler(handleSearchShopPosCustomers)
+);
+shopRouter.post(
+  '/pos/preview',
+  requireShopModuleEntitlement(PLATFORM_MODULES.POS),
+  validateRequest({ body: posBillingPreviewSchema }),
+  asyncHandler(handlePreviewShopPosBilling)
 );
 
 

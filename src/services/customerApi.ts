@@ -7,6 +7,8 @@ import type {
   CustomerVacationStatus,
   DeliveryRouteSummary,
   DeliveryShift,
+  OnboardCustomerPayload,
+  OnboardCustomerResponse,
   OpeningBalanceHistoryRecord,
   OpeningBalanceType,
   ShopUsageSummary,
@@ -170,6 +172,17 @@ export const customerApi = {
       }
     );
     return res.data.customer;
+  },
+
+  async onboard(payload: OnboardCustomerPayload) {
+    const res = await apiRequest<OnboardCustomerResponse>(
+      '/api/shop/customers/onboard',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
   },
 
   async getDetail(id: string) {

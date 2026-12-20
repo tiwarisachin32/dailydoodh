@@ -8,6 +8,8 @@ const subscriptionsEn = {
     shortPickup: 'Pickup',
     activationGateNotice:
       'Store pickup and hybrid subscription activation remains gated until billing integration is enabled. You can still preview how schedules resolve.',
+    moduleEntitlementNotice:
+      'Available fulfilment modes reflect your shop’s active platform module entitlements (Hybrid requires both Home Delivery and Store Pickup).',
     defaultModeLabel: 'Default mode',
     morningDefaultLabel: 'Morning default',
     eveningDefaultLabel: 'Evening default',

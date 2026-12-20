@@ -48,16 +48,12 @@ import {
   formatPricingUnitLabel,
   getTodayIstIsoDate,
 } from '../../utils/formatters';
-import { DEFAULT_EMPLOYEE_PERMISSIONS } from '../../utils/employeePermissions';
+import { getDefaultPermissionsForEntitledModules } from '../../utils/employeePermissions';
 import { CustomerCsvImportModal } from './CustomerCsvImportModal';
 import { CustomerFormModal } from './CustomerFormModal';
 import { DocumentBrandingSection } from './DocumentBrandingSection';
 import { ProductFormModal } from './ProductFormModal';
 import { SubscriptionFormModal } from './SubscriptionFormModal';
-
-const DEFAULT_RIDER_PERMISSIONS: EmployeePermissions = {
-  ...DEFAULT_EMPLOYEE_PERMISSIONS,
-};
 
 function getStepIcon(key: OnboardingStepKey) {
   switch (key) {
@@ -357,7 +353,9 @@ export function ShopOnboardingWizardPage() {
         joiningDate: getTodayIstIsoDate(),
         preferredShift: employeeForm.preferredShift,
         generateTempPassword: true,
-        permissions: { ...DEFAULT_RIDER_PERMISSIONS },
+        permissions: getDefaultPermissionsForEntitledModules(
+          onboarding?.moduleEntitlements
+        ),
       }),
     onSuccess: async (res) => {
       setEmployeeForm({ fullName: '', mobile: '', preferredShift: 'MORNING' });
@@ -483,6 +481,12 @@ export function ShopOnboardingWizardPage() {
     }
     quickEmployeeMutation.mutate();
   }
+
+  const canUseDeliveryModule =
+    onboarding?.moduleEntitlements?.canUseHomeDelivery ?? true;
+  const canUsePickupModule =
+    onboarding?.moduleEntitlements?.canUseStorePickup ?? false;
+  const canUseSubscriptionsModule = canUseDeliveryModule || canUsePickupModule;
 
   const currentStepInfo = onboarding?.steps.find(
     (s) => s.stepNumber === activeStep
@@ -1354,7 +1358,8 @@ export function ShopOnboardingWizardPage() {
                       )}
                     </form>
 
-                    {/* Quick Add Delivery Route */}
+                    {/* Quick Add Delivery Route (or Non-Delivery Notice) */}
+                    {canUseDeliveryModule ? (
                     <form
                       onSubmit={handleQuickRouteSubmit}
                       className="rounded-xl border border-slate-200 p-4 space-y-3"
@@ -1434,6 +1439,35 @@ export function ShopOnboardingWizardPage() {
                         </Link>
                       </div>
                     </form>
+                    ) : (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5 flex flex-col justify-between">
+                        <div>
+                          <h4 className="text-sm font-semibold text-slate-900">
+                            {t('shop:onboarding.wizard.step4.routesNotRequiredTitle')}
+                          </h4>
+                          <p className="mt-1 text-xs text-slate-600">
+                            {t('shop:onboarding.wizard.step4.routesNotRequiredBody')}
+                          </p>
+                        </div>
+                        <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
+                          <span className="text-slate-600 flex items-center gap-1.5">
+                            <CalendarOff className="h-3.5 w-3.5 text-slate-500" />
+                            {t(
+                              'shop:onboarding.wizard.step4.optionalHolidaysLabel',
+                              { count: onboarding.summary.scheduledHolidaysCount }
+                            )}
+                          </span>
+                          <Link
+                            to="/shop/holidays"
+                            className="font-semibold text-teal-700 hover:underline"
+                          >
+                            {t(
+                              'shop:onboarding.wizard.step4.configureHolidaysLink'
+                            )}
+                          </Link>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Existing Team & Routes summary */}
@@ -1711,7 +1745,16 @@ export function ShopOnboardingWizardPage() {
                       </Link>
                     </div>
 
-                    {onboarding.summary.productsWithRateCount === 0 ? (
+                    {!canUseSubscriptionsModule ? (
+                      <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
+                        <p className="font-semibold">
+                          {t('shop:onboarding.wizard.step6.posOnlyNotRequiredTitle')}
+                        </p>
+                        <p className="mt-0.5">
+                          {t('shop:onboarding.wizard.step6.posOnlyNotRequiredBody')}
+                        </p>
+                      </div>
+                    ) : onboarding.summary.productsWithRateCount === 0 ? (
                       <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-2">
                           <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -1989,7 +2032,6 @@ export function ShopOnboardingWizardPage() {
           }}
           onSaved={(saved) => {
             setSubscriptionCustomerId(saved._id);
-            setCustomerModalOpen(false);
             void invalidateAllOnboardingQueries();
           }}
         />

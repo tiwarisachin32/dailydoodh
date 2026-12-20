@@ -1,12 +1,14 @@
 import type { NextFunction, Request, Response } from 'express';
 import {
   EMPLOYEE_PROFILE_STATUS,
+  PLATFORM_MODULES,
   USER_ROLES,
 } from '../constants/domain.ts';
 import {
   EmployeeProfileModel,
   type IEmployeePermissions,
 } from '../models/EmployeeProfile.ts';
+import { assertShopModuleEntitlement } from '../services/moduleEntitlementService.ts';
 import { AppError } from '../utils/errors.ts';
 import {
   deriveEmployeeResponsibility,
@@ -75,8 +77,8 @@ export async function resolveActiveEmployeeContext(
 }
 
 /**
- * Blocks pickup-only employees (canHandleHomeDelivery === false) from accessing
- * home-delivery endpoints on the backend, regardless of frontend routing state.
+ * Blocks pickup-only employees (canHandleHomeDelivery === false) and shops without
+ * active DELIVERY module entitlement from accessing home-delivery endpoints.
  */
 export function requireHomeDeliveryAccess(
   requiredKeys: Array<keyof IEmployeePermissions> = []
@@ -96,6 +98,14 @@ export function requireHomeDeliveryAccess(
         );
       }
 
+      req.moduleEntitlements = await assertShopModuleEntitlement({
+        shopId: ctx.shopId,
+        module: PLATFORM_MODULES.DELIVERY,
+        subscriptionRecord: req.subscriptionRecord,
+        subscriptionState: req.subscriptionState,
+        shop: req.auth?.shop,
+      });
+
       for (const key of requiredKeys) {
         if (!ctx.permissions[key]) {
           throw new AppError(
@@ -114,9 +124,8 @@ export function requireHomeDeliveryAccess(
 }
 
 /**
- * Blocks delivery-only employees (canHandleStorePickup === false) and employees
- * missing required granular pickup capabilities from accessing store pickup routes.
- * Shared foundation guard for Phase 8.13.2 pickup queue and confirmation workflows.
+ * Blocks delivery-only employees (canHandleStorePickup === false), shops without
+ * active PICKUP module entitlement, and employees missing granular pickup capabilities.
  */
 export function requireStorePickupAccess(
   requiredKeys: Array<keyof IEmployeePermissions> = []
@@ -136,12 +145,67 @@ export function requireStorePickupAccess(
         );
       }
 
+      req.moduleEntitlements = await assertShopModuleEntitlement({
+        shopId: ctx.shopId,
+        module: PLATFORM_MODULES.PICKUP,
+        subscriptionRecord: req.subscriptionRecord,
+        subscriptionState: req.subscriptionState,
+        shop: req.auth?.shop,
+      });
+
       for (const key of requiredKeys) {
         if (!ctx.permissions[key]) {
           throw new AppError(
             403,
             'PERMISSION_DENIED',
             'You do not have permission to perform this store pickup action.'
+          );
+        }
+      }
+
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+/**
+ * Blocks employees without POS responsibility (canHandlePosSales === false),
+ * shops without active POS module entitlement, and employees missing granular POS capabilities.
+ */
+export function requirePosSalesAccess(
+  requiredKeys: Array<keyof IEmployeePermissions> = []
+) {
+  return async (
+    req: Request,
+    _res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const ctx = await resolveActiveEmployeeContext(req);
+      if (!ctx.permissions.canHandlePosSales) {
+        throw new AppError(
+          403,
+          'POS_SALES_PERMISSION_REQUIRED',
+          'Your account does not have permission to access walk-in POS operations.'
+        );
+      }
+
+      req.moduleEntitlements = await assertShopModuleEntitlement({
+        shopId: ctx.shopId,
+        module: PLATFORM_MODULES.POS,
+        subscriptionRecord: req.subscriptionRecord,
+        subscriptionState: req.subscriptionState,
+        shop: req.auth?.shop,
+      });
+
+      for (const key of requiredKeys) {
+        if (!ctx.permissions[key]) {
+          throw new AppError(
+            403,
+            'PERMISSION_DENIED',
+            'You do not have permission to perform this POS action.'
           );
         }
       }

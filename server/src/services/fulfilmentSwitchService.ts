@@ -10,6 +10,7 @@ import {
   OPERATIONAL_EXCEPTION_STATUS,
   PICKUP_AUDIT_ACTIONS,
   PICKUP_ITEM_STATUS,
+  PLATFORM_MODULES,
   SUBSCRIPTION_DELIVERY_SHIFTS,
   SUBSCRIPTION_FULFILMENT_MODES,
   TEMPORARY_ASSIGNMENT_STATUS,
@@ -72,6 +73,10 @@ import {
   resolveSuppressionsForOccurrence,
   type EmployeeCoverageResolution,
 } from './operationalExceptionResolutionService.ts';
+import {
+  assertHybridModuleEntitlements,
+  assertShopModuleEntitlement,
+} from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
 
 const MAX_READINESS_RANGE_DAYS = 90;
@@ -305,6 +310,20 @@ export async function previewSubscriptionFulfilmentSchedule(params: {
       ? validateHybridFulfilmentSchedule(subMode, params.hybridFulfilmentSchedule)
       : undefined;
 
+  if (subMode === SUBSCRIPTION_FULFILMENT_MODES.HYBRID) {
+    await assertHybridModuleEntitlements({ shopId: params.shopId });
+  } else if (subMode === SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP) {
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.PICKUP,
+    });
+  } else {
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+    });
+  }
+
   const [holidays, customerExceptions] = await Promise.all([
     ShopHolidayModel.find({
       shopId: params.shopId,
@@ -477,6 +496,15 @@ export async function switchPendingOccurrenceFulfilment(params: {
       session,
     });
     if (replay.replayed) return replay.response;
+
+    await assertShopModuleEntitlement({
+      shopId,
+      module:
+        targetFulfilmentMode === FULFILMENT_MODES.STORE_PICKUP
+          ? PLATFORM_MODULES.PICKUP
+          : PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     const existing = await DeliveryItemModel.findOne({
       _id: itemId,

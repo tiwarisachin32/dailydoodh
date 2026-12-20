@@ -55,19 +55,35 @@ import {
 } from '../src/validators/schemas.ts';
 
 function buildLeanChain<T>(value: T) {
-  const leaf = {
+  const leaf: Record<string, unknown> = {
     lean: vi.fn().mockResolvedValue(value),
   };
+  leaf.session = vi.fn().mockReturnValue(leaf);
+  leaf.sort = vi.fn().mockReturnValue(leaf);
   return {
-    select: vi.fn().mockReturnValue({
-      sort: vi.fn().mockReturnValue(leaf),
-      lean: vi.fn().mockResolvedValue(value),
-    }),
+    select: vi.fn().mockReturnValue(leaf),
     sort: vi.fn().mockReturnValue({
       select: vi.fn().mockReturnValue(leaf),
+      session: vi.fn().mockReturnValue(leaf),
       lean: vi.fn().mockResolvedValue(value),
     }),
+    session: vi.fn().mockReturnValue(leaf),
     lean: vi.fn().mockResolvedValue(value),
+  };
+}
+
+function buildActiveModulesSubscription(modules: Array<'DELIVERY' | 'PICKUP' | 'POS'> = ['DELIVERY', 'PICKUP']) {
+  return {
+    status: 'ACTIVE',
+    moduleEntitlements: modules.map((mod) => ({
+      module: mod,
+      status: 'ACTIVE',
+      source: 'PLATFORM_GRANTED',
+      effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+      expiresAt: null,
+      isComplimentary: false,
+      reason: null,
+    })),
   };
 }
 
@@ -396,6 +412,9 @@ describe('Phase 8.13.1 — Backend Route Guards, Tenant Isolation, and Audit His
   };
 
   it('allows legacy delivery-only employee on delivery routes and blocks /pickups/capabilities', async () => {
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      buildLeanChain(buildActiveModulesSubscription()) as never
+    );
     vi.spyOn(EmployeeProfileModel, 'findOne').mockReturnValue(
       buildLeanChain({
         _id: profileId,
@@ -417,6 +436,9 @@ describe('Phase 8.13.1 — Backend Route Guards, Tenant Isolation, and Audit His
   });
 
   it('returns PERMISSION_DENIED (not HOME_DELIVERY_PERMISSION_REQUIRED) when legacy delivery flag is disabled', async () => {
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      buildLeanChain(buildActiveModulesSubscription()) as never
+    );
     vi.spyOn(EmployeeProfileModel, 'findOne').mockReturnValue(
       buildLeanChain({
         _id: profileId,
@@ -435,6 +457,9 @@ describe('Phase 8.13.1 — Backend Route Guards, Tenant Isolation, and Audit His
   });
 
   it('allows STORE_PICKUP_ONLY employee on /pickups/capabilities scoped to own shop and blocks delivery routes', async () => {
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      buildLeanChain(buildActiveModulesSubscription()) as never
+    );
     const findOneSpy = vi
       .spyOn(EmployeeProfileModel, 'findOne')
       .mockReturnValue(
@@ -476,6 +501,9 @@ describe('Phase 8.13.1 — Backend Route Guards, Tenant Isolation, and Audit His
   });
 
   it('blocks pickup-only employee without canViewPickupQueue from /pickups/capabilities', async () => {
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      buildLeanChain(buildActiveModulesSubscription()) as never
+    );
     vi.spyOn(EmployeeProfileModel, 'findOne').mockReturnValue(
       buildLeanChain({
         _id: profileId,
@@ -498,6 +526,9 @@ describe('Phase 8.13.1 — Backend Route Guards, Tenant Isolation, and Audit His
   });
 
   it('allows dual-responsibility employee on both delivery and pickup foundation routes', async () => {
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      buildLeanChain(buildActiveModulesSubscription()) as never
+    );
     vi.spyOn(EmployeeProfileModel, 'findOne').mockReturnValue(
       buildLeanChain({
         _id: profileId,
@@ -528,6 +559,9 @@ describe('Phase 8.13.1 — Backend Route Guards, Tenant Isolation, and Audit His
   });
 
   it('allows authorized pickup-only employee to read non-financial product options without prices', async () => {
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      buildLeanChain(buildActiveModulesSubscription()) as never
+    );
     vi.spyOn(EmployeeProfileModel, 'findOne').mockReturnValue(
       buildLeanChain({
         _id: profileId,
@@ -587,6 +621,9 @@ describe('Phase 8.13.1 — Backend Route Guards, Tenant Isolation, and Audit His
   });
 
   it('audits responsibility transitions on updateEmployeePermissions and enforces cross-shop 404', async () => {
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      buildLeanChain(buildActiveModulesSubscription()) as never
+    );
     const actorUserId = new mongoose.Types.ObjectId();
     const saveMock = vi.fn().mockResolvedValue(undefined);
     const employeeDoc = {

@@ -1,5 +1,6 @@
 import {
   Component,
+  lazy,
   Suspense,
   type ErrorInfo,
   type ReactNode,
@@ -64,6 +65,27 @@ const EmployeeProfilePage = lazyNamed(
   () => import('../features/employee/EmployeeProfilePage'),
   'EmployeeProfilePage'
 );
+const CustomerHomePage = lazyNamed(
+  () => import('../features/customer/CustomerHomePage'),
+  'CustomerHomePage'
+);
+const CustomerMyMilkPage = lazyNamed(
+  () => import('../features/customer/CustomerMyMilkPage'),
+  'CustomerMyMilkPage'
+);
+const CustomerCalendarPage = lazyNamed(
+  () => import('../features/customer/CustomerCalendarPage'),
+  'CustomerCalendarPage'
+);
+const CustomerProfilePage = lazyNamed(
+  () => import('../features/customer/CustomerProfilePage'),
+  'CustomerProfilePage'
+);
+const CustomerBillsPage = lazy(() =>
+  import('../features/customer/CustomerBillsPage').then((m) => ({
+    default: m.CustomerBillsPage,
+  }))
+);
 const CustomerDetailPage = lazyNamed(
   () => import('../features/shop/CustomerDetailPage'),
   'CustomerDetailPage'
@@ -120,6 +142,10 @@ const OperationsCalendarPage = lazyNamed(
   () => import('../features/shop/OperationsCalendarPage'),
   'OperationsCalendarPage'
 );
+const PosFoundationPage = lazyNamed(
+  () => import('../features/pos/PosFoundationPage'),
+  'PosFoundationPage'
+);
 const ProductsPage = lazyNamed(
   () => import('../features/shop/ProductsPage'),
   'ProductsPage'
@@ -139,6 +165,10 @@ const ShopHolidaysPage = lazyNamed(
 const ShopMorePage = lazyNamed(
   () => import('../features/shop/ShopMorePage'),
   'ShopMorePage'
+);
+const ShopOperationsPage = lazyNamed(
+  () => import('../features/shop/ShopOperationsPage'),
+  'ShopOperationsPage'
 );
 const ShopOnboardingWizardPage = lazyNamed(
   () => import('../features/shop/ShopOnboardingWizardPage'),
@@ -165,6 +195,8 @@ function getHomePathForRole(role: UserRole): string {
       return '/shop';
     case 'DELIVERY_EMPLOYEE':
       return '/employee';
+    case 'CUSTOMER':
+      return '/customer';
   }
 }
 
@@ -265,7 +297,7 @@ class ChunkErrorBoundary extends Component<
 }
 
 export function AppRouter() {
-  const { user, employeePermissions, isLoading } = useAuth();
+  const { user, moduleEntitlements, employeePermissions, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -298,17 +330,43 @@ export function AppRouter() {
     );
   }
 
+  const shopCanHomeDelivery = moduleEntitlements
+    ? moduleEntitlements.canUseHomeDelivery ||
+      moduleEntitlements.expiredModules.includes('DELIVERY') ||
+      moduleEntitlements.revokedModules.includes('DELIVERY')
+    : true;
+  const shopCanStorePickup = moduleEntitlements
+    ? moduleEntitlements.canUseStorePickup ||
+      moduleEntitlements.expiredModules.includes('PICKUP') ||
+      moduleEntitlements.revokedModules.includes('PICKUP')
+    : true;
+  const shopCanPos = moduleEntitlements
+    ? moduleEntitlements.canUsePos ||
+      moduleEntitlements.expiredModules.includes('POS') ||
+      moduleEntitlements.revokedModules.includes('POS')
+    : true;
+  const shopCanSubscriptions = moduleEntitlements
+    ? shopCanHomeDelivery || shopCanStorePickup
+    : true;
+
   const canEmployeeHomeDelivery =
-    employeePermissions == null
+    (employeePermissions == null
       ? true
-      : employeePermissions.canHandleHomeDelivery !== false;
+      : employeePermissions.canHandleHomeDelivery !== false) &&
+    shopCanHomeDelivery;
   const canEmployeeStorePickup =
-    employeePermissions?.canHandleStorePickup === true;
+    employeePermissions?.canHandleStorePickup === true && shopCanStorePickup;
+  const canEmployeePosSales =
+    employeePermissions?.canHandlePosSales === true && shopCanPos;
+  const hasEmployeePosPermission =
+    employeePermissions?.canHandlePosSales === true;
   const defaultHome =
-    user.role === 'DELIVERY_EMPLOYEE' &&
-    !canEmployeeHomeDelivery &&
-    canEmployeeStorePickup
-      ? '/employee/pickups'
+    user.role === 'DELIVERY_EMPLOYEE' && !canEmployeeHomeDelivery
+      ? canEmployeeStorePickup
+        ? '/employee/pickups'
+        : canEmployeePosSales
+          ? '/employee/pos'
+          : '/employee/profile'
       : getHomePathForRole(user.role);
 
   return (
@@ -334,21 +392,33 @@ export function AppRouter() {
               <Route path="/shop/customers/:id" element={<CustomerDetailPage />} />
               <Route path="/shop/employees" element={<EmployeesListPage />} />
               <Route path="/shop/employees/:id" element={<EmployeeDetailPage />} />
-              <Route path="/shop/routes" element={<RoutesPage />} />
+              {shopCanHomeDelivery && (
+                <>
+                  <Route path="/shop/routes" element={<RoutesPage />} />
+                  <Route path="/shop/deliveries" element={<DeliveriesPage />} />
+                </>
+              )}
+              <Route path="/shop/operations" element={<ShopOperationsPage />} />
               <Route path="/shop/more" element={<ShopMorePage />} />
               <Route path="/shop/settings" element={<ShopSettingsPage />} />
               <Route path="/shop/subscription" element={<ShopSubscriptionPage />} />
               <Route path="/shop/products" element={<ProductsPage />} />
-              <Route
-                path="/shop/subscriptions"
-                element={<CustomerSubscriptionsOverviewPage />}
-              />
-              <Route
-                path="/shop/requirements"
-                element={<DailyRequirementsPage />}
-              />
-              <Route path="/shop/deliveries" element={<DeliveriesPage />} />
-              <Route path="/shop/pickups" element={<ShopPickupsPage />} />
+              {shopCanSubscriptions && (
+                <>
+                  <Route
+                    path="/shop/subscriptions"
+                    element={<CustomerSubscriptionsOverviewPage />}
+                  />
+                  <Route
+                    path="/shop/requirements"
+                    element={<DailyRequirementsPage />}
+                  />
+                </>
+              )}
+              {shopCanStorePickup && (
+                <Route path="/shop/pickups" element={<ShopPickupsPage />} />
+              )}
+              <Route path="/shop/pos" element={<PosFoundationPage mode="shop" />} />
               <Route
                 path="/shop/operations/calendar"
                 element={<OperationsCalendarPage />}
@@ -380,7 +450,23 @@ export function AppRouter() {
                   element={<EmployeePickupsPage />}
                 />
               )}
+              {(canEmployeePosSales || hasEmployeePosPermission) && (
+                <Route
+                  path="/employee/pos"
+                  element={<PosFoundationPage mode="employee" />}
+                />
+              )}
               <Route path="/employee/profile" element={<EmployeeProfilePage />} />
+            </>
+          )}
+
+          {user.role === 'CUSTOMER' && (
+            <>
+              <Route path="/customer" element={<CustomerHomePage />} />
+              <Route path="/customer/my-milk" element={<CustomerMyMilkPage />} />
+              <Route path="/customer/calendar" element={<CustomerCalendarPage />} />
+              <Route path="/customer/bills" element={<CustomerBillsPage />} />
+              <Route path="/customer/profile" element={<CustomerProfilePage />} />
             </>
           )}
 

@@ -218,14 +218,18 @@ describe('Phase 8.6 — PWA, Service Worker Security & Mobile UX', () => {
 
   it('5. verifies role-based mobile bottom navigation preserves tenant/permission boundaries and <= 5 ergonomic items', () => {
     const ownerMobile = getMobileBottomNavItemsForRole('SHOP_OWNER');
+    const ownerDesktop = getNavItemsForRole('SHOP_OWNER');
     expect(ownerMobile.length).toBe(5);
     expect(ownerMobile.map((i) => i.to)).toEqual([
       '/shop',
       '/shop/customers',
-      '/shop/employees',
       '/shop/deliveries',
+      '/shop/billing',
       '/shop/more',
     ]);
+    expect(ownerDesktop.map((i) => i.to)).toEqual(
+      ownerMobile.map((i) => i.to)
+    );
 
     const employeeMobile = getMobileBottomNavItemsForRole('DELIVERY_EMPLOYEE');
     expect(employeeMobile.length).toBe(3);

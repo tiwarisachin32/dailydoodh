@@ -92,10 +92,14 @@ export function lazyNamedWithRecovery<TModule, TKey extends keyof TModule>(
   loader: () => Promise<TModule>,
   exportName: TKey
 ) {
-  return lazy(async () => {
+  type TComponent =
+    TModule[TKey] extends ComponentType<infer TProps>
+      ? ComponentType<TProps>
+      : ComponentType<Record<string, never>>;
+  return lazy<TComponent>(async () => {
     const mod = await importWithChunkRecovery(loader);
     return {
-      default: mod[exportName] as unknown as ComponentType<Record<string, never>>,
+      default: mod[exportName] as unknown as TComponent,
     };
   });
 }

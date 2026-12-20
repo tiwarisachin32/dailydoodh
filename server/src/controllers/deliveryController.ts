@@ -32,6 +32,10 @@ import {
   listEmployeeDeliveries,
   listShopDeliveries,
 } from '../services/deliveryQueryService.ts';
+import {
+  buildModuleEntitlementError,
+  loadResolvedShopModuleEntitlements,
+} from '../services/moduleEntitlementService.ts';
 import { getIstBusinessDateString } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import { normalizeEmployeePermissions } from '../utils/permissions.ts';
@@ -515,10 +519,32 @@ export async function handleListEmployeeProductOptions(
     );
   }
 
+  const resolvedEntitlements =
+    req.moduleEntitlements ??
+    (await loadResolvedShopModuleEntitlements({
+      shopId: req.tenantShopId!,
+      subscriptionRecord: req.subscriptionRecord,
+      subscriptionState: req.subscriptionState,
+      shop: req.auth?.shop,
+    }));
+
+  const deliveryAllowed =
+    hasDeliveryProductAccess && resolvedEntitlements.modules.DELIVERY.entitled;
+  const pickupAllowed =
+    hasPickupProductAccess && resolvedEntitlements.modules.PICKUP.entitled;
+
+  if (!deliveryAllowed && !pickupAllowed) {
+    const modToReport = hasPickupProductAccess
+      ? resolvedEntitlements.modules.PICKUP
+      : resolvedEntitlements.modules.DELIVERY;
+    throw buildModuleEntitlementError(modToReport);
+  }
+
   // Strictly omit all pricing and rate-card fields for employees
   const products = await ProductModel.find({
     shopId: req.tenantShopId,
     status: PRODUCT_STATUS.ACTIVE,
+    availableForSubscriptions: { $ne: false },
   })
     .select(
       '_id productCode name category baseUnit displayUnit minimumQuantityBase quantityStepBase'

@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { env } from '../config/env.ts';
 import {
   CUSTOMER_STATUS,
   CUSTOMER_SUBSCRIPTION_STATUS,
@@ -13,6 +14,7 @@ import { EmployeeProfileModel } from '../models/EmployeeProfile.ts';
 import { ProductModel } from '../models/Product.ts';
 import { ShopModel } from '../models/Shop.ts';
 import { getEmployeeDeliverySummary } from '../services/deliveryQueryService.ts';
+import { loadResolvedShopModuleEntitlements } from '../services/moduleEntitlementService.ts';
 import { getEmployeeTodayPickupSummary } from '../services/pickupService.ts';
 import {
   getEmployeeOwnLeaves,
@@ -94,7 +96,9 @@ export async function getEmployeeDashboard(
 ): Promise<void> {
   const [shopDoc, profile] = await Promise.all([
     ShopModel.findById(req.tenantShopId)
-      .select('shopCode shopName city state timezone status allowEmployeePaymentCollection')
+      .select(
+        'shopCode shopName city state timezone status allowEmployeePaymentCollection storePickupSettings.enabled posSettings.enabled'
+      )
       .lean(),
     EmployeeProfileModel.findOne({
       userId: req.auth!.user._id,
@@ -106,7 +110,20 @@ export async function getEmployeeDashboard(
     throw new AppError(404, 'SHOP_NOT_FOUND', 'Associated shop not found.');
   }
 
-  const { allowEmployeePaymentCollection, ...shop } = shopDoc;
+  const moduleEntitlements =
+    req.moduleEntitlements ??
+    (await loadResolvedShopModuleEntitlements({
+      shopId: req.tenantShopId!,
+      subscriptionRecord: req.subscriptionRecord,
+      subscriptionState: req.subscriptionState,
+      shop: shopDoc,
+    }));
+
+  const { allowEmployeePaymentCollection, posSettings, storePickupSettings, ...shop } = shopDoc;
+  const shopPosEnabled = Boolean(posSettings?.enabled);
+  const posFeatureEnabled = env.enablePosSales;
+  const posEnabled = moduleEntitlements.modules.POS.operationalEnabled;
+  void storePickupSettings;
 
   const normalizedPermissions = profile
     ? normalizeEmployeePermissions(profile.permissions)
@@ -120,6 +137,15 @@ export async function getEmployeeDashboard(
   const canHandleStorePickup = Boolean(
     normalizedPermissions?.canHandleStorePickup
   );
+  const canHandlePosSales = Boolean(
+    normalizedPermissions?.canHandlePosSales
+  );
+  const deliveryEntitled = moduleEntitlements.modules.DELIVERY.entitled;
+  const pickupEntitled = moduleEntitlements.modules.PICKUP.entitled;
+  const posEntitled = moduleEntitlements.modules.POS.entitled;
+  const deliveryAccessAvailable = canHandleHomeDelivery && deliveryEntitled;
+  const pickupAccessAvailable = canHandleStorePickup && pickupEntitled;
+  const posAccessAvailable = canHandlePosSales && posEntitled;
 
   const emptyDeliverySummary = {
     date: getIstBusinessDateString(),
@@ -135,7 +161,7 @@ export async function getEmployeeDashboard(
     assignedPausedCustomerCount,
     todayDeliverySummary,
   ] =
-    profile && canHandleHomeDelivery
+    profile && deliveryAccessAvailable
       ? await Promise.all([
           profile.assignedRouteIds.length > 0
             ? DeliveryRouteModel.find({
@@ -184,13 +210,13 @@ export async function getEmployeeDashboard(
           .sort({ startDate: 1 })
           .select('startDate endDateInclusive applicableShift leaveType reason status')
           .lean(),
-        canHandleHomeDelivery
+        deliveryAccessAvailable
           ? getEmployeeTemporaryAssignments({
               shopId: req.tenantShopId!,
               actorUserId: req.auth!.user._id,
             })
           : Promise.resolve({ items: [] }),
-        canHandleStorePickup
+        pickupAccessAvailable
           ? getEmployeeTodayPickupSummary({
               shopId: req.tenantShopId!,
               actorUserId: req.auth!.user._id,
@@ -227,16 +253,36 @@ export async function getEmployeeDashboard(
     temporaryAssignmentsTodayCount,
     temporaryAssignmentsUpcoming,
     shop,
+    moduleEntitlements,
     operationsAvailable: Boolean(req.subscriptionState?.canMutateBusinessData),
-    deliveryAccessAvailable: canHandleHomeDelivery,
-    pickupAccessAvailable: canHandleStorePickup,
+    deliveryAccessAvailable,
+    pickupAccessAvailable,
+    posAccessAvailable,
+    posFeatureEnabled,
+    shopPosEnabled,
+    posEnabled,
     paymentCollectionAvailable: Boolean(
       allowEmployeePaymentCollection &&
         normalizedProfile?.permissions.canCollectPayment &&
         req.subscriptionState?.canMutateBusinessData
     ),
-    deliveryModuleStatus: canHandleHomeDelivery ? 'ACTIVE' : 'RESTRICTED',
-    pickupModuleStatus: canHandleStorePickup ? 'ACTIVE' : 'RESTRICTED',
+    deliveryModuleStatus: !deliveryEntitled
+      ? moduleEntitlements.modules.DELIVERY.entitlementStatus
+      : canHandleHomeDelivery
+        ? 'ACTIVE'
+        : 'RESTRICTED',
+    pickupModuleStatus: !pickupEntitled
+      ? moduleEntitlements.modules.PICKUP.entitlementStatus
+      : canHandleStorePickup
+        ? 'ACTIVE'
+        : 'RESTRICTED',
+    posModuleStatus: !posEntitled
+      ? moduleEntitlements.modules.POS.entitlementStatus
+      : !canHandlePosSales
+        ? 'RESTRICTED'
+        : posEnabled
+          ? 'ACTIVE'
+          : 'DISABLED_BY_GATE',
   });
 }
 

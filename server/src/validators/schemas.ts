@@ -6,9 +6,13 @@ import {
 } from '../services/whatsappShareService.ts';
 import {
   ADJUSTMENT_KINDS,
+  ALL_PLATFORM_MODULES,
   ALLOCATION_CREDIT_SOURCE_TYPES,
   ALLOCATION_TARGET_TYPES,
   CUSTOMER_DELIVERY_EXCEPTION_TYPES,
+  CUSTOMER_MILK_REQUEST_STATUS,
+  CUSTOMER_MILK_REQUEST_TYPES,
+  CUSTOMER_REQUEST_APPROVAL_MODES,
   CUSTOMER_STATUS,
   CUSTOMER_SUBSCRIPTION_STATUS,
   DELIVERY_EXCEPTION_REASONS,
@@ -32,12 +36,15 @@ import {
   MAX_DELIVERY_BULK_BATCH_SIZE,
   MAX_FINANCIAL_TRANSACTION_PAISE,
   MAX_PRODUCT_PRICE_PAISE,
+  MODULE_ENTITLEMENT_SOURCES,
+  MODULE_ENTITLEMENT_STATUS,
   OPENING_BALANCE_TYPES,
   OPERATIONAL_EXCEPTION_STATUS,
   PAYMENT_ALLOCATION_STRATEGIES,
   PAYMENT_METHODS,
   PAYMENT_STATUS,
   PICKUP_ITEM_STATUS,
+  PLATFORM_MODULES,
   PRODUCT_BASE_UNITS,
   PRODUCT_CATEGORIES,
   PRODUCT_DISPLAY_UNITS,
@@ -46,6 +53,7 @@ import {
   SAAS_PAYMENT_STATUS,
   SHOP_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
+  SUBSCRIPTION_DISCOUNT_TYPES,
   SUBSCRIPTION_FREQUENCIES,
   SUBSCRIPTION_PRICING_MODES,
   SUBSCRIPTION_STATUS,
@@ -121,6 +129,274 @@ export const updateUserPreferencesSchema = z
   })
   .strict();
 
+export const customerLoginSchema = z
+  .object({
+    shopCode: z
+      .string()
+      .trim()
+      .min(2, 'Enter your milk shop code')
+      .max(32, 'Shop code is too long'),
+    mobile: mobileSchema,
+    password: z.string().min(1, 'Password is required').max(128),
+  })
+  .strict();
+
+export const suspendCustomerPortalSchema = z
+  .object({
+    reason: z.string().trim().max(240).optional().nullable(),
+  })
+  .strict();
+
+export const customerPortalCalendarQuerySchema = z
+  .object({
+    month: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must be in YYYY-MM format')
+      .optional(),
+  })
+  .strict();
+
+const customerRequestedSubscriptionChangesSchema = z
+  .object({
+    quantityBase: z.number().int().positive().max(100000).nullable().optional(),
+    deliveryShift: z
+      .enum([
+        SUBSCRIPTION_DELIVERY_SHIFTS.MORNING,
+        SUBSCRIPTION_DELIVERY_SHIFTS.EVENING,
+      ])
+      .nullable()
+      .optional(),
+    frequency: z
+      .enum([
+        SUBSCRIPTION_FREQUENCIES.DAILY,
+        SUBSCRIPTION_FREQUENCIES.ALTERNATE_DAYS,
+        SUBSCRIPTION_FREQUENCIES.SELECTED_WEEKDAYS,
+        SUBSCRIPTION_FREQUENCIES.WEEKDAYS,
+        SUBSCRIPTION_FREQUENCIES.WEEKENDS,
+        SUBSCRIPTION_FREQUENCIES.EVERY_N_DAYS,
+      ])
+      .nullable()
+      .optional(),
+    selectedWeekdays: z.array(z.enum(WEEKDAYS)).max(7).optional(),
+    intervalDays: z.number().int().min(1).max(365).nullable().optional(),
+    status: z
+      .enum([
+        CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE,
+        CUSTOMER_SUBSCRIPTION_STATUS.PAUSED,
+        CUSTOMER_SUBSCRIPTION_STATUS.STOPPED,
+      ])
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+export const customerMilkRequestSubmitSchema = z
+  .object({
+    requestType: z.enum([
+      CUSTOMER_MILK_REQUEST_TYPES.SKIP_DELIVERY,
+      CUSTOMER_MILK_REQUEST_TYPES.QUANTITY_OVERRIDE,
+      CUSTOMER_MILK_REQUEST_TYPES.EXTRA_MILK,
+      CUSTOMER_MILK_REQUEST_TYPES.VACATION,
+      CUSTOMER_MILK_REQUEST_TYPES.VACATION_RESUME,
+      CUSTOMER_MILK_REQUEST_TYPES.SUBSCRIPTION_CHANGE,
+    ]),
+    customerSubscriptionId: objectIdSchema.nullable().optional(),
+    productId: objectIdSchema.nullable().optional(),
+    targetExceptionId: objectIdSchema.nullable().optional(),
+    startDate: businessDateSchema,
+    endDateInclusive: businessDateSchema.nullable().optional(),
+    applicableShift: z
+      .enum([
+        EXCEPTION_APPLICABLE_SHIFTS.ALL_SHIFTS,
+        EXCEPTION_APPLICABLE_SHIFTS.MORNING,
+        EXCEPTION_APPLICABLE_SHIFTS.EVENING,
+      ])
+      .optional(),
+    requestedQuantityBase: z
+      .number()
+      .int()
+      .positive()
+      .max(100000)
+      .nullable()
+      .optional(),
+    extraQuantityBase: z
+      .number()
+      .int()
+      .positive()
+      .max(100000)
+      .nullable()
+      .optional(),
+    requestedSubscriptionChanges: customerRequestedSubscriptionChangesSchema
+      .nullable()
+      .optional(),
+    reason: z.string().trim().max(240).nullable().optional(),
+    idempotencyKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .regex(/^[A-Za-z0-9_.:-]+$/, 'Invalid idempotency key format')
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+export const customerMilkRequestListQuerySchema = z
+  .object({
+    status: z
+      .enum([
+        'ALL',
+        CUSTOMER_MILK_REQUEST_STATUS.PENDING,
+        CUSTOMER_MILK_REQUEST_STATUS.APPROVED,
+        CUSTOMER_MILK_REQUEST_STATUS.REJECTED,
+        CUSTOMER_MILK_REQUEST_STATUS.CANCELLED,
+        CUSTOMER_MILK_REQUEST_STATUS.APPLIED,
+      ])
+      .optional()
+      .default('ALL'),
+    limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  })
+  .strict();
+
+const customerRequestApprovalModeEnum = z.enum([
+  CUSTOMER_REQUEST_APPROVAL_MODES.AUTO_BEFORE_CUTOFF,
+  CUSTOMER_REQUEST_APPROVAL_MODES.MANUAL,
+]);
+
+const hhMmTimeSchema = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:MM 24-hour format.');
+
+export const shopCustomerRequestsQuerySchema = z
+  .object({
+    status: z
+      .enum([
+        'ALL',
+        CUSTOMER_MILK_REQUEST_STATUS.PENDING,
+        CUSTOMER_MILK_REQUEST_STATUS.APPROVED,
+        CUSTOMER_MILK_REQUEST_STATUS.REJECTED,
+        CUSTOMER_MILK_REQUEST_STATUS.CANCELLED,
+        CUSTOMER_MILK_REQUEST_STATUS.APPLIED,
+      ])
+      .optional()
+      .default('ALL'),
+    requestType: z
+      .enum([
+        'ALL',
+        CUSTOMER_MILK_REQUEST_TYPES.SKIP_DELIVERY,
+        CUSTOMER_MILK_REQUEST_TYPES.QUANTITY_OVERRIDE,
+        CUSTOMER_MILK_REQUEST_TYPES.EXTRA_MILK,
+        CUSTOMER_MILK_REQUEST_TYPES.VACATION,
+        CUSTOMER_MILK_REQUEST_TYPES.VACATION_RESUME,
+        CUSTOMER_MILK_REQUEST_TYPES.SUBSCRIPTION_CHANGE,
+      ])
+      .optional()
+      .default('ALL'),
+    shift: z
+      .enum([
+        'ALL',
+        EXCEPTION_APPLICABLE_SHIFTS.MORNING,
+        EXCEPTION_APPLICABLE_SHIFTS.EVENING,
+        EXCEPTION_APPLICABLE_SHIFTS.ALL_SHIFTS,
+      ])
+      .optional()
+      .default('ALL'),
+    customerId: objectIdSchema.optional(),
+    page: z.coerce.number().int().min(1).max(1000).optional().default(1),
+    limit: z.coerce.number().int().min(1).max(100).optional().default(30),
+  })
+  .strict();
+
+export const approveCustomerMilkRequestSchema = z
+  .object({
+    note: z.string().trim().max(240).optional(),
+  })
+  .strict();
+
+export const rejectCustomerMilkRequestSchema = z
+  .object({
+    rejectionReason: z
+      .string()
+      .trim()
+      .min(1, 'Rejection reason is required.')
+      .max(240),
+  })
+  .strict();
+
+export const updateCustomerRequestPolicySchema = z
+  .object({
+    policyEnabled: z.boolean(),
+    approvalModes: z
+      .object({
+        SKIP_DELIVERY: customerRequestApprovalModeEnum,
+        TEMP_QTY_DECREASE: customerRequestApprovalModeEnum,
+        TEMP_QTY_INCREASE: customerRequestApprovalModeEnum,
+        EXTRA_MILK: customerRequestApprovalModeEnum,
+        VACATION: customerRequestApprovalModeEnum,
+        VACATION_RESUME: customerRequestApprovalModeEnum,
+        SUBSCRIPTION_CHANGE: customerRequestApprovalModeEnum,
+        FULFILMENT_CHANGE: customerRequestApprovalModeEnum,
+      })
+      .strict(),
+    morningCutoff: z
+      .object({
+        daysBefore: z.number().int().min(0).max(7),
+        timeHhMm: hhMmTimeSchema,
+      })
+      .strict(),
+    eveningCutoff: z
+      .object({
+        daysBefore: z.number().int().min(0).max(7),
+        timeHhMm: hhMmTimeSchema,
+      })
+      .strict(),
+    applyToPickupSchedules: z.boolean(),
+    allowOwnerLateApproval: z.boolean(),
+  })
+  .strict();
+
+const platformModuleEnum = z.enum([
+  PLATFORM_MODULES.DELIVERY,
+  PLATFORM_MODULES.PICKUP,
+  PLATFORM_MODULES.POS,
+]);
+
+const moduleDateInputSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => !Number.isNaN(Date.parse(val)),
+    'Must be a valid ISO date or YYYY-MM-DD date string'
+  );
+
+export const shopModuleGrantInputSchema = z
+  .object({
+    module: platformModuleEnum,
+    status: z
+      .enum([MODULE_ENTITLEMENT_STATUS.ACTIVE, MODULE_ENTITLEMENT_STATUS.REVOKED])
+      .optional(),
+    source: z
+      .enum([
+        MODULE_ENTITLEMENT_SOURCES.PLAN_INCLUDED,
+        MODULE_ENTITLEMENT_SOURCES.PLATFORM_GRANTED,
+        MODULE_ENTITLEMENT_SOURCES.COMPLIMENTARY,
+      ])
+      .optional(),
+    effectiveFrom: moduleDateInputSchema.optional(),
+    expiresAt: moduleDateInputSchema.nullable().optional(),
+    isComplimentary: z.boolean().optional(),
+    reason: z
+      .string()
+      .trim()
+      .max(300)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in reason.')
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
 export const createShopSchema = z
   .object({
     shopName: z.string().trim().min(2).max(140),
@@ -143,6 +419,16 @@ export const createShopSchema = z
       .or(z.literal('')),
     planId: objectIdSchema.optional(),
     initialPassword: z.string().min(8).max(128),
+    modules: z
+      .array(platformModuleEnum)
+      .min(1, 'Select at least one business module for the shop.')
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
+    moduleEntitlements: z
+      .array(shopModuleGrantInputSchema)
+      .min(1, 'Select at least one business module for the shop.')
+      .max(12)
+      .optional(),
   })
   .strict();
 
@@ -177,6 +463,49 @@ export const resetOwnerAccessSchema = z
   })
   .strict();
 
+const planModulePricingInputSchema = z
+  .object({
+    DELIVERY: z.number().int().min(0).max(10_000_000).nullable().optional(),
+    PICKUP: z.number().int().min(0).max(10_000_000).nullable().optional(),
+    POS: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  })
+  .strict();
+
+const planBundleDiscountInputSchema = z
+  .object({
+    combinationKey: z.string().trim().max(40).optional(),
+    modules: z
+      .array(platformModuleEnum)
+      .min(1, 'Select at least one module for a bundle rule.')
+      .max(ALL_PLATFORM_MODULES.length),
+    discountType: z.enum([
+      SUBSCRIPTION_DISCOUNT_TYPES.FIXED_PAISE,
+      SUBSCRIPTION_DISCOUNT_TYPES.PERCENT,
+    ]),
+    discountValue: z.number().int().min(0).max(10_000_000),
+    label: z
+      .string()
+      .trim()
+      .max(120)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in discount label.')
+      .nullable()
+      .optional(),
+    isActive: z.boolean().default(true),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (
+      val.discountType === SUBSCRIPTION_DISCOUNT_TYPES.PERCENT &&
+      val.discountValue > 100
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['discountValue'],
+        message: 'Percentage discount cannot exceed 100%.',
+      });
+    }
+  });
+
 export const createPlanSchema = z
   .object({
     planCode: z
@@ -195,6 +524,26 @@ export const createPlanSchema = z
     monthlyPricePaise: z.number().int().min(0).max(10_000_000),
     maxCustomers: z.number().int().min(1).max(1_000_000),
     maxEmployees: z.number().int().min(1).max(10_000),
+    includedModules: z
+      .array(platformModuleEnum)
+      .min(1, 'Plan must include at least one default module.')
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
+    availableModules: z
+      .array(platformModuleEnum)
+      .min(1, 'Plan must support at least one available module.')
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
+    modulePricing: planModulePricingInputSchema.optional(),
+    bundleDiscounts: z.array(planBundleDiscountInputSchema).max(21).optional(),
+    pricingEffectiveFrom: moduleDateInputSchema.nullable().optional(),
+    pricingChangeNote: z
+      .string()
+      .trim()
+      .max(240)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in pricing note.')
+      .nullable()
+      .optional(),
     features: z.array(z.string().trim().min(1).max(160)).max(20).default([]),
     isActive: z.boolean().default(true),
     sortOrder: z.number().int().min(0).max(999).default(10),
@@ -213,9 +562,52 @@ export const updatePlanSchema = z
     monthlyPricePaise: z.number().int().min(0).max(10_000_000).optional(),
     maxCustomers: z.number().int().min(1).max(1_000_000).optional(),
     maxEmployees: z.number().int().min(1).max(10_000).optional(),
+    includedModules: z
+      .array(platformModuleEnum)
+      .min(1, 'Plan must include at least one default module.')
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
+    availableModules: z
+      .array(platformModuleEnum)
+      .min(1, 'Plan must support at least one available module.')
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
+    modulePricing: planModulePricingInputSchema.optional(),
+    bundleDiscounts: z.array(planBundleDiscountInputSchema).max(21).optional(),
+    pricingEffectiveFrom: moduleDateInputSchema.nullable().optional(),
+    pricingChangeNote: z
+      .string()
+      .trim()
+      .max(240)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in pricing note.')
+      .nullable()
+      .optional(),
     features: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
     isActive: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(999).optional(),
+  })
+  .strict();
+
+export const updateShopModuleEntitlementsSchema = z
+  .object({
+    moduleEntitlements: z
+      .array(shopModuleGrantInputSchema)
+      .min(1, 'Select at least one business module.')
+      .max(12),
+    reason: z
+      .string()
+      .trim()
+      .max(300)
+      .refine((val) => !val || hasSafePlainText(val), 'Invalid characters in reason.')
+      .optional(),
+    confirmUnresolvedObligations: z.boolean().optional(),
+  })
+  .strict();
+
+export const checkModuleObligationsSchema = z
+  .object({
+    targetModules: z.array(platformModuleEnum).max(ALL_PLATFORM_MODULES.length),
+    moduleEntitlements: z.array(shopModuleGrantInputSchema).max(12).optional(),
   })
   .strict();
 
@@ -282,9 +674,58 @@ export const updatePlatformSettingsSchema = z
   })
   .strict();
 
+export const quoteShopSubscriptionSchema = z
+  .object({
+    planId: objectIdSchema.optional(),
+    selectedModules: z
+      .array(platformModuleEnum)
+      .min(1, 'Select at least one business module.')
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
+    billingMonths: z.number().int().min(1).max(12).default(1),
+  })
+  .strict();
+
+export const quoteAdminSubscriptionSchema = z
+  .object({
+    planId: objectIdSchema,
+    shopId: objectIdSchema.optional(),
+    selectedModules: z
+      .array(platformModuleEnum)
+      .min(1, 'Select at least one business module.')
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
+    billingMonths: z.number().int().min(1).max(12).default(1),
+    complimentaryModules: z
+      .array(
+        z
+          .object({
+            module: platformModuleEnum,
+            isComplimentary: z.boolean().optional().default(true),
+            reason: z.string().trim().max(240).nullable().optional(),
+            status: z
+              .enum([
+                MODULE_ENTITLEMENT_STATUS.ACTIVE,
+                MODULE_ENTITLEMENT_STATUS.REVOKED,
+              ])
+              .optional(),
+          })
+          .strict()
+      )
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
+    asOfDate: moduleDateInputSchema.optional(),
+  })
+  .strict();
+
 export const submitShopSubscriptionPaymentSchema = z
   .object({
     planId: objectIdSchema.optional(),
+    selectedModules: z
+      .array(platformModuleEnum)
+      .min(1, 'Select at least one business module.')
+      .max(ALL_PLATFORM_MODULES.length)
+      .optional(),
     billingMonths: z.number().int().min(1).max(12).default(1),
     utrReference: z
       .string()
@@ -309,6 +750,9 @@ export const submitShopSubscriptionPaymentSchema = z
       .max(120)
       .regex(/^[A-Za-z0-9_.:-]+$/, 'Invalid idempotency key.')
       .optional(),
+    quotationToken: z.string().trim().min(10).max(2048).optional(),
+    expectedPricingVersion: z.number().int().min(1).optional(),
+    expectedTotalPaise: z.number().int().min(0).max(1_000_000_000).optional(),
   })
   .strict();
 
@@ -453,6 +897,74 @@ export const updateShopProfileSchema = z
       .nullable()
       .optional()
       .or(z.literal('')),
+    posSettings: z
+      .object({
+        enabled: z.boolean().optional(),
+        allowDiscounts: z.boolean().optional(),
+        maxDiscountPercent: z.coerce.number().min(0).max(100).optional(),
+        allowRegisteredCustomerAssociation: z.boolean().optional(),
+        allowWalkInCredit: z.boolean().optional(),
+        defaultReceiptPrefix: z
+          .string()
+          .trim()
+          .min(2)
+          .max(12)
+          .regex(
+            /^[A-Za-z0-9_-]+$/,
+            'POS receipt prefix may only contain letters, numbers, - and _'
+          )
+          .optional(),
+        posNotes: z
+          .string()
+          .trim()
+          .max(300)
+          .refine(
+            (val) => !val || (!val.includes('<') && !val.includes('>')),
+            'HTML tags and angle brackets are not allowed.'
+          )
+          .nullable()
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    storePickupSettings: z
+      .object({
+        enabled: z.boolean().optional(),
+        morningPickupEnabled: z.boolean().optional(),
+        eveningPickupEnabled: z.boolean().optional(),
+        morningPickupWindow: z
+          .string()
+          .trim()
+          .max(60)
+          .refine(
+            (val) => !val || (!val.includes('<') && !val.includes('>')),
+            'HTML tags and angle brackets are not allowed.'
+          )
+          .nullable()
+          .optional(),
+        eveningPickupWindow: z
+          .string()
+          .trim()
+          .max(60)
+          .refine(
+            (val) => !val || (!val.includes('<') && !val.includes('>')),
+            'HTML tags and angle brackets are not allowed.'
+          )
+          .nullable()
+          .optional(),
+        pickupInstructions: z
+          .string()
+          .trim()
+          .max(300)
+          .refine(
+            (val) => !val || (!val.includes('<') && !val.includes('>')),
+            'HTML tags and angle brackets are not allowed.'
+          )
+          .nullable()
+          .optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -500,7 +1012,11 @@ export const shopListQuerySchema = z
 const employeeResponsibilityEnum = z.enum([
   'HOME_DELIVERY_ONLY',
   'STORE_PICKUP_ONLY',
+  'POS_ONLY',
   'HOME_DELIVERY_AND_STORE_PICKUP',
+  'HOME_DELIVERY_AND_POS',
+  'STORE_PICKUP_AND_POS',
+  'ALL_OPERATIONS',
 ]);
 
 const employeePermissionsPatchSchema = z
@@ -522,6 +1038,71 @@ const employeePermissionsPatchSchema = z
     canAdjustPickupQuantity: z.boolean().optional(),
     canAddExtraPickupItems: z.boolean().optional(),
     canMarkPickupNotCollected: z.boolean().optional(),
+    canHandlePosSales: z.boolean().optional(),
+    canViewPosCatalog: z.boolean().optional(),
+    canCreatePosSale: z.boolean().optional(),
+    canApplyPosDiscount: z.boolean().optional(),
+    canCancelPosSale: z.boolean().optional(),
+    canRefundPosSale: z.boolean().optional(),
+    canAccessPosReceipts: z.boolean().optional(),
+  })
+  .strict();
+
+export const posCatalogQuerySchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    category: z
+      .enum([
+        'ALL',
+        'MILK',
+        'CURD',
+        'PANEER',
+        'GHEE',
+        'BUTTERMILK',
+        'OTHER',
+      ])
+      .optional(),
+    selectableOnly: z.enum(['true', 'false']).optional(),
+  })
+  .strict();
+
+export const posCustomersQuerySchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+
+export const posBillingPreviewSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            productId: objectIdSchema,
+            quantityBase: z.number().int().min(1).max(1_000_000),
+            expectedUnitPricePaise: z
+              .number()
+              .int()
+              .min(0)
+              .max(MAX_PRODUCT_PRICE_PAISE)
+              .optional(),
+            expectedPriceRecordId: z.string().trim().max(64).optional(),
+          })
+          .strict()
+      )
+      .min(1, 'Select at least one product for billing preview.')
+      .max(50, 'Maximum 50 items per POS billing preview.'),
+    customerMode: z.enum(['WALK_IN', 'REGISTERED']).default('WALK_IN'),
+    customerId: objectIdSchema.nullable().optional(),
+    walkInLabel: z.string().trim().max(80).nullable().optional(),
+    discount: z
+      .object({
+        mode: z.enum(['NONE', 'FIXED_PAISE', 'PERCENT']).default('NONE'),
+        value: z.number().finite().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -548,7 +1129,11 @@ export const employeeListQuerySchema = z
         'ALL',
         'HOME_DELIVERY_ONLY',
         'STORE_PICKUP_ONLY',
+        'POS_ONLY',
         'HOME_DELIVERY_AND_STORE_PICKUP',
+        'HOME_DELIVERY_AND_POS',
+        'STORE_PICKUP_AND_POS',
+        'ALL_OPERATIONS',
       ])
       .optional(),
     page: z.coerce.number().int().min(1).max(1000).default(1),
@@ -925,6 +1510,9 @@ export const productListQuerySchema = z
       ])
       .optional(),
     status: z.enum(['ALL', PRODUCT_STATUS.ACTIVE, PRODUCT_STATUS.INACTIVE]).optional(),
+    salesChannel: z
+      .enum(['ALL', 'SHARED', 'SUBSCRIPTION_ONLY', 'POS_ONLY'])
+      .optional(),
     page: z.coerce.number().int().min(1).max(1000).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })
@@ -939,11 +1527,25 @@ export const createProductSchema = z
     displayUnit: productDisplayUnitEnum,
     minimumQuantityBase: z.number().int().min(1).max(1_000_000),
     quantityStepBase: z.number().int().min(1).max(1_000_000),
+    availableForSubscriptions: z.boolean().optional(),
+    availableForPos: z.boolean().optional(),
     initialPricePaise: z.number().int().min(1).max(MAX_PRODUCT_PRICE_PAISE).optional(),
     initialPriceEffectiveFromDate: businessDateSchema.optional(),
     initialPriceReason: z.string().trim().max(240).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      !(
+        data.availableForSubscriptions === false &&
+        data.availableForPos === false
+      ),
+    {
+      message:
+        'Product must be available for at least subscriptions or walk-in POS sales.',
+      path: ['availableForPos'],
+    }
+  );
 
 export const updateProductSchema = z
   .object({
@@ -954,10 +1556,24 @@ export const updateProductSchema = z
     displayUnit: productDisplayUnitEnum.optional(),
     minimumQuantityBase: z.number().int().min(1).max(1_000_000).optional(),
     quantityStepBase: z.number().int().min(1).max(1_000_000).optional(),
+    availableForSubscriptions: z.boolean().optional(),
+    availableForPos: z.boolean().optional(),
     expectedVersion: z.number().int().min(1).optional(),
     changeReason: z.string().trim().max(240).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      !(
+        data.availableForSubscriptions === false &&
+        data.availableForPos === false
+      ),
+    {
+      message:
+        'Product must be available for at least subscriptions or walk-in POS sales.',
+      path: ['availableForPos'],
+    }
+  );
 
 export const updateProductStatusSchema = z
   .object({
@@ -1035,6 +1651,53 @@ export const subscriptionOverviewQuerySchema = z
   })
   .strict();
 
+const hybridFulfilmentScheduleSchema = z
+  .object({
+    defaultMode: z.enum([
+      FULFILMENT_MODES.HOME_DELIVERY,
+      FULFILMENT_MODES.STORE_PICKUP,
+    ]),
+    shiftDefaults: z
+      .object({
+        MORNING: z
+          .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+          .optional(),
+        EVENING: z
+          .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    weekdayModes: z
+      .partialRecord(
+        weekdayEnum,
+        z.enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
+      )
+      .optional(),
+    weekdayShiftModes: z
+      .partialRecord(
+        weekdayEnum,
+        z
+          .object({
+            MORNING: z
+              .enum([
+                FULFILMENT_MODES.HOME_DELIVERY,
+                FULFILMENT_MODES.STORE_PICKUP,
+              ])
+              .optional(),
+            EVENING: z
+              .enum([
+                FULFILMENT_MODES.HOME_DELIVERY,
+                FULFILMENT_MODES.STORE_PICKUP,
+              ])
+              .optional(),
+          })
+          .strict()
+      )
+      .optional(),
+  })
+  .strict();
+
 export const createCustomerSubscriptionSchema = z
   .object({
     productId: objectIdSchema,
@@ -1051,54 +1714,7 @@ export const createCustomerSubscriptionSchema = z
         SUBSCRIPTION_FULFILMENT_MODES.HYBRID,
       ])
       .optional(),
-    hybridFulfilmentSchedule: z
-      .object({
-        defaultMode: z.enum([
-          FULFILMENT_MODES.HOME_DELIVERY,
-          FULFILMENT_MODES.STORE_PICKUP,
-        ]),
-        shiftDefaults: z
-          .object({
-            MORNING: z
-              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
-              .optional(),
-            EVENING: z
-              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
-              .optional(),
-          })
-          .strict()
-          .optional(),
-        weekdayModes: z
-          .partialRecord(
-            weekdayEnum,
-            z.enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
-          )
-          .optional(),
-        weekdayShiftModes: z
-          .partialRecord(
-            weekdayEnum,
-            z
-              .object({
-                MORNING: z
-                  .enum([
-                    FULFILMENT_MODES.HOME_DELIVERY,
-                    FULFILMENT_MODES.STORE_PICKUP,
-                  ])
-                  .optional(),
-                EVENING: z
-                  .enum([
-                    FULFILMENT_MODES.HOME_DELIVERY,
-                    FULFILMENT_MODES.STORE_PICKUP,
-                  ])
-                  .optional(),
-              })
-              .strict()
-          )
-          .optional(),
-      })
-      .strict()
-      .nullable()
-      .optional(),
+    hybridFulfilmentSchedule: hybridFulfilmentScheduleSchema.nullable().optional(),
     pricingMode: subscriptionPricingModeEnum.default(
       SUBSCRIPTION_PRICING_MODES.STANDARD_RATE
     ),
@@ -1113,6 +1729,69 @@ export const createCustomerSubscriptionSchema = z
     endDateExclusive: businessDateSchema.nullable().optional().or(z.literal('')),
     notes: z.string().trim().max(500).nullable().optional(),
     changeReason: z.string().trim().max(240).optional(),
+  })
+  .strict();
+
+const onboardingSubscriptionItemSchema = z
+  .object({
+    productId: objectIdSchema,
+    quantityBase: z.number().int().min(1).max(1_000_000),
+    frequency: subscriptionFrequencyEnum.default(SUBSCRIPTION_FREQUENCIES.DAILY),
+    selectedWeekdays: z.array(weekdayEnum).max(7).optional(),
+    intervalDays: z.number().int().min(2).max(90).nullable().optional(),
+    recurrenceAnchorDate: businessDateSchema.optional(),
+    shift: z
+      .enum([
+        DELIVERY_SHIFTS.MORNING,
+        DELIVERY_SHIFTS.EVENING,
+        DELIVERY_SHIFTS.BOTH,
+      ])
+      .optional(),
+    deliveryShift: subscriptionShiftEnum.optional(),
+    fulfilmentMode: z
+      .enum([
+        SUBSCRIPTION_FULFILMENT_MODES.HOME_DELIVERY,
+        SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP,
+        SUBSCRIPTION_FULFILMENT_MODES.HYBRID,
+      ])
+      .optional(),
+    hybridFulfilmentSchedule: hybridFulfilmentScheduleSchema.nullable().optional(),
+    pricingMode: subscriptionPricingModeEnum.default(
+      SUBSCRIPTION_PRICING_MODES.STANDARD_RATE
+    ),
+    fixedPricePaise: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PRODUCT_PRICE_PAISE)
+      .nullable()
+      .optional(),
+    startDate: businessDateSchema.optional(),
+    endDateExclusive: businessDateSchema.nullable().optional().or(z.literal('')),
+    notes: z.string().trim().max(500).nullable().optional(),
+    changeReason: z.string().trim().max(240).optional(),
+  })
+  .strict();
+
+export const onboardCustomerSchema = createCustomerSchema
+  .extend({
+    preferredShift: z
+      .enum([
+        DELIVERY_SHIFTS.MORNING,
+        DELIVERY_SHIFTS.EVENING,
+        DELIVERY_SHIFTS.BOTH,
+      ])
+      .optional(),
+    idempotencyKey: z.string().trim().min(4).max(120).optional(),
+    subscription: onboardingSubscriptionItemSchema.nullable().optional(),
+    additionalSubscriptions: z
+      .array(onboardingSubscriptionItemSchema)
+      .max(10)
+      .optional(),
+    subscriptions: z
+      .array(onboardingSubscriptionItemSchema)
+      .max(10)
+      .optional(),
   })
   .strict();
 
@@ -1133,54 +1812,7 @@ export const updateCustomerSubscriptionSchema = z
         SUBSCRIPTION_FULFILMENT_MODES.HYBRID,
       ])
       .optional(),
-    hybridFulfilmentSchedule: z
-      .object({
-        defaultMode: z.enum([
-          FULFILMENT_MODES.HOME_DELIVERY,
-          FULFILMENT_MODES.STORE_PICKUP,
-        ]),
-        shiftDefaults: z
-          .object({
-            MORNING: z
-              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
-              .optional(),
-            EVENING: z
-              .enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
-              .optional(),
-          })
-          .strict()
-          .optional(),
-        weekdayModes: z
-          .partialRecord(
-            weekdayEnum,
-            z.enum([FULFILMENT_MODES.HOME_DELIVERY, FULFILMENT_MODES.STORE_PICKUP])
-          )
-          .optional(),
-        weekdayShiftModes: z
-          .partialRecord(
-            weekdayEnum,
-            z
-              .object({
-                MORNING: z
-                  .enum([
-                    FULFILMENT_MODES.HOME_DELIVERY,
-                    FULFILMENT_MODES.STORE_PICKUP,
-                  ])
-                  .optional(),
-                EVENING: z
-                  .enum([
-                    FULFILMENT_MODES.HOME_DELIVERY,
-                    FULFILMENT_MODES.STORE_PICKUP,
-                  ])
-                  .optional(),
-              })
-              .strict()
-          )
-          .optional(),
-      })
-      .strict()
-      .nullable()
-      .optional(),
+    hybridFulfilmentSchedule: hybridFulfilmentScheduleSchema.nullable().optional(),
     pricingMode: subscriptionPricingModeEnum.optional(),
     fixedPricePaise: z
       .number()
@@ -1281,6 +1913,7 @@ export const shopDeliveriesQuerySchema = z
     status: z
       .enum([
         'ALL',
+        'COMPLETED',
         DELIVERY_STOP_STATUS.PENDING,
         DELIVERY_STOP_STATUS.PARTIALLY_COMPLETED,
         DELIVERY_STOP_STATUS.DELIVERED,
@@ -2518,6 +3151,7 @@ export const adminStorageQuerySchema = z
 const pickupShiftFilterEnum = z.enum(['ALL', 'MORNING', 'EVENING']);
 const pickupStatusFilterEnum = z.enum([
   'ALL',
+  'COMPLETED',
   PICKUP_ITEM_STATUS.PENDING,
   PICKUP_ITEM_STATUS.COLLECTED,
   PICKUP_ITEM_STATUS.PARTIALLY_COLLECTED,
@@ -2685,6 +3319,37 @@ export const switchOccurrenceFulfilmentSchema = z
     expectedVersion: z.number().int().min(1).optional(),
     operationId: operationIdSchema.optional(),
     idempotencyKey: operationIdSchema.optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Phase 8.15.5: Customer Portal Bills, Invoices, Payments & Statements
+// ---------------------------------------------------------------------------
+export const customerBillsPaginationQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(1000).optional(),
+    limit: z.coerce.number().int().min(1).max(50).optional(),
+  })
+  .strict();
+
+export const customerBillsStatementQuerySchema = z
+  .object({
+    fromDate: businessDateSchema.optional(),
+    toDate: businessDateSchema.optional(),
+  })
+  .strict();
+
+export const customerBillsPdfQuerySchema = z
+  .object({
+    download: z.enum(['0', '1', 'true', 'false']).optional(),
+  })
+  .strict();
+
+export const customerBillsStatementPdfQuerySchema = z
+  .object({
+    fromDate: businessDateSchema.optional(),
+    toDate: businessDateSchema.optional(),
+    download: z.enum(['0', '1', 'true', 'false']).optional(),
   })
   .strict();
 

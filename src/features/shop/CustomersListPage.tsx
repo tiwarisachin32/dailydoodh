@@ -40,6 +40,7 @@ import { CustomerCsvImportModal } from './CustomerCsvImportModal';
 import { CustomerDeactivateModal } from './CustomerDeactivateModal';
 import { CustomerFormModal } from './CustomerFormModal';
 import { CustomerReactivateModal } from './CustomerReactivateModal';
+import { CustomerRequestsPanel } from './CustomerRequestsPanel';
 
 const STATUS_VALUES: Array<'ALL' | CustomerStatus> = [
   'ALL',
@@ -54,6 +55,18 @@ export function CustomersListPage() {
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: 'customers' | 'requests' =
+    searchParams.get('tab') === 'requests' ? 'requests' : 'customers';
+
+  const setActiveTab = (tab: 'customers' | 'requests') => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'requests') {
+      next.set('tab', 'requests');
+    } else {
+      next.delete('tab');
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -326,6 +339,40 @@ export function CustomersListPage() {
   return (
     <AppShell title={t('shop:customers.list.title')}>
       <div className="space-y-5">
+        {/* Top segmented tabs: Customers | Customer Requests */}
+        <div
+          className="inline-flex rounded-2xl border border-slate-200 bg-white p-1 gap-1"
+          role="tablist"
+          aria-label={t('shop:customers.list.title')}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'customers'}
+            onClick={() => setActiveTab('customers')}
+            className={`min-h-[40px] rounded-xl px-4 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'customers'
+                ? 'bg-teal-700 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            {t('shop:customerRequests.tabCustomers')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'requests'}
+            onClick={() => setActiveTab('requests')}
+            className={`min-h-[40px] rounded-xl px-4 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'requests'
+                ? 'bg-teal-700 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            {t('shop:customerRequests.tabRequests')}
+          </button>
+        </div>
+
         {isReadOnly && (
           <div
             className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 flex items-start gap-2.5"
@@ -345,6 +392,10 @@ export function CustomersListPage() {
           </div>
         )}
 
+        {activeTab === 'requests' ? (
+          <CustomerRequestsPanel isReadOnly={isReadOnly} />
+        ) : (
+        <>
         {/* Top Header + Actions + Capacity */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1010,6 +1061,8 @@ export function CustomersListPage() {
               </div>
             )}
           </>
+        )}
+        </>
         )}
       </div>
 

@@ -16,6 +16,7 @@ const settingsHi = {
     upiDetails: 'UPI विवरण (आगामी मासिक रसीदों के लिए)',
     timingsShifts: 'समय और डिलीवरी शिफ्ट',
     billingFinance: 'बिलिंग, चालान और वित्त सेटिंग्स',
+    posSettings: 'वॉक-इन बिक्री और POS सेटिंग्स',
   },
   fields: {
     shopName: 'दुकान का नाम',
@@ -66,6 +67,25 @@ const settingsHi = {
     invoiceFooterNote: 'मासिक बिल फ़ुटर नोट',
     invoiceFooterNotePlaceholder:
       'उदा., आपके सहयोग के लिए धन्यवाद। कृपया 7 तारीख तक भुगतान करें।',
+    openPosOverview: 'POS सारांश खोलें',
+    posGatePausedNote:
+      'प्लेटफ़ॉर्म वॉक-इन POS रोलआउट अभी रुका हुआ है। अभी नियम सहेजने से आपकी दुकान की तैयारी हो जाती है और काउंटर चेकआउट अभी सक्रिय नहीं होता।',
+    posEnabled: 'इस दुकान के लिए वॉक-इन POS बिक्री सक्षम करें',
+    posAllowDiscounts: 'काउंटर छूट की अनुमति दें (अधिकृत स्टाफ के लिए)',
+    posAllowCustomerAssociation:
+      'वॉक-इन बिक्री को पंजीकृत ग्राहकों से जोड़ने की अनुमति दें (वैकल्पिक)',
+    posAllowWalkInCredit: 'वॉक-इन उधार / खाता बिक्री की अनुमति दें',
+    posReceiptPrefix: 'POS रसीद उपसर्ग (Prefix)',
+    posMaxDiscountPercent: 'अधिकतम काउंटर छूट (%)',
+    posNotes: 'POS काउंटर नोट्स (वैकल्पिक)',
+    posNotesPlaceholder:
+      'काउंटर स्टाफ के लिए वैकल्पिक नोट (जैसे नकद/UPI काउंटर नियम)',
+  },
+  posValidation: {
+    invalidPrefix:
+      'POS रसीद उपसर्ग 2–12 अक्षर, अंक, अंडरस्कोर या हाइफ़न का होना चाहिए।',
+    invalidMaxDiscount: 'अधिकतम POS छूट 0% से 100% के बीच होनी चाहिए।',
+    unsafeNotes: 'POS काउंटर नोट्स में कोण कोष्ठक (< या >) नहीं हो सकते।',
   },
   meta: {
     timezone: 'समय क्षेत्र',
@@ -283,6 +303,12 @@ const settingsHi = {
           'अवधि सारांश और अंतिम शेष के साथ तिथि-सीमा खाता विवरण PDF साझा करते समय उपयोग होता है।',
       },
     },
+  },
+  modules: {
+    posNotEntitledTitle: 'वॉक-इन POS प्लेटफ़ॉर्म अधिकार: {{status}}',
+    posNotEntitledBody:
+      'काउंटर संचालन सक्रिय होने से पहले DailyDoodh प्लेटफ़ॉर्म एडमिन द्वारा आपकी दुकान के लिए वॉक-इन POS सक्षम करना आवश्यक है। आप सदस्यता और प्लान पृष्ठ पर अपने अधिकार देख सकते हैं।',
+    viewModuleAccessLink: 'सदस्यता और मॉड्यूल देखें →',
   },
 } as const;
 

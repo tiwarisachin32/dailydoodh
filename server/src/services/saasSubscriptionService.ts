@@ -1,13 +1,17 @@
 import type { Types } from 'mongoose';
 import {
+  ALL_PLATFORM_MODULES,
   DEFAULT_GRACE_PERIOD_DAYS,
   DEFAULT_TIMEZONE,
+  MODULE_ENTITLEMENT_SOURCES,
+  MODULE_ENTITLEMENT_STATUS,
   SAAS_PAYMENT_REQUEST_TYPE,
   SAAS_PAYMENT_STATUS,
   SHOP_STATUS,
   SUBSCRIPTION_HISTORY_EVENT_TYPES,
   SUBSCRIPTION_STATUS,
   USER_ROLES,
+  type PlatformModule,
   type SaasPaymentRequestType,
   type ShopStatus,
 } from '../constants/domain.ts';
@@ -16,11 +20,15 @@ import {
   PlatformSettingsModel,
   type IPlatformSettings,
 } from '../models/PlatformSettings.ts';
-import { SaaSSubscriptionPaymentModel } from '../models/SaaSSubscriptionPayment.ts';
+import {
+  SaaSSubscriptionPaymentModel,
+  type ISaasPaymentPricingQuoteSnapshot,
+} from '../models/SaaSSubscriptionPayment.ts';
 import { ShopModel } from '../models/Shop.ts';
 import { ShopSubscriptionHistoryModel } from '../models/ShopSubscriptionHistory.ts';
 import {
   ShopSubscriptionModel,
+  type IShopModuleEntitlement,
   type IShopSubscription,
 } from '../models/ShopSubscription.ts';
 import {
@@ -32,7 +40,19 @@ import {
 import { AppError } from '../utils/errors.ts';
 import { recordAuditLog } from './auditService.ts';
 import type { ShopEntitlementSummary } from './entitlementService.ts';
+import {
+  resolvePlanModules,
+  resolveShopModuleEntitlements,
+} from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
+import {
+  buildShopSubscriptionPricingSnapshot,
+  calculateModuleSubscriptionQuote,
+  canonicalizeModules,
+  resolvePlanPricingSchedule,
+  verifyQuotationTokenOrThrow,
+  type ComplimentaryModulePreviewInput,
+} from './subscriptionPricingService.ts';
 import {
   deriveEffectiveSubscriptionState,
   type DerivedSubscriptionState,
@@ -177,12 +197,16 @@ export async function getShopSubscriptionBundle(input: {
   usage: ShopEntitlementSummary;
 }) {
   const [
+    shop,
     subscription,
     activePlans,
     settings,
     paymentHistory,
     subscriptionHistory,
   ] = await Promise.all([
+    ShopModel.findById(input.shopId)
+      .select('timezone storePickupSettings posSettings')
+      .lean(),
     ShopSubscriptionModel.findOne({ shopId: input.shopId })
       .populate('planId')
       .lean(),
@@ -221,16 +245,75 @@ export async function getShopSubscriptionBundle(input: {
       }
     : null;
 
+  const moduleEntitlements = resolveShopModuleEntitlements({
+    shop,
+    subscription: normalizedSubscription,
+    subscriptionState: input.subscriptionState,
+  });
+
+  const shopTimezone = shop?.timezone || DEFAULT_TIMEZONE;
+  const activeModulesForShop =
+    moduleEntitlements.activeModules.length > 0
+      ? moduleEntitlements.activeModules
+      : (['DELIVERY'] as PlatformModule[]);
+
+  const currentPricingBreakdown = currentPlanDoc
+    ? calculateModuleSubscriptionQuote({
+        plan: currentPlanDoc,
+        selectedModules: activeModulesForShop,
+        billingMonths: 1,
+        existingSubscription: normalizedSubscription,
+        shopId: input.shopId,
+        timezone: shopTimezone,
+        enforcePlanAvailability: false,
+      })
+    : null;
+
   const availablePlans = planList.map((plan) => {
-    const computed = computePlanOptionForShop({
-      subscription: normalizedSubscription,
-      targetPlan: plan,
+    const planModules = resolvePlanModules(plan);
+    const pricingSchedule = resolvePlanPricingSchedule(plan);
+
+    // Pick valid selection on this target plan for card estimate
+    const compatibleActiveModules = activeModulesForShop.filter(
+      (mod) =>
+        planModules.availableModules.includes(mod) ||
+        moduleEntitlements.modules[mod]?.isComplimentary
+    );
+    const targetSelection =
+      compatibleActiveModules.length > 0
+        ? compatibleActiveModules
+        : planModules.includedModules;
+
+    const previewQuote = calculateModuleSubscriptionQuote({
+      plan,
+      selectedModules: targetSelection,
+      billingMonths: 1,
+      existingSubscription: normalizedSubscription,
+      shopId: input.shopId,
+      timezone: shopTimezone,
+      enforcePlanAvailability: false,
     });
+
     return {
       ...plan,
-      effectiveMonthlyPricePaise: computed.effectiveMonthlyPricePaise,
-      requestType: computed.requestType,
-      isCurrentPlan: computed.isCurrentPlan,
+      includedModules: planModules.includedModules,
+      availableModules: planModules.availableModules,
+      pricingSchedule: {
+        pricingVersion: pricingSchedule.pricingVersion,
+        effectiveFrom: pricingSchedule.effectiveFrom
+          ? pricingSchedule.effectiveFrom.toISOString()
+          : null,
+        monthlyPricePaise: pricingSchedule.monthlyPricePaise,
+        modulePricing: pricingSchedule.modulePricing,
+        bundleDiscounts: pricingSchedule.bundleDiscounts,
+        upcomingRevision: pricingSchedule.upcomingRevision,
+      },
+      effectiveMonthlyPricePaise: previewQuote.netMonthlyPaise,
+      isLegacyRatePreserved: previewQuote.isLegacyRatePreserved,
+      requestType: previewQuote.requestType,
+      isCurrentPlan:
+        Boolean(normalizedSubscription) &&
+        String(normalizedSubscription!.planId) === String(plan._id),
       wouldExceedCustomers:
         input.usage.activeOrPausedCustomers > plan.maxCustomers,
       wouldExceedEmployees: input.usage.activeEmployees > plan.maxEmployees,
@@ -242,6 +325,8 @@ export async function getShopSubscriptionBundle(input: {
   return {
     subscription,
     subscriptionState: input.subscriptionState,
+    moduleEntitlements,
+    currentPricingBreakdown,
     usage: input.usage,
     availablePlans,
     platformUpi,
@@ -254,17 +339,118 @@ export async function getShopSubscriptionBundle(input: {
   };
 }
 
+export async function quoteShopSubscription(input: {
+  shopId: Types.ObjectId | string;
+  planId?: string;
+  selectedModules?: PlatformModule[];
+  billingMonths?: number;
+}) {
+  const [shop, subscription] = await Promise.all([
+    ShopModel.findById(input.shopId)
+      .select('timezone storePickupSettings posSettings')
+      .lean(),
+    ShopSubscriptionModel.findOne({ shopId: input.shopId }).lean(),
+  ]);
+
+  if (!subscription) {
+    throw new AppError(
+      404,
+      'SUBSCRIPTION_NOT_FOUND',
+      'Shop subscription record not found.'
+    );
+  }
+
+  const targetPlanId = input.planId ?? String(subscription.planId);
+  const targetPlan = await PlanModel.findById(targetPlanId).lean();
+  if (!targetPlan) {
+    throw new AppError(404, 'PLAN_NOT_FOUND', 'Selected plan not found.');
+  }
+
+  const isSamePlan = String(targetPlan._id) === String(subscription.planId);
+  if (!isSamePlan && !targetPlan.isActive) {
+    throw new AppError(
+      400,
+      'PLAN_INACTIVE',
+      'The selected plan is currently unavailable for switching.'
+    );
+  }
+
+  const quote = calculateModuleSubscriptionQuote({
+    plan: targetPlan,
+    selectedModules: input.selectedModules,
+    billingMonths: input.billingMonths ?? 1,
+    existingSubscription: subscription,
+    shopId: input.shopId,
+    timezone: shop?.timezone || DEFAULT_TIMEZONE,
+    enforcePlanAvailability: true,
+  });
+
+  return { quote };
+}
+
+export async function quoteAdminSubscription(input: {
+  planId: string;
+  shopId?: string;
+  selectedModules?: PlatformModule[];
+  billingMonths?: number;
+  complimentaryModules?: ComplimentaryModulePreviewInput[];
+  asOfDate?: string;
+}) {
+  const [plan, shop, subscription] = await Promise.all([
+    PlanModel.findById(input.planId).lean(),
+    input.shopId
+      ? ShopModel.findById(input.shopId).select('timezone').lean()
+      : Promise.resolve(null),
+    input.shopId
+      ? ShopSubscriptionModel.findOne({ shopId: input.shopId }).lean()
+      : Promise.resolve(null),
+  ]);
+
+  if (!plan) {
+    throw new AppError(404, 'PLAN_NOT_FOUND', 'Selected plan not found.');
+  }
+
+  if (input.shopId && !subscription) {
+    throw new AppError(
+      404,
+      'SUBSCRIPTION_NOT_FOUND',
+      'Shop subscription record not found.'
+    );
+  }
+
+  const parsedAsOf = input.asOfDate ? new Date(input.asOfDate) : new Date();
+  const asOfDate = Number.isNaN(parsedAsOf.getTime()) ? new Date() : parsedAsOf;
+
+  const quote = calculateModuleSubscriptionQuote({
+    plan,
+    selectedModules: input.selectedModules,
+    billingMonths: input.billingMonths ?? 1,
+    existingSubscription: subscription,
+    complimentaryOverrides: input.complimentaryModules,
+    shopId: input.shopId ?? null,
+    timezone: shop?.timezone || DEFAULT_TIMEZONE,
+    asOfDate,
+    enforcePlanAvailability: false,
+  });
+
+  return { quote };
+}
+
 export async function submitShopSubscriptionPayment(input: {
   shopId: Types.ObjectId | string;
   shopStatus: ShopStatus;
   actorUserId: Types.ObjectId | string;
   effectiveStatus: string | undefined;
   planId?: string;
+  selectedModules?: PlatformModule[];
   billingMonths: number;
   utrReference: string;
   paidDate?: string;
   notes?: string;
   idempotencyKey?: string;
+  quotationToken?: string;
+  expectedPricingVersion?: number;
+  expectedTotalPaise?: number;
 }) {
   if (
     input.shopStatus === SHOP_STATUS.SUSPENDED ||
@@ -319,11 +505,17 @@ export async function submitShopSubscriptionPayment(input: {
   }
 
   const result = await runCapacityTransaction(async (session) => {
-    const subscription = await ShopSubscriptionModel.findOne({
-      shopId: input.shopId,
-    })
-      .session(session ?? null)
-      .lean();
+    const [shop, subscription] = await Promise.all([
+      ShopModel.findById(input.shopId)
+        .select('timezone')
+        .session(session ?? null)
+        .lean(),
+      ShopSubscriptionModel.findOne({
+        shopId: input.shopId,
+      })
+        .session(session ?? null)
+        .lean(),
+    ]);
     if (!subscription) {
       throw new AppError(
         404,
@@ -362,12 +554,83 @@ export async function submitShopSubscriptionPayment(input: {
       );
     }
 
-    const pricing = computePlanOptionForShop({
-      subscription,
-      targetPlan,
-    });
-    const amountPaise = pricing.effectiveMonthlyPricePaise * input.billingMonths;
     const now = new Date();
+    const freshQuote = calculateModuleSubscriptionQuote({
+      plan: targetPlan,
+      selectedModules: input.selectedModules,
+      billingMonths: input.billingMonths,
+      existingSubscription: subscription,
+      shopId: input.shopId,
+      timezone: shop?.timezone || DEFAULT_TIMEZONE,
+      asOfDate: now,
+      enforcePlanAvailability: true,
+    });
+
+    if (!freshQuote.isSelfServePurchasable) {
+      throw new AppError(
+        400,
+        'MODULE_PRICING_NOT_CONFIGURED',
+        `Pricing for selected module(s) (${freshQuote.unconfiguredModules.join(', ')}) has not been configured on this plan yet. Please contact DailyDoodh support.`
+      );
+    }
+
+    if (input.quotationToken) {
+      verifyQuotationTokenOrThrow({
+        quotationToken: input.quotationToken,
+        shopId: String(input.shopId),
+        freshQuote,
+        now,
+      });
+    }
+
+    if (
+      input.expectedPricingVersion !== undefined &&
+      input.expectedPricingVersion !== freshQuote.pricingVersion
+    ) {
+      throw new AppError(
+        409,
+        'STALE_SUBSCRIPTION_QUOTATION',
+        'Subscription pricing version changed after your quotation was loaded. Please refresh the quotation and try again.'
+      );
+    }
+
+    if (
+      input.expectedTotalPaise !== undefined &&
+      input.expectedTotalPaise !== freshQuote.totalPayablePaise
+    ) {
+      throw new AppError(
+        409,
+        'STALE_SUBSCRIPTION_QUOTATION',
+        'Subscription payable total changed after your quotation was loaded. Please review the refreshed total and resubmit.'
+      );
+    }
+
+    const amountPaise = freshQuote.totalPayablePaise;
+    const pricingQuoteSnapshot: ISaasPaymentPricingQuoteSnapshot = {
+      quotationSignature: freshQuote.quotationSignature,
+      pricingVersion: freshQuote.pricingVersion,
+      quotedAt: new Date(freshQuote.quotedAt),
+      quoteExpiresAt: new Date(freshQuote.quoteExpiresAt),
+      effectiveDate: new Date(freshQuote.effectiveDate),
+      nextRenewalDate: new Date(freshQuote.nextRenewalDate),
+      isLegacyRatePreserved: freshQuote.isLegacyRatePreserved,
+      complimentaryModules: freshQuote.complimentaryModules,
+      moduleCharges: freshQuote.moduleCharges.map((m) => ({
+        module: m.module,
+        basePricePaise: m.basePricePaise,
+        chargedPaise: m.chargedPaise,
+        isComplimentary: m.isComplimentary,
+        reason: m.reason,
+      })),
+      grossMonthlyPaise: freshQuote.grossMonthlyPaise,
+      discountType: freshQuote.discountType,
+      discountValue: freshQuote.discountValue,
+      discountPaise: freshQuote.discountPaise,
+      discountLabel: freshQuote.discountLabel,
+      netMonthlyPaise: freshQuote.netMonthlyPaise,
+      billingMonths: freshQuote.billingMonths,
+      totalPayablePaise: freshQuote.totalPayablePaise,
+    };
 
     let createdPayment;
     try {
@@ -380,11 +643,13 @@ export async function submitShopSubscriptionPayment(input: {
             planCodeSnapshot: targetPlan.planCode,
             planNameSnapshot: targetPlan.name,
             billingMonths: input.billingMonths,
-            monthlyPriceSnapshotPaise: pricing.effectiveMonthlyPricePaise,
+            monthlyPriceSnapshotPaise: freshQuote.netMonthlyPaise,
             amountPaise,
             customerLimitSnapshot: targetPlan.maxCustomers,
             employeeLimitSnapshot: targetPlan.maxEmployees,
-            requestType: pricing.requestType,
+            selectedModules: freshQuote.selectedModules,
+            pricingQuoteSnapshot,
+            requestType: freshQuote.requestType,
             paymentMethod: 'UPI',
             utrReference: utrDisplay,
             utrNormalized,
@@ -407,6 +672,21 @@ export async function submitShopSubscriptionPayment(input: {
         'code' in err &&
         (err as { code?: number }).code === 11000
       ) {
+        if (input.idempotencyKey) {
+          const racedByIdempotency = await SaaSSubscriptionPaymentModel.findOne({
+            shopId: input.shopId,
+            idempotencyKey: input.idempotencyKey,
+          })
+            .session(session ?? null)
+            .lean();
+          if (racedByIdempotency) {
+            return {
+              payment: racedByIdempotency,
+              quote: freshQuote,
+              idempotentReplay: true,
+            };
+          }
+        }
         throw new AppError(
           409,
           'DUPLICATE_UTR_REFERENCE',
@@ -430,7 +710,7 @@ export async function submitShopSubscriptionPayment(input: {
           newPlanId: targetPlan._id,
           planCodeSnapshot: targetPlan.planCode,
           planNameSnapshot: targetPlan.name,
-          monthlyPriceSnapshotPaise: pricing.effectiveMonthlyPricePaise,
+          monthlyPriceSnapshotPaise: freshQuote.netMonthlyPaise,
           customerLimitSnapshot: targetPlan.maxCustomers,
           employeeLimitSnapshot: targetPlan.maxEmployees,
           periodStart: subscription.currentPeriodStart,
@@ -438,7 +718,19 @@ export async function submitShopSubscriptionPayment(input: {
           gracePeriodEndsAt: subscription.gracePeriodEndsAt,
           paymentId: createdPayment._id,
           amountPaise,
-          reason: `UPI payment submitted (${utrDisplay}, ${input.billingMonths} month(s)) awaiting Super Admin verification`,
+          affectedModules: freshQuote.selectedModules,
+          pricingSnapshotSummary: {
+            pricingVersion: freshQuote.pricingVersion,
+            grossMonthlyPaise: freshQuote.grossMonthlyPaise,
+            discountPaise: freshQuote.discountPaise,
+            discountType: freshQuote.discountType,
+            discountValue: freshQuote.discountValue,
+            netMonthlyPaise: freshQuote.netMonthlyPaise,
+            totalPayablePaise: freshQuote.totalPayablePaise,
+            isLegacyRatePreserved: freshQuote.isLegacyRatePreserved,
+            complimentaryModules: freshQuote.complimentaryModules,
+          },
+          reason: `UPI payment submitted (${utrDisplay}, ${input.billingMonths} month(s), modules: ${freshQuote.selectedModules.join(', ')}) awaiting Super Admin verification`,
         },
       ],
       session ? { session } : undefined
@@ -452,9 +744,12 @@ export async function submitShopSubscriptionPayment(input: {
       entityId: String(createdPayment._id),
       metadata: {
         planCode: targetPlan.planCode,
+        selectedModules: freshQuote.selectedModules,
         billingMonths: input.billingMonths,
         amountPaise,
-        requestType: pricing.requestType,
+        discountPaise: freshQuote.discountPaise,
+        pricingVersion: freshQuote.pricingVersion,
+        requestType: freshQuote.requestType,
       },
       session,
     });
@@ -464,6 +759,7 @@ export async function submitShopSubscriptionPayment(input: {
         typeof createdPayment.toJSON === 'function'
           ? createdPayment.toJSON()
           : createdPayment,
+      quote: freshQuote,
       idempotentReplay: false,
     };
   });
@@ -671,13 +967,268 @@ export async function verifySaasSubscriptionPayment(input: {
     subscription.customerLimitSnapshot = payment.customerLimitSnapshot;
     subscription.employeeLimitSnapshot = payment.employeeLimitSnapshot;
     subscription.monthlyPriceSnapshotPaise = payment.monthlyPriceSnapshotPaise;
+
+    let appliedSelectedModules: PlatformModule[] | undefined;
+    const scheduledAdditions: PlatformModule[] = [];
+    const scheduledRemovals: PlatformModule[] = [];
+
+    if (
+      Array.isArray(payment.selectedModules) &&
+      payment.selectedModules.length > 0
+    ) {
+      const paymentPlan = await PlanModel.findById(payment.planId)
+        .session(session ?? null)
+        .lean();
+      const planIncluded = paymentPlan
+        ? resolvePlanModules(paymentPlan).includedModules
+        : (['DELIVERY'] as PlatformModule[]);
+      const existingResolved = resolveShopModuleEntitlements({
+        subscription,
+        now,
+      });
+
+      const rawList: IShopModuleEntitlement[] = Array.isArray(
+        subscription.moduleEntitlements
+      )
+        ? subscription.moduleEntitlements
+        : existingResolved.rawEntitlements.map((entry) => ({
+            module: entry.module,
+            status: entry.status,
+            source:
+              entry.source === 'LEGACY_DEFAULT'
+                ? MODULE_ENTITLEMENT_SOURCES.PLAN_INCLUDED
+                : entry.source,
+            effectiveFrom: new Date(entry.effectiveFrom),
+            expiresAt: entry.expiresAt ? new Date(entry.expiresAt) : null,
+            isComplimentary: entry.isComplimentary,
+            reason: entry.reason,
+            grantedBy: null,
+            grantedAt: entry.grantedAt ? new Date(entry.grantedAt) : now,
+          }));
+
+      const targetModules = canonicalizeModules(payment.selectedModules);
+      const nextEntitlements: IShopModuleEntitlement[] = [];
+      const nowMs = now.getTime();
+      const boundaryMs = appliedPeriodStart.getTime();
+
+      for (const mod of ALL_PLATFORM_MODULES) {
+        const modEntries = rawList.filter((e) => e.module === mod);
+
+        const activeComplimentary = modEntries.filter(
+          (e) =>
+            e.status === MODULE_ENTITLEMENT_STATUS.ACTIVE &&
+            e.isComplimentary &&
+            (!e.expiresAt || new Date(e.expiresAt).getTime() > nowMs)
+        );
+        const hasComplimentaryPastBoundary = activeComplimentary.some(
+          (e) => !e.expiresAt || new Date(e.expiresAt).getTime() > boundaryMs
+        );
+
+        for (const comp of activeComplimentary) {
+          nextEntitlements.push(comp);
+        }
+
+        const activePaid = modEntries
+          .filter((e) => {
+            if (e.status !== MODULE_ENTITLEMENT_STATUS.ACTIVE) return false;
+            if (e.isComplimentary) return false;
+            const startMs = new Date(e.effectiveFrom).getTime();
+            const endMs = e.expiresAt ? new Date(e.expiresAt).getTime() : null;
+            return startMs <= nowMs && (endMs === null || nowMs < endMs);
+          })
+          .sort(
+            (a, b) =>
+              new Date(b.effectiveFrom).getTime() -
+              new Date(a.effectiveFrom).getTime()
+          )[0];
+
+        const upcomingPaid = modEntries
+          .filter((e) => {
+            if (e.status !== MODULE_ENTITLEMENT_STATUS.ACTIVE) return false;
+            if (e.isComplimentary) return false;
+            return new Date(e.effectiveFrom).getTime() > nowMs;
+          })
+          .sort(
+            (a, b) =>
+              new Date(a.effectiveFrom).getTime() -
+              new Date(b.effectiveFrom).getTime()
+          )[0];
+
+        const fallbackNonComp = modEntries.find((e) => !e.isComplimentary);
+
+        if (targetModules.includes(mod)) {
+          if (hasComplimentaryPastBoundary) {
+            // Active complimentary benefit covers past renewal boundary; keep intact.
+          } else if (activePaid) {
+            nextEntitlements.push({
+              module: mod,
+              status: MODULE_ENTITLEMENT_STATUS.ACTIVE,
+              source: planIncluded.includes(mod)
+                ? MODULE_ENTITLEMENT_SOURCES.PLAN_INCLUDED
+                : MODULE_ENTITLEMENT_SOURCES.PLATFORM_GRANTED,
+              effectiveFrom: new Date(activePaid.effectiveFrom),
+              expiresAt: null,
+              isComplimentary: false,
+              reason: activePaid.reason ?? null,
+              grantedBy: input.actorUserId as Types.ObjectId,
+              grantedAt: activePaid.grantedAt
+                ? new Date(activePaid.grantedAt)
+                : now,
+              revokedBy: null,
+              revokedAt: null,
+              revocationReason: null,
+            });
+          } else if (isUnexpiredActive) {
+            // Ordinary paid module addition during an unexpired active period takes effect at next renewal boundary.
+            const scheduledFrom =
+              upcomingPaid &&
+              new Date(upcomingPaid.effectiveFrom).getTime() <= boundaryMs
+                ? new Date(upcomingPaid.effectiveFrom)
+                : appliedPeriodStart;
+            scheduledAdditions.push(mod);
+            nextEntitlements.push({
+              module: mod,
+              status: MODULE_ENTITLEMENT_STATUS.ACTIVE,
+              source: planIncluded.includes(mod)
+                ? MODULE_ENTITLEMENT_SOURCES.PLAN_INCLUDED
+                : MODULE_ENTITLEMENT_SOURCES.PLATFORM_GRANTED,
+              effectiveFrom: scheduledFrom,
+              expiresAt: null,
+              isComplimentary: false,
+              reason: `Scheduled at renewal boundary via verified payment (${payment.utrReference})`,
+              grantedBy: input.actorUserId as Types.ObjectId,
+              grantedAt: now,
+              revokedBy: null,
+              revokedAt: null,
+              revocationReason: null,
+            });
+          } else {
+            // Trial conversion, grace renewal, or expired reactivation activates immediately.
+            nextEntitlements.push({
+              module: mod,
+              status: MODULE_ENTITLEMENT_STATUS.ACTIVE,
+              source: planIncluded.includes(mod)
+                ? MODULE_ENTITLEMENT_SOURCES.PLAN_INCLUDED
+                : MODULE_ENTITLEMENT_SOURCES.PLATFORM_GRANTED,
+              effectiveFrom: now,
+              expiresAt: null,
+              isComplimentary: false,
+              reason: null,
+              grantedBy: input.actorUserId as Types.ObjectId,
+              grantedAt: now,
+              revokedBy: null,
+              revokedAt: null,
+              revocationReason: null,
+            });
+          }
+        } else if (activeComplimentary.length > 0) {
+          // Preserve active complimentary access; wind down any concurrent paid grant at renewal boundary.
+          if (activePaid && isUnexpiredActive) {
+            const existingEndMs = activePaid.expiresAt
+              ? new Date(activePaid.expiresAt).getTime()
+              : null;
+            const boundedExpiry =
+              existingEndMs !== null && existingEndMs < boundaryMs
+                ? new Date(existingEndMs)
+                : appliedPeriodStart;
+            nextEntitlements.push({
+              ...activePaid,
+              status: MODULE_ENTITLEMENT_STATUS.ACTIVE,
+              expiresAt: boundedExpiry,
+            });
+          }
+        } else if (activePaid && isUnexpiredActive) {
+          // Mid-cycle paid module downgrade keeps already-paid access active until next renewal boundary.
+          const existingEndMs = activePaid.expiresAt
+            ? new Date(activePaid.expiresAt).getTime()
+            : null;
+          const boundedExpiry =
+            existingEndMs !== null && existingEndMs < boundaryMs
+              ? new Date(existingEndMs)
+              : appliedPeriodStart;
+          scheduledRemovals.push(mod);
+          nextEntitlements.push({
+            ...activePaid,
+            status: MODULE_ENTITLEMENT_STATUS.ACTIVE,
+            expiresAt: boundedExpiry,
+            revokedBy: null,
+            revokedAt: null,
+            revocationReason: null,
+          });
+        } else if (fallbackNonComp) {
+          nextEntitlements.push({
+            ...fallbackNonComp,
+            status: MODULE_ENTITLEMENT_STATUS.REVOKED,
+            revokedBy:
+              fallbackNonComp.status === MODULE_ENTITLEMENT_STATUS.REVOKED
+                ? fallbackNonComp.revokedBy
+                : (input.actorUserId as Types.ObjectId),
+            revokedAt:
+              fallbackNonComp.status === MODULE_ENTITLEMENT_STATUS.REVOKED
+                ? fallbackNonComp.revokedAt
+                : now,
+            revocationReason:
+              fallbackNonComp.revocationReason ||
+              'Updated to match verified subscription module selection',
+          });
+        }
+      }
+
+      subscription.moduleEntitlements = nextEntitlements;
+      appliedSelectedModules = targetModules;
+    }
+
+    if (payment.pricingQuoteSnapshot) {
+      subscription.pricingSnapshot = {
+        pricingVersion: payment.pricingQuoteSnapshot.pricingVersion,
+        pricingEffectiveFrom: payment.pricingQuoteSnapshot.effectiveDate
+          ? new Date(payment.pricingQuoteSnapshot.effectiveDate)
+          : null,
+        selectedModules:
+          appliedSelectedModules ??
+          canonicalizeModules(
+            payment.pricingQuoteSnapshot.moduleCharges.map((m) => m.module)
+          ),
+        complimentaryModules: [
+          ...(payment.pricingQuoteSnapshot.complimentaryModules ?? []),
+        ],
+        moduleCharges: payment.pricingQuoteSnapshot.moduleCharges.map((m) => ({
+          module: m.module,
+          basePricePaise: m.basePricePaise,
+          chargedPaise: m.chargedPaise,
+          isComplimentary: m.isComplimentary,
+          reason: m.reason,
+        })),
+        grossMonthlyPaise: payment.pricingQuoteSnapshot.grossMonthlyPaise,
+        discountType: payment.pricingQuoteSnapshot.discountType,
+        discountValue: payment.pricingQuoteSnapshot.discountValue,
+        discountPaise: payment.pricingQuoteSnapshot.discountPaise,
+        discountLabel: payment.pricingQuoteSnapshot.discountLabel,
+        netMonthlyPaise: payment.pricingQuoteSnapshot.netMonthlyPaise,
+        isLegacyRatePreserved:
+          payment.pricingQuoteSnapshot.isLegacyRatePreserved,
+        contractedAt: now,
+      };
+    }
+
     await subscription.save(session ? { session } : undefined);
 
+    const hasScheduledBoundaryChanges =
+      isUnexpiredActive &&
+      (scheduledAdditions.length > 0 || scheduledRemovals.length > 0);
     const historyReason =
       payment.requestType === SAAS_PAYMENT_REQUEST_TYPE.UPGRADE
-        ? `UPI payment ${payment.utrReference} verified; upgraded to ${payment.planNameSnapshot} for ${payment.billingMonths} month(s)`
+        ? `UPI payment ${payment.utrReference} verified; ${
+            hasScheduledBoundaryChanges
+              ? 'scheduled upgrade on'
+              : 'upgraded to'
+          } ${payment.planNameSnapshot} for ${payment.billingMonths} month(s)`
         : payment.requestType === SAAS_PAYMENT_REQUEST_TYPE.DOWNGRADE
-        ? `UPI payment ${payment.utrReference} verified; switched to ${payment.planNameSnapshot} for ${payment.billingMonths} month(s)`
+        ? `UPI payment ${payment.utrReference} verified; ${
+            hasScheduledBoundaryChanges
+              ? 'scheduled switch to'
+              : 'switched to'
+          } ${payment.planNameSnapshot} for ${payment.billingMonths} month(s)`
         : `UPI payment ${payment.utrReference} verified; activated ${payment.planNameSnapshot} for ${payment.billingMonths} month(s)`;
 
     await ShopSubscriptionHistoryModel.create(
@@ -703,6 +1254,37 @@ export async function verifySaasSubscriptionPayment(input: {
           gracePeriodEndsAt,
           paymentId: payment._id,
           amountPaise: payment.amountPaise,
+          ...(appliedSelectedModules
+            ? { affectedModules: appliedSelectedModules }
+            : {}),
+          ...(hasScheduledBoundaryChanges
+            ? {
+                moduleChangesSummary: {
+                  effectiveAt: appliedPeriodStart.toISOString(),
+                  scheduledAdditions,
+                  scheduledRemovals,
+                },
+              }
+            : {}),
+          ...(payment.pricingQuoteSnapshot
+            ? {
+                pricingSnapshotSummary: {
+                  pricingVersion: payment.pricingQuoteSnapshot.pricingVersion,
+                  grossMonthlyPaise:
+                    payment.pricingQuoteSnapshot.grossMonthlyPaise,
+                  discountPaise: payment.pricingQuoteSnapshot.discountPaise,
+                  discountType: payment.pricingQuoteSnapshot.discountType,
+                  discountValue: payment.pricingQuoteSnapshot.discountValue,
+                  netMonthlyPaise: payment.pricingQuoteSnapshot.netMonthlyPaise,
+                  totalPayablePaise:
+                    payment.pricingQuoteSnapshot.totalPayablePaise,
+                  isLegacyRatePreserved:
+                    payment.pricingQuoteSnapshot.isLegacyRatePreserved,
+                  complimentaryModules:
+                    payment.pricingQuoteSnapshot.complimentaryModules,
+                },
+              }
+            : {}),
           reason: historyReason,
         },
       ],
@@ -720,6 +1302,11 @@ export async function verifySaasSubscriptionPayment(input: {
         planCode: payment.planCodeSnapshot,
         billingMonths: payment.billingMonths,
         amountPaise: payment.amountPaise,
+        ...(appliedSelectedModules
+          ? { selectedModules: appliedSelectedModules }
+          : {}),
+        ...(scheduledAdditions.length > 0 ? { scheduledAdditions } : {}),
+        ...(scheduledRemovals.length > 0 ? { scheduledRemovals } : {}),
         appliedPeriodStart: appliedPeriodStart.toISOString(),
         appliedPeriodEnd: periodEnd.toISOString(),
       },

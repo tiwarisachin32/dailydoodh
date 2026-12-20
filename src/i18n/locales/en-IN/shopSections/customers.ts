@@ -371,6 +371,113 @@ const customersEn = {
       'Select whether active subscriptions should restart from today or be paused on reactivation.',
     error: 'Unable to reactivate customer.',
   },
+  onboarding: {
+    successTitle: 'Customer Added Successfully',
+    activeWithSubBadge: 'Active · {{count}} Milk Subscription(s)',
+    customerOnlyBadge: 'Customer Profile Saved (No Subscription)',
+    summaryHeading: 'Milk Subscription Summary',
+    estimatedDailyTotal: 'Est. {{amount}} / day',
+    perShiftAmount: '{{amount}} / shift',
+    ratePending: 'Rate pending setup',
+    addAnotherBtn: 'Add Another Customer',
+    viewCustomerBtn: 'View Customer',
+    customerOnlyModeTitle: 'Customer-Only Onboarding',
+    pickupGatedHint:
+      'Store pickup subscriptions are currently disabled by platform settings.',
+    posOnlyHint:
+      'Your shop plan is configured for Counter POS. Save the customer profile now; walk-in sales will be linked in POS.',
+    noSubModulesHint:
+      'No subscription fulfilment modules are active right now. Save the customer profile now and start a subscription later.',
+    subscriptionToggleTitle: 'Daily Milk Subscription (Optional)',
+    subscriptionToggleSubtitle:
+      'Start a daily milk plan right away, or turn off to add customer details only.',
+    subIncludedLabel: 'Include Milk Plan',
+    subSkippedLabel: 'Customer Only',
+    noProductsTitle: 'No active milk products available yet',
+    noProductsBody:
+      'Add an active milk product with a rate first, or save this customer profile now and set up milk delivery later.',
+    addProductLink: 'Go to Products',
+    saveCustomerOnlyBtn: 'Save Customer Only',
+    productLabel: 'Milk Product *',
+    quantityPerShiftLabel: 'Quantity Per Shift ({{unit}}) *',
+    shiftLabel: 'Delivery Shift *',
+    startDateLabel: 'Start Date *',
+    fulfilmentLabel: 'Fulfilment Method',
+    perShiftVsDailyBoth:
+      '{{perShift}} per shift · Total daily: {{dailyTotal}} (Morning + Evening)',
+    perShiftSingleSummary: '{{qty}} daily in {{shift}} shift',
+    perShiftChargeBreakdown:
+      'Per-shift charge: {{perShiftAmount}} (charged twice daily for Morning + Evening)',
+    defaultFrequencyHint:
+      'Default schedule: Daily delivery at standard shop rate.',
+    deliveryAssignmentHeading: 'Delivery Employee & Route (Optional)',
+    noEmployeesHint:
+      'No active delivery employees yet. You can still save now and assign later.',
+    addEmployeesLink: 'Manage Employees',
+    scheduleAdvancedToggle:
+      'Alternate-Day, Custom Schedule, Hybrid & Custom Pricing',
+    endDateLabel: 'End Date (Optional)',
+    customRateRupeesLabel: 'Custom Customer Rate (₹ per unit)',
+    hybridScheduleTitle: 'Hybrid Delivery & Store Pickup Schedule',
+    subscriptionNotesLabel: 'Subscription Notes (Optional)',
+    moreProductsToggle: 'Add Multiple Milk Products / Subscriptions',
+    additionalLineLabel: 'Additional Product #{{index}}',
+    removeLineBtn: 'Remove',
+    addAnotherProductBtn: 'Add Another Milk Product',
+  },
+  portalAccess: {
+    title: 'Customer App Access',
+    subtitle: 'Enable secure customer portal login for this account.',
+    loading: 'Loading portal access status...',
+    rolloutDisabledNotice: 'Customer portal login is currently disabled at the platform level (ENABLE_CUSTOMER_PORTAL=false).',
+    moduleIneligibleNotice: 'This shop needs an active Delivery or Store Pickup entitlement to enable customer logins.',
+    suspendedReasonLabel: 'Suspension reason: {{reason}}',
+    dataPreservedNote: 'Disabling or suspending login keeps all customer records, subscriptions, deliveries, and invoices intact.',
+    status: {
+      NOT_ENABLED: 'Not Enabled',
+      ACTIVATION_PENDING: 'Activation Pending',
+      ACTIVE: 'Active',
+      SUSPENDED: 'Suspended',
+    },
+    fields: {
+      shopCode: 'Shop Code',
+      loginMobile: 'Login Mobile',
+      activatedAt: 'Activated On',
+      lastLogin: 'Last Login',
+    },
+    actions: {
+      enable: 'Enable Customer Login',
+      enabling: 'Enabling...',
+      resetPassword: 'Reset Password',
+      resetting: 'Resetting...',
+      suspend: 'Suspend Access',
+      suspending: 'Suspending...',
+      reactivate: 'Reactivate Access',
+      reactivating: 'Reactivating...',
+    },
+    suspendModal: {
+      title: 'Suspend Customer Login',
+      description: 'Suspend portal login for {{name}}? Their milk subscriptions and billing history will not be affected.',
+      reasonLabel: 'Reason (Optional)',
+      reasonPlaceholder: 'e.g. Requested by customer',
+      confirm: 'Suspend Login',
+    },
+    credentialsModal: {
+      title: 'Customer Login Enabled',
+      resetTitle: 'Temporary Password Reset',
+      oneTimeWarning: 'This temporary password is shown only once and is not stored. Share it securely with the customer. They must set a new password on first login.',
+      tempPasswordLabel: 'Temporary Password',
+      copyInstructions: 'Copy Login Instructions',
+      copied: 'Copied',
+    },
+    shareTemplate: 'Hello! Your {{shopName}} customer login is ready.\nLogin URL: {{loginUrl}}\nShop Code: {{shopCode}}\nMobile: {{mobile}}\nTemporary Password: {{password}}\nYou will be asked to set a new password on first sign in.',
+    errors: {
+      enableFailed: 'Unable to enable customer login.',
+      resetFailed: 'Unable to reset customer password.',
+      suspendFailed: 'Unable to suspend customer login.',
+      reactivateFailed: 'Unable to reactivate customer login.',
+    },
+  },
 } as const;
 
 export default customersEn;

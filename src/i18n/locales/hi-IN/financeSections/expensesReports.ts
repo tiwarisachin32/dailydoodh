@@ -128,6 +128,10 @@ const expensesReportsHi = {
       'opening-balances': 'प्रारंभिक शेष',
       reconciliation: 'मिलान जांच',
     },
+    simplified: {
+      moreReportsShow: 'अन्य लेखा रिपोर्ट्स ({{count}})',
+      moreReportsHide: 'लेखा रिपोर्ट्स छिपाएं',
+    },
     billing: {
       heading: 'मासिक बिलिंग सारांश',
       loading: 'रिपोर्ट लोड हो रही है',

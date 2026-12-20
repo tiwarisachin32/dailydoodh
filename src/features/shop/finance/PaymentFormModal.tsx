@@ -1,17 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, RefreshCw, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Eye,
+  MessageCircle,
+  Printer,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi, type ManualAllocationPayload } from '../../../services/financeApi';
 import type {
+  CustomerPaymentRecord,
   CustomerRecord,
   PaymentAllocationStrategy,
   PaymentMethod,
 } from '../../../types/api';
 import {
   formatPaiseToInr,
+  formatPaymentMethodLabel,
   formatSignedPaiseAccountLabel,
   getTodayIstIsoDate,
   parseNonNegativeRupeesToPaise,
@@ -22,6 +35,11 @@ import {
   evaluatePaymentCustomerEligibility,
   getCustomerStatusBadgeStyle,
 } from './paymentCustomerSelectionUtils';
+import { ReceiptPdfPreviewModal } from './ReceiptPdfPreviewModal';
+import {
+  WhatsAppShareModal,
+  type WhatsAppShareTarget,
+} from './WhatsAppShareModal';
 
 interface PaymentFormModalProps {
   initialCustomerId?: string;
@@ -65,6 +83,21 @@ export function PaymentFormModal({
       : {}
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(
+    Boolean(initialTargetInvoiceId)
+  );
+  const [recordedPayment, setRecordedPayment] =
+    useState<CustomerPaymentRecord | null>(null);
+  const [recordedCustomerName, setRecordedCustomerName] = useState<string | null>(
+    null
+  );
+  const [receiptPreview, setReceiptPreview] = useState<{
+    autoPrint: boolean;
+  } | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [receiptActionError, setReceiptActionError] = useState<string | null>(null);
+  const [whatsappTarget, setWhatsappTarget] =
+    useState<WhatsAppShareTarget | null>(null);
 
   useEffect(() => {
     setOperationId(crypto.randomUUID());
@@ -83,6 +116,12 @@ export function PaymentFormModal({
         : {}
     );
     setErrorMsg(null);
+    setShowAdvancedOptions(Boolean(initialTargetInvoiceId));
+    setRecordedPayment(null);
+    setRecordedCustomerName(null);
+    setReceiptPreview(null);
+    setReceiptActionError(null);
+    setWhatsappTarget(null);
   }, [initialCustomerId, initialAmountPaise, initialTargetInvoiceId]);
 
   const accountQuery = useQuery({
@@ -175,7 +214,14 @@ export function PaymentFormModal({
         queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
       ]);
       onSuccess?.(res.payment._id);
-      onClose();
+      setRecordedPayment(res.payment);
+      setRecordedCustomerName(
+        accountQuery.data?.customer.fullName ??
+          selectedCustomerRecord?.fullName ??
+          initialCustomerName ??
+          null
+      );
+      setReceiptActionError(null);
     },
     onError: (err) => {
       setErrorMsg(
@@ -185,6 +231,44 @@ export function PaymentFormModal({
       );
     },
   });
+
+  const handleDownloadReceiptPdf = async (paymentId: string) => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    setReceiptActionError(null);
+    try {
+      await financeApi.downloadPaymentReceiptPdf(paymentId);
+    } catch (err) {
+      setReceiptActionError(
+        err instanceof ApiClientError
+          ? err.message
+          : t('finance:payments.page.pdfError')
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleRecordAnother = () => {
+    setRecordedPayment(null);
+    setRecordedCustomerName(null);
+    setReceiptPreview(null);
+    setReceiptActionError(null);
+    setWhatsappTarget(null);
+    setOperationId(crypto.randomUUID());
+    setCustomerId('');
+    setSelectedCustomerRecord(null);
+    setLockedTargetInvoiceId('');
+    setAmountRupees('');
+    setPaymentDate(getTodayIstIsoDate());
+    setPaymentMethod('CASH');
+    setReferenceNumber('');
+    setNotes('');
+    setStrategy('OLDEST_DUE_FIRST');
+    setManualInputs({});
+    setErrorMsg(null);
+    setShowAdvancedOptions(false);
+  };
 
   const handleClearInvoiceLock = () => {
     setLockedTargetInvoiceId('');
@@ -277,6 +361,151 @@ export function PaymentFormModal({
           </button>
         </div>
 
+        {recordedPayment ? (
+          <div className="p-4 sm:p-5 space-y-5">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2
+                    className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <h3 className="text-sm font-bold text-emerald-950">
+                      {t('finance:payments.formModal.receiptStep.title')}
+                    </h3>
+                    <p className="text-xs text-emerald-900 mt-0.5">
+                      {t('finance:payments.formModal.receiptStep.subtitle', {
+                        number: recordedPayment.paymentNumber,
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <span className="font-mono text-base font-bold text-emerald-900 tabular-nums">
+                  {formatPaiseToInr(recordedPayment.amountPaise)}
+                </span>
+              </div>
+
+              <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-xl bg-white/90 border border-emerald-200/80 p-3 text-xs">
+                <div>
+                  <dt className="text-slate-500">
+                    {t('finance:payments.formModal.receiptStep.customer')}
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900 truncate">
+                    {recordedCustomerName ??
+                      t('finance:payments.page.table.customerFallback')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">
+                    {t('finance:payments.formModal.receiptStep.method')}
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900">
+                    {formatPaymentMethodLabel(recordedPayment.paymentMethod)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">
+                    {t('finance:payments.page.table.allocated')}
+                  </dt>
+                  <dd className="mt-0.5 font-mono font-semibold text-emerald-700 tabular-nums">
+                    {formatPaiseToInr(recordedPayment.allocatedAmountPaise)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">
+                    {t('finance:payments.page.table.unapplied')}
+                  </dt>
+                  <dd className="mt-0.5 font-mono font-semibold text-sky-800 tabular-nums">
+                    {formatPaiseToInr(recordedPayment.unappliedAmountPaise)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {receiptActionError && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                {receiptActionError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => setReceiptPreview({ autoPrint: false })}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 cursor-pointer"
+              >
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                <span>{t('finance:payments.page.actions.preview')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={downloadingPdf}
+                onClick={() => void handleDownloadReceiptPdf(recordedPayment._id)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {downloadingPdf
+                    ? t('finance:payments.page.actions.saving')
+                    : t('finance:payments.detail.actions.downloadPdf')}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setWhatsappTarget({
+                    type: 'PAYMENT_RECEIPT',
+                    paymentId: recordedPayment._id,
+                    titleHint: t('finance:payments.page.actions.shareHint', {
+                      number: recordedPayment.paymentNumber,
+                    }),
+                  })
+                }
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                <span>{t('finance:payments.page.actions.whatsapp')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReceiptPreview({ autoPrint: true })}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                <span>{t('finance:payments.page.actions.print')}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+              <Link
+                to={`/shop/payments/${recordedPayment._id}`}
+                onClick={onClose}
+                className="text-xs font-semibold text-teal-700 hover:underline"
+              >
+                {t('finance:payments.formModal.receiptStep.openFullReceipt')}
+              </Link>
+              <div className="flex items-center gap-2 ml-auto">
+                {!initialTargetInvoiceId && (
+                  <button
+                    type="button"
+                    onClick={handleRecordAnother}
+                    className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {t('finance:payments.formModal.receiptStep.recordAnother')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[44px] rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                >
+                  {t('common:actions.done')}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4">
           {errorMsg && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
@@ -422,11 +651,31 @@ export function PaymentFormModal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {/* Primary Payment Inputs: Amount + Quick Cash/UPI */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t('finance:payments.formModal.fields.amountReceived')}
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-medium text-slate-700">
+                  {t('finance:payments.formModal.fields.amountReceived')}
+                </label>
+                {accountSnapshot && accountSnapshot.outstandingObligationsPaise > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAmountRupees(
+                        String(accountSnapshot.outstandingObligationsPaise / 100)
+                      )
+                    }
+                    className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer tabular-nums"
+                  >
+                    {t('finance:payments.formModal.fillFullDue', {
+                      amount: formatPaiseToInr(
+                        accountSnapshot.outstandingObligationsPaise
+                      ),
+                    })}
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 inputMode="decimal"
@@ -436,21 +685,7 @@ export function PaymentFormModal({
                 placeholder={t(
                   'finance:payments.formModal.fields.amountPlaceholder'
                 )}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 font-mono text-sm font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t('finance:payments.formModal.fields.paymentDate')}
-              </label>
-              <input
-                type="date"
-                required
-                max={getTodayIstIsoDate()}
-                value={paymentDate}
-                onChange={(e) => setPaymentDate(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 font-mono text-xs"
+                className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3 font-mono text-base font-bold"
               />
             </div>
 
@@ -458,85 +693,164 @@ export function PaymentFormModal({
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 {t('finance:payments.formModal.fields.paymentMethod')}
               </label>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium"
-              >
-                <option value="CASH">{t('common:paymentMethods.CASH')}</option>
-                <option value="UPI">{t('common:paymentMethods.UPI')}</option>
-                <option value="BANK_TRANSFER">
-                  {t('common:paymentMethods.BANK_TRANSFER')}
-                </option>
-                <option value="CHEQUE">
-                  {t('finance:payments.formModal.fields.chequeClearedOption')}
-                </option>
-                <option value="OTHER">{t('common:paymentMethods.OTHER')}</option>
-              </select>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['CASH', 'UPI'] as const).map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setPaymentMethod(method)}
+                    className={`min-h-[46px] rounded-xl border px-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      paymentMethod === method
+                        ? 'border-teal-700 bg-teal-50 text-teal-900'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {t(`common:paymentMethods.${method}`)}
+                  </button>
+                ))}
+                <select
+                  aria-label={t('finance:payments.formModal.otherMethodAria')}
+                  value={
+                    paymentMethod === 'CASH' || paymentMethod === 'UPI'
+                      ? ''
+                      : paymentMethod
+                  }
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      setPaymentMethod(e.target.value as PaymentMethod);
+                    }
+                  }}
+                  className={`min-h-[46px] rounded-xl border px-2 text-xs font-semibold cursor-pointer ${
+                    paymentMethod !== 'CASH' && paymentMethod !== 'UPI'
+                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      : 'border-slate-300 bg-white text-slate-700'
+                  }`}
+                >
+                  <option value="">
+                    {t('finance:payments.formModal.otherMethodOption')}
+                  </option>
+                  <option value="BANK_TRANSFER">
+                    {t('common:paymentMethods.BANK_TRANSFER')}
+                  </option>
+                  <option value="CHEQUE">
+                    {t('finance:payments.formModal.fields.chequeClearedOption')}
+                  </option>
+                  <option value="OTHER">{t('common:paymentMethods.OTHER')}</option>
+                </select>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Required Cheque Reference (when Cheque selected) */}
+          {paymentMethod === 'CHEQUE' && (
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                {paymentMethod === 'CHEQUE'
-                  ? t('finance:payments.formModal.fields.chequeReferenceLabel')
-                  : t('finance:payments.formModal.fields.referenceLabel')}
+                {t('finance:payments.formModal.fields.chequeReferenceLabel')}
               </label>
               <input
                 type="text"
-                required={paymentMethod === 'CHEQUE'}
+                required
                 value={referenceNumber}
                 onChange={(e) => setReferenceNumber(e.target.value)}
-                placeholder={
-                  paymentMethod === 'CHEQUE'
-                    ? t(
-                        'finance:payments.formModal.fields.chequeReferencePlaceholder'
-                      )
-                    : t('finance:payments.formModal.fields.referencePlaceholder')
-                }
-                className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 text-xs"
+                placeholder={t(
+                  'finance:payments.formModal.fields.chequeReferencePlaceholder'
+                )}
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 text-xs"
               />
-              {paymentMethod === 'CHEQUE' && (
-                <p className="mt-1 text-[11px] text-amber-800">
-                  {t('finance:payments.formModal.fields.chequeHint')}
-                </p>
-              )}
+              <p className="mt-1 text-[11px] text-amber-800">
+                {t('finance:payments.formModal.fields.chequeHint')}
+              </p>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t('finance:payments.formModal.fields.allocationStrategy')}
-              </label>
-              <select
-                value={strategy}
-                onChange={(e) =>
-                  setStrategy(e.target.value as PaymentAllocationStrategy)
-                }
-                className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium"
-              >
-                <option value="OLDEST_DUE_FIRST">
-                  {t('finance:payments.formModal.fields.strategyFifo')}
-                </option>
-                <option value="MANUAL">
-                  {t('finance:payments.formModal.fields.strategyManual')}
-                </option>
-              </select>
-            </div>
-          </div>
+          )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              {t('finance:payments.formModal.fields.notesLabel')}
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={t(
-                'finance:payments.formModal.fields.notesPlaceholder'
+          {/* Progressive Disclosure: Date, Reference, Manual Allocation & Notes */}
+          <div className="rounded-xl border border-slate-200 overflow-hidden">
+            <button
+              type="button"
+              aria-expanded={showAdvancedOptions}
+              onClick={() => setShowAdvancedOptions((prev) => !prev)}
+              className="flex w-full min-h-[44px] items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <span>{t('finance:payments.formModal.advancedOptionsToggle')}</span>
+              {showAdvancedOptions ? (
+                <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
               )}
-              className="min-h-[40px] w-full rounded-xl border border-slate-300 px-3 text-xs"
-            />
+            </button>
+
+            {showAdvancedOptions && (
+              <div className="border-t border-slate-100 p-3.5 space-y-3 bg-slate-50/50">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t('finance:payments.formModal.fields.paymentDate')}
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      max={getTodayIstIsoDate()}
+                      value={paymentDate}
+                      onChange={(e) => setPaymentDate(e.target.value)}
+                      className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs"
+                    />
+                  </div>
+
+                  {paymentMethod !== 'CHEQUE' && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        {t('finance:payments.formModal.fields.referenceLabel')}
+                      </label>
+                      <input
+                        type="text"
+                        value={referenceNumber}
+                        onChange={(e) => setReferenceNumber(e.target.value)}
+                        placeholder={t(
+                          'finance:payments.formModal.fields.referencePlaceholder'
+                        )}
+                        className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t('finance:payments.formModal.fields.allocationStrategy')}
+                    </label>
+                    <select
+                      value={strategy}
+                      onChange={(e) =>
+                        setStrategy(e.target.value as PaymentAllocationStrategy)
+                      }
+                      className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium"
+                    >
+                      <option value="OLDEST_DUE_FIRST">
+                        {t('finance:payments.formModal.fields.strategyFifo')}
+                      </option>
+                      <option value="MANUAL">
+                        {t('finance:payments.formModal.fields.strategyManual')}
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t('finance:payments.formModal.fields.notesLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder={t(
+                        'finance:payments.formModal.fields.notesPlaceholder'
+                      )}
+                      className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {previewQuery.isError && (
@@ -651,14 +965,14 @@ export function PaymentFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
               disabled={recordMutation.isPending || !eligibility.canSubmit}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>
@@ -669,7 +983,27 @@ export function PaymentFormModal({
             </button>
           </div>
         </form>
+        )}
       </div>
+
+      {recordedPayment && receiptPreview && (
+        <ReceiptPdfPreviewModal
+          kind="payment"
+          recordId={recordedPayment._id}
+          receiptNumber={recordedPayment.paymentNumber}
+          customerName={recordedCustomerName}
+          dateLabel={recordedPayment.paymentDate}
+          autoPrint={receiptPreview.autoPrint}
+          onClose={() => setReceiptPreview(null)}
+        />
+      )}
+
+      {recordedPayment && whatsappTarget && (
+        <WhatsAppShareModal
+          target={whatsappTarget}
+          onClose={() => setWhatsappTarget(null)}
+        />
+      )}
     </div>
   );
 }

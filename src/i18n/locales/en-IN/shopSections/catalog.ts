@@ -8,8 +8,23 @@ const catalogEn = {
     searchPlaceholder: 'Search name or code (PRD-0001)...',
     filterCategoryAria: 'Filter by category',
     allCategories: 'All Categories',
+    filterSalesChannelAria: 'Filter by sales channel',
+    allSalesChannels: 'All Sales Channels',
     filterStatusAria: 'Filter by status',
     allStatuses: 'All Statuses',
+    salesChannels: {
+      SHARED: 'Subscriptions & POS',
+      SUBSCRIPTION_ONLY: 'Subscriptions Only',
+      POS_ONLY: 'Walk-in POS Only',
+    },
+    salesChannelHints: {
+      SHARED:
+        'Available for both recurring customer subscriptions and walk-in POS counter billing.',
+      SUBSCRIPTION_ONLY:
+        'Used for recurring customer subscriptions only; excluded from POS counter catalog.',
+      POS_ONLY:
+        'Available for walk-in POS counter billing only; excluded from new subscriptions.',
+    },
     categories: {
       MILK: 'Milk',
       CURD: 'Curd',
@@ -49,6 +64,7 @@ const catalogEn = {
     table: {
       product: 'Product',
       category: 'Category',
+      salesChannel: 'Sales Channel',
       currentRate: 'Current Rate',
       pricingUnit: 'Pricing Unit',
       minStep: 'Min / Step',
@@ -85,6 +101,9 @@ const catalogEn = {
       placeholderOther: 'e.g., 250',
       descriptionLabel: 'Description (Optional)',
       descriptionPlaceholder: 'e.g., Farm-fresh pure cow milk delivered chilled',
+      salesChannelLabel: 'Product Availability Channel *',
+      existingSubscriptionsSafeNote:
+        'Existing recurring subscriptions on this product continue running uninterrupted; only new subscriptions are restricted.',
       initialRateTitle: 'Optional Initial Standard Rate (₹ per {{unit}})',
       rateInrLabel: 'Rate (₹)',
       rateInrPlaceholder: 'e.g., 60',
@@ -96,6 +115,7 @@ const catalogEn = {
       minQtyErrorPrefix: 'Minimum quantity: {{error}}',
       stepQtyErrorPrefix: 'Quantity increment: {{error}}',
       initialRateErrorPrefix: 'Initial rate: {{error}}',
+      advancedOptionsToggle: 'Advanced unit rules, channels & notes ({{unit}} · min {{min}} · step {{step}})',
       saveError: 'Unable to save product.',
       saveChanges: 'Save Changes',
       createProduct: 'Create Product',

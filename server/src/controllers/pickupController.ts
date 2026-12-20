@@ -66,7 +66,8 @@ export async function handleShopListPickups(
     shopId: req.tenantShopId!,
     date: typeof q.date === 'string' ? q.date : undefined,
     shift: (q.shift as 'ALL' | SubscriptionDeliveryShift | undefined) ?? 'ALL',
-    status: (q.status as 'ALL' | PickupItemStatus | undefined) ?? 'ALL',
+    status:
+      (q.status as 'ALL' | 'COMPLETED' | PickupItemStatus | undefined) ?? 'ALL',
     search: typeof q.search === 'string' ? q.search : undefined,
     page: Number(q.page ?? 1),
     limit: Number(q.limit ?? 30),
@@ -208,7 +209,8 @@ export async function handleEmployeeListPickups(
     shopId: req.tenantShopId!,
     date: typeof q.date === 'string' ? q.date : undefined,
     shift: (q.shift as 'ALL' | SubscriptionDeliveryShift | undefined) ?? 'ALL',
-    status: (q.status as 'ALL' | PickupItemStatus | undefined) ?? 'ALL',
+    status:
+      (q.status as 'ALL' | 'COMPLETED' | PickupItemStatus | undefined) ?? 'ALL',
     search: typeof q.search === 'string' ? q.search : undefined,
     page: Number(q.page ?? 1),
     limit: Number(q.limit ?? 30),

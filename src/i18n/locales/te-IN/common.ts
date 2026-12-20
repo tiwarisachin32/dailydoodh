@@ -49,6 +49,7 @@ const commonTe = {
     loading: 'లోడ్ అవుతోంది...',
     search: 'వెతకండి',
     clear: 'క్లియర్ చేయి',
+    clearSearch: 'శోధన క్లియర్ చేయి',
     apply: 'వర్తింపజేయి',
     reset: 'రీసెట్ చేయి',
     delete: 'తొలగించు',

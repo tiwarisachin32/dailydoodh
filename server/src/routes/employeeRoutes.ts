@@ -35,6 +35,12 @@ import {
   handleEmployeeUndoPickupItem,
 } from '../controllers/pickupController.ts';
 import {
+  handleGetEmployeePosCatalog,
+  handleGetEmployeePosFoundation,
+  handlePreviewEmployeePosBilling,
+  handleSearchEmployeePosCustomers,
+} from '../controllers/posController.ts';
+import {
   handleEmployeeCollectPayment,
   handleEmployeeGetCustomerBalance,
   handleEmployeeListOwnCollectedPayments,
@@ -47,6 +53,7 @@ import {
 import { requireDatabase } from '../middleware/dbReady.ts';
 import {
   requireHomeDeliveryAccess,
+  requirePosSalesAccess,
   requireStorePickupAccess,
 } from '../middleware/employeePermissions.ts';
 import {
@@ -74,6 +81,9 @@ import {
   notCollectedPickupItemSchema,
   notDeliveredDeliveryItemSchema,
   pickupListQuerySchema,
+  posBillingPreviewSchema,
+  posCatalogQuerySchema,
+  posCustomersQuerySchema,
   prepareTodayPickupsSchema,
   undoDeliveryItemSchema,
   undoPickupItemSchema,
@@ -275,6 +285,31 @@ employeeRouter.post(
 employeeRouter.get(
   '/payments/collected-by-me',
   asyncHandler(handleEmployeeListOwnCollectedPayments)
+);
+
+// Phase 8.14.1 + 8.14.2: Walk-in POS Foundation, Catalog & Billing Preview
+employeeRouter.get(
+  '/pos/foundation',
+  requirePosSalesAccess(),
+  asyncHandler(handleGetEmployeePosFoundation)
+);
+employeeRouter.get(
+  '/pos/catalog',
+  requirePosSalesAccess(['canViewPosCatalog']),
+  validateRequest({ query: posCatalogQuerySchema }),
+  asyncHandler(handleGetEmployeePosCatalog)
+);
+employeeRouter.get(
+  '/pos/customers',
+  requirePosSalesAccess(['canViewPosCatalog', 'canCreatePosSale']),
+  validateRequest({ query: posCustomersQuerySchema }),
+  asyncHandler(handleSearchEmployeePosCustomers)
+);
+employeeRouter.post(
+  '/pos/preview',
+  requirePosSalesAccess(['canViewPosCatalog', 'canCreatePosSale']),
+  validateRequest({ body: posBillingPreviewSchema }),
+  asyncHandler(handlePreviewEmployeePosBilling)
 );
 
 

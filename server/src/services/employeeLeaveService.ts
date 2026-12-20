@@ -1048,7 +1048,11 @@ export async function createEmployeeLeaveWithCoverage(params: {
       ? createdLeaveDocs[0]
       : createdLeaveDocs;
 
-    const createdAssignments = [];
+    const createdAssignments: Array<
+      NonNullable<
+        Awaited<ReturnType<typeof TemporaryDeliveryAssignmentModel.findOne>>
+      >
+    > = [];
     for (const draft of assignmentDrafts) {
       const docs = await TemporaryDeliveryAssignmentModel.create(
         [
@@ -1800,7 +1804,11 @@ export async function assignLeaveCoverage(params: {
     leave.updatedBy = new mongoose.Types.ObjectId(String(params.actorUserId));
     await leave.save(session ? { session } : undefined);
 
-    const created = [];
+    const created: Array<
+      NonNullable<
+        Awaited<ReturnType<typeof TemporaryDeliveryAssignmentModel.findOne>>
+      >
+    > = [];
     for (const draft of drafts) {
       const docs = await TemporaryDeliveryAssignmentModel.create(
         [

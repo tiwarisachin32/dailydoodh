@@ -10,6 +10,7 @@ import {
   EMPLOYEE_PROFILE_STATUS,
   FULFILMENT_MODES,
   MAX_DELIVERY_BULK_BATCH_SIZE,
+  PLATFORM_MODULES,
   PRODUCT_PRICE_STATUS,
   PRODUCT_STATUS,
   USER_ROLES,
@@ -45,6 +46,7 @@ import {
   saveIdempotentResponse,
 } from './deliveryIdempotencyService.ts';
 import { assertBillingPeriodOpenForMonth } from './financialCoreService.ts';
+import { assertShopModuleEntitlement } from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
 
 interface EmployeeActorContext {
@@ -156,6 +158,12 @@ export async function completeDeliveryStop(params: {
       session,
     });
     if (replay.replayed) return replay.response;
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     let empCtx: EmployeeActorContext | null = null;
     if (params.actorRole === USER_ROLES.DELIVERY_EMPLOYEE) {
@@ -351,6 +359,12 @@ export async function completeDeliveryItem(params: {
       session,
     });
     if (replay.replayed) return replay.response;
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     let empCtx: EmployeeActorContext | null = null;
     if (params.actorRole === USER_ROLES.DELIVERY_EMPLOYEE) {
@@ -579,6 +593,12 @@ export async function markDeliveryItemNotDelivered(params: {
     });
     if (replay.replayed) return replay.response;
 
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
+
     let empCtx: EmployeeActorContext | null = null;
     if (params.actorRole === USER_ROLES.DELIVERY_EMPLOYEE) {
       empCtx = await resolveEmployeeActorContext({
@@ -759,6 +779,12 @@ export async function cancelDeliveryItem(params: {
       session,
     });
     if (replay.replayed) return replay.response;
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     let empCtx: EmployeeActorContext | null = null;
     if (params.actorRole === USER_ROLES.DELIVERY_EMPLOYEE) {
@@ -948,6 +974,12 @@ export async function addExtraDeliveryItem(params: {
       session,
     });
     if (replay.replayed) return replay.response;
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     let empCtx: EmployeeActorContext | null = null;
     if (params.actorRole === USER_ROLES.DELIVERY_EMPLOYEE) {
@@ -1184,6 +1216,12 @@ export async function undoEmployeeDeliveryItem(params: {
     });
     if (replay.replayed) return replay.response;
 
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
+
     const empCtx = await resolveEmployeeActorContext({
       shopId: params.shopId,
       actorUserId: params.actorUserId,
@@ -1374,6 +1412,12 @@ export async function correctDeliveryItem(params: {
       session,
     });
     if (replay.replayed) return replay.response;
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     const item = await DeliveryItemModel.findOne({
       _id: params.itemId,
@@ -1609,6 +1653,12 @@ export async function reassignDeliveryStops(params: {
     });
     if (replay.replayed) return replay.response;
 
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
+
     let targetEmployeeObjId: Types.ObjectId | null = null;
     if (params.assignedEmployeeId) {
       const targetEmp = await EmployeeProfileModel.findOne({
@@ -1752,6 +1802,12 @@ export async function bulkCompleteDeliveries(params: {
       session,
     });
     if (replay.replayed) return replay.response;
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     let empCtx: EmployeeActorContext | null = null;
     if (params.actorRole === USER_ROLES.DELIVERY_EMPLOYEE) {

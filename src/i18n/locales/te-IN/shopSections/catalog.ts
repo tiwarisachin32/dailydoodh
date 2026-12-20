@@ -8,8 +8,23 @@ const catalogTe = {
     searchPlaceholder: 'పేరు లేదా కోడ్ వెతకండి (PRD-0001)...',
     filterCategoryAria: 'వర్గం ప్రకారం ఫిల్టర్ చేయండి',
     allCategories: 'అన్ని వర్గాలు',
+    filterSalesChannelAria: 'అమ్మకాల ఛానెల్ ప్రకారం ఫిల్టర్ చేయండి',
+    allSalesChannels: 'అన్ని అమ్మకాల ఛానెళ్లు',
     filterStatusAria: 'స్థితి ప్రకారం ఫిల్టర్ చేయండి',
     allStatuses: 'అన్ని స్థితులు',
+    salesChannels: {
+      SHARED: 'సబ్‌స్క్రిప్షన్ & POS',
+      SUBSCRIPTION_ONLY: 'సబ్‌స్క్రిప్షన్ మాత్రమే',
+      POS_ONLY: 'వాక్-ఇన్ POS మాత్రమే',
+    },
+    salesChannelHints: {
+      SHARED:
+        'పునరావృత కస్టమర్ సబ్‌స్క్రిప్షన్లు మరియు వాక్-ఇన్ POS కౌంటర్ బిల్లింగ్ రెండింటికీ అందుబాటులో ఉంటుంది.',
+      SUBSCRIPTION_ONLY:
+        'పునరావృత కస్టమర్ సబ్‌స్క్రిప్షన్లకు మాత్రమే; POS కౌంటర్ కేటలాగ్‌లో కనిపించదు.',
+      POS_ONLY:
+        'వాక్-ఇన్ POS కౌంటర్ బిల్లింగ్‌కు మాత్రమే అందుబాటులో ఉంటుంది; కొత్త సబ్‌స్క్రిప్షన్లకు మినహాయించబడుతుంది.',
+    },
     categories: {
       MILK: 'పాలు',
       CURD: 'పెరుగు',
@@ -49,6 +64,7 @@ const catalogTe = {
     table: {
       product: 'ఉత్పత్తి',
       category: 'వర్గం',
+      salesChannel: 'అమ్మకాల ఛానెల్',
       currentRate: 'ప్రస్తుత ధర',
       pricingUnit: 'ధర యూనిట్',
       minStep: 'కనిష్టం / పెంపు',
@@ -85,6 +101,9 @@ const catalogTe = {
       placeholderOther: 'ఉదా., 250',
       descriptionLabel: 'వివరణ (ఐచ్ఛికం)',
       descriptionPlaceholder: 'ఉదా., చల్లగా పంపిణీ చేయబడే స్వచ్ఛమైన ఆవు పాలు',
+      salesChannelLabel: 'ఉత్పత్తి అందుబాటు ఛానెల్ *',
+      existingSubscriptionsSafeNote:
+        'ఈ ఉత్పత్తిపై ఉన్న ప్రస్తుత పునరావృత సబ్‌స్క్రిప్షన్లు అంతరాయం లేకుండా కొనసాగుతాయి; కొత్త సబ్‌స్క్రిప్షన్లు మాత్రమే నిరోధించబడతాయి.',
       initialRateTitle: 'ఐచ్ఛిక ప్రారంభ ప్రామాణిక ధర (₹ ప్రతి {{unit}}కు)',
       rateInrLabel: 'ధర (₹)',
       rateInrPlaceholder: 'ఉదా., 60',
@@ -96,6 +115,7 @@ const catalogTe = {
       minQtyErrorPrefix: 'కనిష్ట పరిమాణం: {{error}}',
       stepQtyErrorPrefix: 'పరిమాణ పెంపు: {{error}}',
       initialRateErrorPrefix: 'ప్రారంభ ధర: {{error}}',
+      advancedOptionsToggle: 'అధునాతన యూనిట్ నియమాలు, ఛానెల్స్ & గమనికలు ({{unit}} · కనిష్టం {{min}} · స్టెప్ {{step}})',
       saveError: 'ఉత్పత్తిని సేవ్ చేయలేకపోయాము.',
       saveChanges: 'మార్పులు సేవ్ చేయండి',
       createProduct: 'ఉత్పత్తిని సృష్టించండి',

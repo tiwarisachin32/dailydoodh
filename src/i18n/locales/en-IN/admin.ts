@@ -249,6 +249,8 @@ const adminEn = {
     creatingShop: 'Creating Shop...',
     createButton: 'Create Shop & Start {{planName}} Trial',
     freePlanWord: 'Free',
+    postTrialQuoteHeading: 'Post-Trial Monthly Subscription Preview',
+    freeTrialQuoteNote: 'Your first 2 calendar months remain completely free; the contracted monthly rate applies only after trial ends.',
   },
   shopDetail: {
     fallbackTitle: 'Shop Details',
@@ -292,6 +294,7 @@ const adminEn = {
     selectPlanAria: 'Select subscription plan',
     planOptionLabel: '{{name}} ({{price}}/mo · {{customers}} cust)',
     applyPlanBtn: 'Apply Selected Plan',
+    contractedPricingTitle: 'Contracted Pricing Snapshot (v{{version}})',
     auditNotePlaceholder: 'Optional audit note for manual change...',
     plusOneMonthTrial: '+1 Month Trial',
     activateOneMonthPaid: 'Activate / Extend 1 Month Paid',
@@ -330,8 +333,30 @@ const adminEn = {
     updatedSuccess: 'Plan updated successfully.',
     updateError: 'Unable to update plan.',
     validPriceError: 'Enter a valid monthly price in INR.',
+    validModulePriceError: 'Enter a valid monthly INR price for {{module}}, or leave blank.',
+    validBundleDiscountError: 'Enter a valid bundle discount value.',
+    percentDiscountMaxError: 'Percentage bundle discount cannot exceed 100%.',
     validCustomerLimitError: 'Customer limit must be at least 1.',
     validEmployeeLimitError: 'Employee limit must be at least 1.',
+    scheduledSuccess: 'Pricing revision scheduled to take effect on {{date}}.',
+    upcomingRevisionBanner: 'Scheduled v{{version}} effective {{date}} (Base {{price}}/mo)',
+    modulePricingTitle: 'Module Monthly Pricing (INR)',
+    modulePricingSubtitle: 'Configure monthly add-on/module prices within this tier. Leave blank if unconfigured for self-serve.',
+    unconfiguredPlaceholder: 'Unconfigured',
+    bundleDiscountsTitle: 'Module Bundle Discounts',
+    bundleDiscountsSubtitle: 'Apply fixed INR or percentage discounts for specific module combinations.',
+    addBundleRule: 'Add Rule',
+    discountFixedInr: 'Fixed INR Off',
+    discountPercent: 'Percentage (%) Off',
+    bundleLabelPlaceholder: 'Optional label (e.g. Full Suite Bundle)',
+    ruleActive: 'Active',
+    effectiveFromDateLabel: 'Pricing Effective Date (Optional)',
+    pricingChangeNoteLabel: 'Pricing Revision Note (Optional)',
+    pricingChangeNotePlaceholder: 'Reason for price or bundle update...',
+    hideComboMatrix: 'Hide 7-Combination Pricing Matrix',
+    showComboMatrix: 'Preview All 7 Module Combinations',
+    rateNotConfigured: 'Not configured',
+    bundleDiscountApplied: 'Bundle Discount',
   },
   subscriptions: {
     pageTitle: 'Subscriptions & Revenue',
@@ -385,6 +410,7 @@ const adminEn = {
     limitsSummary: '{{cust}} cust · {{emp}} emp',
     daysRemaining: '{{days}}d remaining',
     graceLabel: 'Grace:',
+    legacyRateBadge: 'Legacy Rate Preserved',
   },
   settings: {
     pageTitle: 'Platform Settings',
@@ -416,6 +442,86 @@ const adminEn = {
     defaultTimezoneLabel: 'Default Timezone',
     maintenanceModeLabel: 'Maintenance Mode',
     saveSettingsBtn: 'Save Settings',
+  },
+  modules: {
+    sectionTitle: 'Platform Business Modules',
+    sectionHint:
+      'Select active modules, schedule future activation dates, set expiry windows, or grant complimentary access. Only Super Admin can modify module entitlements.',
+    legacyDefaultTag: 'Legacy Default (Delivery Only)',
+    createShopTitle: 'Enabled Platform Modules *',
+    createShopSubtitle:
+      'Defaults to plan-included modules. Select at least one active module.',
+    resetToPlanDefaults: 'Reset to Plan Defaults',
+    planModulesTitle: 'Business Module Entitlements',
+    planModulesSubtitle:
+      'Configure which modules are included by default and selectable during onboarding for shops on this plan.',
+    includedByDefaultLabel: 'Included by Default',
+    availableOnPlanLabel: 'Available for Selection on Plan',
+    atLeastOneRequired:
+      'Select at least one business module (Home Delivery, Store Pickup, or Walk-in POS).',
+    complimentaryReasonRequired:
+      'Provide a reason for complimentary {{module}} access.',
+    invalidDateRange:
+      '{{module}} expiry date must be strictly after its effective start date.',
+    revocationReasonRequired:
+      'Provide an audit reason below before restricting or revoking active modules.',
+    complimentaryTag: 'Complimentary',
+    upcomingShort: 'Upcoming',
+    sourceLabel: 'Source: {{source}}',
+    expiresLabel: 'Expires {{date}}',
+    upcomingScheduledNotice: 'Scheduled activation on {{date}}',
+    willRevokeNotice:
+      'Disabling will revoke active access and preserve historical records.',
+    effectiveFromLabel: 'Effective From',
+    expiresAtLabel: 'Expires On (Optional)',
+    grantComplimentaryLabel: 'Grant as complimentary access',
+    complimentaryAccessLabel: 'Complimentary module access (reason required)',
+    complimentaryReasonPlaceholder:
+      'Reason for complimentary access (required)...',
+    moduleReasonPlaceholder: 'Optional note for this module entitlement...',
+    optionalGrantNotePlaceholder: 'Optional note for module grant...',
+    auditReasonLabel: 'Audit Reason for Module Update',
+    auditReasonPlaceholder:
+      'Reason for granting, scheduling, or restricting modules (required for revocations)...',
+    checkingObligations: 'Checking Obligations...',
+    saveModulesBtn: 'Save Module Entitlements',
+    savedSuccess: 'Shop module entitlements updated successfully.',
+    saveError: 'Unable to update shop module entitlements.',
+    historyModulesLine: 'Modules affected: {{modules}}',
+    obligationsModalTitle: 'Active Operational Obligations Detected',
+    obligationsModalBody:
+      'Restricting {{modules}} will block live operations for active records listed below. Existing invoices, dues, payments, ledger history, and employee database permissions remain preserved.',
+    confirmRestrictionBtn: 'Confirm & Apply Restriction',
+    names: {
+      DELIVERY: 'Home Delivery',
+      PICKUP: 'Store Pickup',
+      POS: 'Walk-in POS',
+    },
+    shortNames: {
+      DELIVERY: 'Delivery',
+      PICKUP: 'Pickup',
+      POS: 'POS',
+    },
+    descriptions: {
+      DELIVERY:
+        'Doorstep routes, delivery riders, and recurring home milk schedules.',
+      PICKUP:
+        'Counter pickup queue, shop collection schedules, and hybrid orders.',
+      POS: 'Walk-in counter sales, standard-rate catalog, and receipt billing.',
+    },
+    statuses: {
+      ACTIVE: 'Active',
+      UPCOMING: 'Upcoming',
+      EXPIRED: 'Expired',
+      REVOKED: 'Revoked',
+      NOT_ENTITLED: 'Not Entitled',
+    },
+    sources: {
+      PLAN_INCLUDED: 'Plan Included',
+      PLATFORM_GRANTED: 'Platform Granted',
+      COMPLIMENTARY: 'Complimentary',
+      LEGACY_DEFAULT: 'Legacy Default',
+    },
   },
 } as const;
 

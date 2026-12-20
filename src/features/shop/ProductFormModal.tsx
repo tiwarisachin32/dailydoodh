@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ShoppingBag, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, ShoppingBag, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
@@ -9,6 +9,7 @@ import type {
   ProductCategory,
   ProductDisplayUnit,
   ProductRecord,
+  ProductSalesChannel,
 } from '../../types/api';
 import {
   formatPricingUnitLabel,
@@ -38,6 +39,31 @@ const DISPLAY_UNITS_BY_BASE: Record<ProductBaseUnit, ProductDisplayUnit[]> = {
   PIECE: ['PIECE'],
   PACKET: ['PACKET'],
 };
+
+function deriveInitialSalesChannel(
+  product?: ProductRecord | null
+): ProductSalesChannel {
+  if (!product) return 'SHARED';
+  if (product.salesChannel) return product.salesChannel;
+  const forSub = product.availableForSubscriptions !== false;
+  const forPos = product.availableForPos !== false;
+  if (forSub && !forPos) return 'SUBSCRIPTION_ONLY';
+  if (!forSub && forPos) return 'POS_ONLY';
+  return 'SHARED';
+}
+
+function salesChannelToFlags(channel: ProductSalesChannel): {
+  availableForSubscriptions: boolean;
+  availableForPos: boolean;
+} {
+  if (channel === 'SUBSCRIPTION_ONLY') {
+    return { availableForSubscriptions: true, availableForPos: false };
+  }
+  if (channel === 'POS_ONLY') {
+    return { availableForSubscriptions: false, availableForPos: true };
+  }
+  return { availableForSubscriptions: true, availableForPos: true };
+}
 
 function baseToInputDisplay(
   quantityBase: number,
@@ -84,9 +110,15 @@ export function ProductFormModal({
       ? baseToInputDisplay(product.quantityStepBase, product.displayUnit)
       : '0.25'
   );
+  const [salesChannel, setSalesChannel] = useState<ProductSalesChannel>(() =>
+    deriveInitialSalesChannel(product)
+  );
   const [initialPriceInput, setInitialPriceInput] = useState('');
   const [initialPriceDate, setInitialPriceDate] = useState(todayIst);
   const [changeReason, setChangeReason] = useState('');
+  const [showAdvancedFields, setShowAdvancedFields] = useState(
+    Boolean(isEdit)
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleBaseUnitChange = (nextBase: ProductBaseUnit) => {
@@ -137,6 +169,8 @@ export function ProductFormModal({
         );
       }
 
+      const availabilityFlags = salesChannelToFlags(salesChannel);
+
       if (isEdit && product) {
         return productApi.update(product._id, {
           name: name.trim(),
@@ -146,6 +180,7 @@ export function ProductFormModal({
           displayUnit,
           minimumQuantityBase: minParsed.quantityBase,
           quantityStepBase: stepParsed.quantityBase,
+          ...availabilityFlags,
           expectedVersion: product.version,
           changeReason: changeReason.trim() || undefined,
         });
@@ -172,6 +207,7 @@ export function ProductFormModal({
         displayUnit,
         minimumQuantityBase: minParsed.quantityBase,
         quantityStepBase: stepParsed.quantityBase,
+        ...availabilityFlags,
         initialPricePaise,
         initialPriceEffectiveFromDate: initialPricePaise
           ? initialPriceDate
@@ -183,6 +219,9 @@ export function ProductFormModal({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['products'] }),
         queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-pos-catalog'] }),
+        queryClient.invalidateQueries({ queryKey: ['employee-pos-catalog'] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-pos-foundation'] }),
         ...(product
           ? [queryClient.invalidateQueries({ queryKey: ['product-detail', product._id] })]
           : []),
@@ -257,7 +296,7 @@ export function ProductFormModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t('shop:catalog.products.form.namePlaceholder')}
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
               />
             </div>
 
@@ -268,7 +307,7 @@ export function ProductFormModal({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ProductCategory)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
               >
                 {CATEGORY_VALUES.map((val) => (
                   <option key={val} value={val}>
@@ -288,7 +327,7 @@ export function ProductFormModal({
                 onChange={(e) =>
                   handleBaseUnitChange(e.target.value as ProductBaseUnit)
                 }
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500"
               >
                 <option value="ML">
                   {t('shop:catalog.products.baseUnits.ML')}
@@ -309,94 +348,6 @@ export function ProductFormModal({
                 </p>
               )}
             </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t('shop:catalog.products.form.displayUnitLabel')}
-              </label>
-              <select
-                value={displayUnit}
-                onChange={(e) =>
-                  handleDisplayUnitChange(e.target.value as ProductDisplayUnit)
-                }
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
-              >
-                {DISPLAY_UNITS_BY_BASE[baseUnit].map((u) => (
-                  <option key={u} value={u}>
-                    {t(`shop:catalog.products.displayUnits.${u}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t('shop:catalog.products.form.pricingUnitLabel')}
-              </label>
-              <div className="min-h-[42px] flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700">
-                {t('shop:catalog.products.form.perUnit', {
-                  unit: formatPricingUnitLabel(baseUnit),
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t('shop:catalog.products.form.minQuantityLabel', {
-                  unit: t(`shop:catalog.products.displayUnits.${displayUnit}`),
-                })}
-              </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                required
-                value={minQtyInput}
-                onChange={(e) => setMinQtyInput(e.target.value)}
-                placeholder={
-                  displayUnit === 'LITRE'
-                    ? t('shop:catalog.products.form.placeholderLitre')
-                    : t('shop:catalog.products.form.placeholderOther')
-                }
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t('shop:catalog.products.form.stepQuantityLabel', {
-                  unit: t(`shop:catalog.products.displayUnits.${displayUnit}`),
-                })}
-              </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                required
-                value={stepQtyInput}
-                onChange={(e) => setStepQtyInput(e.target.value)}
-                placeholder={
-                  displayUnit === 'LITRE'
-                    ? t('shop:catalog.products.form.placeholderStepLitre')
-                    : t('shop:catalog.products.form.placeholderOther')
-                }
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              {t('shop:catalog.products.form.descriptionLabel')}
-            </label>
-            <textarea
-              rows={2}
-              maxLength={300}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={t(
-                'shop:catalog.products.form.descriptionPlaceholder'
-              )}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
           </div>
 
           {!isEdit && (
@@ -419,7 +370,7 @@ export function ProductFormModal({
                     placeholder={t(
                       'shop:catalog.products.form.rateInrPlaceholder'
                     )}
-                    className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm"
                   />
                 </div>
                 <div>
@@ -431,31 +382,197 @@ export function ProductFormModal({
                     min={todayIst}
                     value={initialPriceDate}
                     onChange={(e) => setInitialPriceDate(e.target.value)}
-                    className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm"
                   />
                 </div>
               </div>
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              {isEdit
-                ? t('shop:catalog.products.form.updateReasonLabel')
-                : t('shop:catalog.products.form.rateNoteLabel')}
-            </label>
-            <input
-              type="text"
-              maxLength={240}
-              value={changeReason}
-              onChange={(e) => setChangeReason(e.target.value)}
-              placeholder={
-                isEdit
-                  ? t('shop:catalog.products.form.updateReasonPlaceholder')
-                  : t('shop:catalog.products.form.rateNotePlaceholder')
-              }
-              className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
+          {/* Collapsible Advanced Unit Rules, Channels & Notes */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 overflow-hidden">
+            <button
+              type="button"
+              aria-expanded={showAdvancedFields}
+              onClick={() => setShowAdvancedFields((prev) => !prev)}
+              className="flex w-full min-h-[44px] items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100/70 cursor-pointer"
+            >
+              <span>
+                {t('shop:catalog.products.form.advancedOptionsToggle', {
+                  unit: t(`shop:catalog.products.displayUnits.${displayUnit}`),
+                  min: minQtyInput,
+                  step: stepQtyInput,
+                })}
+              </span>
+              {showAdvancedFields ? (
+                <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+              )}
+            </button>
+
+            {showAdvancedFields && (
+              <div className="border-t border-slate-200 bg-white p-3.5 space-y-4">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t('shop:catalog.products.form.displayUnitLabel')}
+                    </label>
+                    <select
+                      value={displayUnit}
+                      onChange={(e) =>
+                        handleDisplayUnitChange(
+                          e.target.value as ProductDisplayUnit
+                        )
+                      }
+                      className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                    >
+                      {DISPLAY_UNITS_BY_BASE[baseUnit].map((u) => (
+                        <option key={u} value={u}>
+                          {t(`shop:catalog.products.displayUnits.${u}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t('shop:catalog.products.form.pricingUnitLabel')}
+                    </label>
+                    <div className="min-h-[42px] flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700">
+                      {t('shop:catalog.products.form.perUnit', {
+                        unit: formatPricingUnitLabel(baseUnit),
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t('shop:catalog.products.form.minQuantityLabel', {
+                        unit: t(
+                          `shop:catalog.products.displayUnits.${displayUnit}`
+                        ),
+                      })}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      required
+                      value={minQtyInput}
+                      onChange={(e) => setMinQtyInput(e.target.value)}
+                      placeholder={
+                        displayUnit === 'LITRE'
+                          ? t('shop:catalog.products.form.placeholderLitre')
+                          : t('shop:catalog.products.form.placeholderOther')
+                      }
+                      className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {t('shop:catalog.products.form.stepQuantityLabel', {
+                        unit: t(
+                          `shop:catalog.products.displayUnits.${displayUnit}`
+                        ),
+                      })}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      required
+                      value={stepQtyInput}
+                      onChange={(e) => setStepQtyInput(e.target.value)}
+                      placeholder={
+                        displayUnit === 'LITRE'
+                          ? t('shop:catalog.products.form.placeholderStepLitre')
+                          : t('shop:catalog.products.form.placeholderOther')
+                      }
+                      className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                  <label className="block text-xs font-semibold text-slate-800">
+                    {t('shop:catalog.products.form.salesChannelLabel')}
+                  </label>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {(['SHARED', 'SUBSCRIPTION_ONLY', 'POS_ONLY'] as const).map(
+                      (channelOption) => {
+                        const active = salesChannel === channelOption;
+                        return (
+                          <button
+                            key={channelOption}
+                            type="button"
+                            onClick={() => setSalesChannel(channelOption)}
+                            className={`min-h-[42px] rounded-xl border px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                              active
+                                ? 'border-teal-700 bg-teal-700 text-white'
+                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {t(
+                              `shop:catalog.products.salesChannels.${channelOption}`
+                            )}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    {t(
+                      `shop:catalog.products.salesChannelHints.${salesChannel}`
+                    )}
+                  </p>
+                  {isEdit &&
+                    product?.availableForSubscriptions !== false &&
+                    salesChannel === 'POS_ONLY' && (
+                      <p className="text-[11px] text-amber-800">
+                        {t(
+                          'shop:catalog.products.form.existingSubscriptionsSafeNote'
+                        )}
+                      </p>
+                    )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {t('shop:catalog.products.form.descriptionLabel')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={300}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder={t(
+                      'shop:catalog.products.form.descriptionPlaceholder'
+                    )}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {isEdit
+                      ? t('shop:catalog.products.form.updateReasonLabel')
+                      : t('shop:catalog.products.form.rateNoteLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={changeReason}
+                    onChange={(e) => setChangeReason(e.target.value)}
+                    placeholder={
+                      isEdit
+                        ? t('shop:catalog.products.form.updateReasonPlaceholder')
+                        : t('shop:catalog.products.form.rateNotePlaceholder')
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {errorMsg && (

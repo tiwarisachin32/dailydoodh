@@ -24,6 +24,13 @@ export interface IEmployeePermissions {
   canAdjustPickupQuantity: boolean;
   canAddExtraPickupItems: boolean;
   canMarkPickupNotCollected: boolean;
+  canHandlePosSales: boolean;
+  canViewPosCatalog: boolean;
+  canCreatePosSale: boolean;
+  canApplyPosDiscount: boolean;
+  canCancelPosSale: boolean;
+  canRefundPosSale: boolean;
+  canAccessPosReceipts: boolean;
 }
 
 export interface IEmployeeProfile extends Document {
@@ -118,6 +125,34 @@ const permissionsSchema = new Schema<IEmployeePermissions>(
     canMarkPickupNotCollected: {
       type: Boolean,
       default: EMPLOYEE_DEFAULT_PERMISSIONS.canMarkPickupNotCollected,
+    },
+    canHandlePosSales: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canHandlePosSales,
+    },
+    canViewPosCatalog: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canViewPosCatalog,
+    },
+    canCreatePosSale: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canCreatePosSale,
+    },
+    canApplyPosDiscount: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canApplyPosDiscount,
+    },
+    canCancelPosSale: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canCancelPosSale,
+    },
+    canRefundPosSale: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canRefundPosSale,
+    },
+    canAccessPosReceipts: {
+      type: Boolean,
+      default: EMPLOYEE_DEFAULT_PERMISSIONS.canAccessPosReceipts,
     },
   },
   { _id: false }

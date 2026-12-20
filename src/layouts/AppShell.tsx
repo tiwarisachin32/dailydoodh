@@ -26,19 +26,30 @@ export function AppShell({
   children: ReactNode;
 }) {
   const { t } = useTranslation(['auth', 'common', 'nav']);
-  const { user, shop, employeePermissions, logout } = useAuth();
+  const {
+    user,
+    shop,
+    moduleEntitlements,
+    employeePermissions,
+    subscriptionState,
+    logout,
+  } = useAuth();
   const location = useLocation();
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  if (!user) return null;
+  if (!user || user.role === 'CUSTOMER') return null;
 
   const translateKey = (key: string, opts?: { defaultValue?: string }) =>
     opts?.defaultValue !== undefined
       ? t(key, { defaultValue: opts.defaultValue })
       : t(key);
   const navOptions =
-    user.role === 'DELIVERY_EMPLOYEE' ? { employeePermissions } : undefined;
+    user.role === 'DELIVERY_EMPLOYEE'
+      ? { employeePermissions, moduleEntitlements, subscriptionState }
+      : user.role === 'SHOP_OWNER'
+      ? { moduleEntitlements, subscriptionState }
+      : undefined;
   const navItems = getNavItemsForRole(user.role, translateKey, navOptions);
   const mobileBottomItems = getMobileBottomNavItemsForRole(
     user.role,
@@ -316,7 +327,11 @@ export function AppShell({
         >
           <div
             className={`grid h-14 items-center ${
-              mobileBottomItems.length === 3
+              mobileBottomItems.length <= 1
+                ? 'grid-cols-1'
+                : mobileBottomItems.length === 2
+                ? 'grid-cols-2'
+                : mobileBottomItems.length === 3
                 ? 'grid-cols-3'
                 : mobileBottomItems.length === 4
                 ? 'grid-cols-4'

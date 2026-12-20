@@ -16,6 +16,7 @@ const settingsEn = {
     upiDetails: 'UPI Details (For Future Monthly Receipts)',
     timingsShifts: 'Timings & Delivery Shifts',
     billingFinance: 'Billing, Invoicing & Finance Settings',
+    posSettings: 'Walk-in Sales & POS Settings',
   },
   fields: {
     shopName: 'Shop Name',
@@ -66,6 +67,25 @@ const settingsEn = {
     invoiceFooterNote: 'Monthly Bill Footer Note',
     invoiceFooterNotePlaceholder:
       'e.g., Thank you for your patronage. Please pay by the 7th.',
+    openPosOverview: 'Open POS Overview',
+    posGatePausedNote:
+      'Platform walk-in POS rollout is currently paused. Saving rules now prepares your shop configuration without enabling counter checkout yet.',
+    posEnabled: 'Enable Walk-in POS Sales for This Shop',
+    posAllowDiscounts: 'Allow Counter Discounts (when permitted for staff)',
+    posAllowCustomerAssociation:
+      'Allow Linking Walk-in Sales to Registered Customers (Optional)',
+    posAllowWalkInCredit: 'Allow Walk-in Credit / Khata Sales',
+    posReceiptPrefix: 'POS Receipt Prefix',
+    posMaxDiscountPercent: 'Maximum Counter Discount (%)',
+    posNotes: 'POS Counter Notes (Optional)',
+    posNotesPlaceholder:
+      'Optional note for counter staff (for example, cash/UPI counter rules)',
+  },
+  posValidation: {
+    invalidPrefix:
+      'POS receipt prefix must be 2–12 letters, numbers, underscores, or hyphens.',
+    invalidMaxDiscount: 'Maximum POS discount must be between 0% and 100%.',
+    unsafeNotes: 'POS counter notes cannot include angle brackets (< or >).',
   },
   meta: {
     timezone: 'Timezone',
@@ -283,6 +303,12 @@ const settingsEn = {
           'Used when sharing a date-range account statement PDF along with period summary & closing balance.',
       },
     },
+  },
+  modules: {
+    posNotEntitledTitle: 'Walk-in POS Platform Entitlement: {{status}}',
+    posNotEntitledBody:
+      'DailyDoodh Platform Admin must enable Walk-in POS for your shop before counter operations become active. You can review your entitlements on the Subscription & Plan page.',
+    viewModuleAccessLink: 'View Subscription & Modules →',
   },
 } as const;
 

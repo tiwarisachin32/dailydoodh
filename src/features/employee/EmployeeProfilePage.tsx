@@ -1,11 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { LoadingState } from '../../components/LoadingState';
 import { PWAInstallPrompt } from '../../components/PWAInstallPrompt';
 import { StatusText } from '../../components/StatusText';
+import { useAuth } from '../../hooks/useAuth';
 import { AppShell } from '../../layouts/AppShell';
 import { employeeApi } from '../../services/employeeApi';
+import type { PlatformModule } from '../../types/api';
 import {
   deriveClientEmployeeResponsibility,
   normalizeClientEmployeePermissions,
@@ -14,6 +18,8 @@ import { formatIstDate, formatMobileDisplay } from '../../utils/formatters';
 
 export function EmployeeProfilePage() {
   const { t } = useTranslation(['employee', 'common']);
+  const { moduleEntitlements } = useAuth();
+  const [showPermissions, setShowPermissions] = useState(false);
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['employee-profile'],
     queryFn: () => employeeApi.getProfile(),
@@ -23,6 +29,36 @@ export function EmployeeProfilePage() {
   const permissions = profile
     ? normalizeClientEmployeePermissions(profile.permissions)
     : null;
+  const preservedBlockedTracks: Array<{
+    module: PlatformModule;
+    status: string;
+  }> = [];
+  if (moduleEntitlements && permissions) {
+    if (
+      permissions.canHandleHomeDelivery &&
+      !moduleEntitlements.canUseHomeDelivery
+    ) {
+      preservedBlockedTracks.push({
+        module: 'DELIVERY',
+        status: moduleEntitlements.modules.DELIVERY.entitlementStatus,
+      });
+    }
+    if (
+      permissions.canHandleStorePickup &&
+      !moduleEntitlements.canUseStorePickup
+    ) {
+      preservedBlockedTracks.push({
+        module: 'PICKUP',
+        status: moduleEntitlements.modules.PICKUP.entitlementStatus,
+      });
+    }
+    if (permissions.canHandlePosSales && !moduleEntitlements.canUsePos) {
+      preservedBlockedTracks.push({
+        module: 'POS',
+        status: moduleEntitlements.modules.POS.entitlementStatus,
+      });
+    }
+  }
   const responsibility =
     data?.operationalResponsibility ??
     profile?.operationalResponsibility ??
@@ -145,7 +181,7 @@ export function EmployeeProfilePage() {
                         ? data.assignedRoutes
                             .map((r) => `${r.routeCode} (${r.routeName})`)
                             .join(', ')
-                        : responsibility === 'STORE_PICKUP_ONLY'
+                        : !permissions?.canHandleHomeDelivery
                         ? t('employee:profile.routeNotRequired')
                         : '—'}
                     </dd>
@@ -160,11 +196,48 @@ export function EmployeeProfilePage() {
           </section>
 
           {permissions && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                {t('employee:profile.permissionsTitle')}
-              </h3>
-              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-slate-700">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {t('employee:profile.permissionsTitle')}
+                </h3>
+                <button
+                  type="button"
+                  aria-expanded={showPermissions}
+                  onClick={() => setShowPermissions((prev) => !prev)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                >
+                  {showPermissions ? (
+                    <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {showPermissions
+                      ? t('employee:profile.hidePermissionsBtn')
+                      : t('employee:profile.viewPermissionsBtn')}
+                  </span>
+                </button>
+              </div>
+              {preservedBlockedTracks.length > 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 space-y-1">
+                  <p className="font-semibold">
+                    {t('employee:modules.preservedNoticeTitle')}
+                  </p>
+                  <p>
+                    {preservedBlockedTracks
+                      .map((item) =>
+                        t('employee:modules.preservedTrackItem', {
+                          module: t(`employee:modules.names.${item.module}`),
+                          status: t(`employee:modules.statuses.${item.status}`),
+                        })
+                      )
+                      .join(' · ')}
+                  </p>
+                </div>
+              )}
+              {showPermissions && (
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-slate-700 pt-1">
                 <li>
                   {t('employee:profile.permHandleHomeDelivery')}{' '}
                   <strong>
@@ -278,6 +351,62 @@ export function EmployeeProfilePage() {
                   </strong>
                 </li>
                 <li>
+                  {t('employee:profile.permHandlePosSales')}{' '}
+                  <strong>
+                    {permissions.canHandlePosSales
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permViewPosCatalog')}{' '}
+                  <strong>
+                    {permissions.canViewPosCatalog
+                      ? t('employee:profile.allowed')
+                      : t('employee:profile.restricted')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permCreatePosSale')}{' '}
+                  <strong>
+                    {permissions.canCreatePosSale
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permApplyPosDiscount')}{' '}
+                  <strong>
+                    {permissions.canApplyPosDiscount
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permCancelPosSale')}{' '}
+                  <strong>
+                    {permissions.canCancelPosSale
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permRefundPosSale')}{' '}
+                  <strong>
+                    {permissions.canRefundPosSale
+                      ? t('employee:profile.enabled')
+                      : t('employee:profile.disabled')}
+                  </strong>
+                </li>
+                <li>
+                  {t('employee:profile.permAccessPosReceipts')}{' '}
+                  <strong>
+                    {permissions.canAccessPosReceipts
+                      ? t('employee:profile.allowed')
+                      : t('employee:profile.restricted')}
+                  </strong>
+                </li>
+                <li>
                   {t('employee:profile.permViewBalance')}{' '}
                   <strong>
                     {permissions.canViewAssignedCustomerBalance
@@ -294,6 +423,7 @@ export function EmployeeProfilePage() {
                   </strong>
                 </li>
               </ul>
+              )}
             </section>
           )}
           <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">

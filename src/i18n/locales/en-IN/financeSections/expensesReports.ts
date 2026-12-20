@@ -128,6 +128,10 @@ const expensesReportsEn = {
       'opening-balances': 'Opening Balances',
       reconciliation: 'Reconciliation Check',
     },
+    simplified: {
+      moreReportsShow: 'More accounting reports ({{count}})',
+      moreReportsHide: 'Hide accounting reports',
+    },
     billing: {
       heading: 'Monthly Billing Summary',
       loading: 'Loading report',

@@ -21,11 +21,13 @@ import {
   setUnauthorizedHandler,
 } from '../../services/apiClient';
 import { authApi, type AuthSessionPayload } from '../../services/authApi';
+import { clearAllPosDraftCarts } from '../../utils/posDraftCart';
 import type {
   AuthUser,
   DerivedSubscriptionState,
   EmployeePermissions,
   EmployeeResponsibilityMode,
+  ResolvedShopModuleEntitlements,
   ShopSummary,
 } from '../../types/api';
 
@@ -39,12 +41,19 @@ interface AuthContextValue {
   user: AuthUser | null;
   shop: ShopSummary | null;
   subscriptionState: DerivedSubscriptionState | null;
+  moduleEntitlements: ResolvedShopModuleEntitlements | null;
   employeePermissions: EmployeePermissions | null;
   employeeResponsibility: EmployeeResponsibilityMode | null;
+  customerPortalEnabled: boolean;
   isLoading: boolean;
   isAuthenticated: boolean;
   sessionStatus: SessionStatus;
   login: (identifier: string, password: string) => Promise<AuthSessionPayload>;
+  customerLogin: (
+    shopCode: string,
+    mobile: string,
+    password: string
+  ) => Promise<AuthSessionPayload>;
   refreshSession: () => Promise<void>;
   setSession: (payload: AuthSessionPayload) => void;
   updatePreferredLocale: (
@@ -61,19 +70,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [shop, setShop] = useState<ShopSummary | null>(null);
   const [subscriptionState, setSubscriptionState] =
     useState<DerivedSubscriptionState | null>(null);
+  const [moduleEntitlements, setModuleEntitlements] =
+    useState<ResolvedShopModuleEntitlements | null>(null);
   const [employeePermissions, setEmployeePermissions] =
     useState<EmployeePermissions | null>(null);
   const [employeeResponsibility, setEmployeeResponsibility] =
     useState<EmployeeResponsibilityMode | null>(null);
+  const [customerPortalEnabled, setCustomerPortalEnabled] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('loading');
 
   const clearSessionState = useCallback(() => {
     resetApiClientSessionState();
     clearExplicitGuestLocaleChoice();
+    clearAllPosDraftCarts();
     setUser(null);
     setShop(null);
     setSubscriptionState(null);
+    setModuleEntitlements(null);
     setEmployeePermissions(null);
     setEmployeeResponsibility(null);
     setSessionStatus('unauthenticated');
@@ -123,8 +137,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(session.user);
       setShop(session.shop);
       setSubscriptionState(session.subscriptionState ?? null);
+      setModuleEntitlements(session.moduleEntitlements ?? null);
       setEmployeePermissions(session.employeePermissions ?? null);
       setEmployeeResponsibility(session.employeeResponsibility ?? null);
+      if (typeof session.customerPortalEnabled === 'boolean') {
+        setCustomerPortalEnabled(session.customerPortalEnabled);
+      }
       setSessionStatus('authenticated');
       void applySessionLocaleOnHydrate(session.user, false);
     } catch (error) {
@@ -168,12 +186,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       try {
         const verifiedSession = await authApi.getMe();
+        clearAllPosDraftCarts();
         queryClient.clear();
         setUser(verifiedSession.user);
         setShop(verifiedSession.shop);
         setSubscriptionState(verifiedSession.subscriptionState ?? null);
+        setModuleEntitlements(verifiedSession.moduleEntitlements ?? null);
         setEmployeePermissions(verifiedSession.employeePermissions ?? null);
         setEmployeeResponsibility(verifiedSession.employeeResponsibility ?? null);
+        if (typeof verifiedSession.customerPortalEnabled === 'boolean') {
+          setCustomerPortalEnabled(verifiedSession.customerPortalEnabled);
+        }
+        setSessionStatus('authenticated');
+        setIsLoading(false);
+        void applySessionLocaleOnHydrate(verifiedSession.user, true);
+        return verifiedSession;
+      } catch (verifyError) {
+        if (verifyError instanceof ApiClientError && verifyError.statusCode === 401) {
+          clearSessionState();
+          throw new ApiClientError(
+            401,
+            'SESSION_COOKIE_BLOCKED',
+            'Your credentials were verified, but your browser did not store or send the session cookie.'
+          );
+        }
+        throw verifyError;
+      }
+    },
+    [applySessionLocaleOnHydrate, clearSessionState, queryClient]
+  );
+
+  const customerLogin = useCallback(
+    async (
+      shopCode: string,
+      mobile: string,
+      password: string
+    ): Promise<AuthSessionPayload> => {
+      resetApiClientSessionState();
+      await authApi.customerLogin(shopCode, mobile, password);
+      resetApiClientSessionState();
+
+      try {
+        const verifiedSession = await authApi.getMe();
+        clearAllPosDraftCarts();
+        queryClient.clear();
+        setUser(verifiedSession.user);
+        setShop(verifiedSession.shop);
+        setSubscriptionState(verifiedSession.subscriptionState ?? null);
+        setModuleEntitlements(verifiedSession.moduleEntitlements ?? null);
+        setEmployeePermissions(null);
+        setEmployeeResponsibility(null);
+        if (typeof verifiedSession.customerPortalEnabled === 'boolean') {
+          setCustomerPortalEnabled(verifiedSession.customerPortalEnabled);
+        }
         setSessionStatus('authenticated');
         setIsLoading(false);
         void applySessionLocaleOnHydrate(verifiedSession.user, true);
@@ -196,10 +261,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setSession = useCallback(
     (payload: AuthSessionPayload) => {
       resetApiClientSessionState();
+      clearAllPosDraftCarts();
       queryClient.clear();
       setUser(payload.user);
       setShop(payload.shop);
       setSubscriptionState(payload.subscriptionState ?? null);
+      setModuleEntitlements(payload.moduleEntitlements ?? null);
       setEmployeePermissions(payload.employeePermissions ?? null);
       setEmployeeResponsibility(payload.employeeResponsibility ?? null);
       setSessionStatus('authenticated');
@@ -243,12 +310,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       shop,
       subscriptionState,
+      moduleEntitlements,
       employeePermissions,
       employeeResponsibility,
+      customerPortalEnabled,
       isLoading,
       isAuthenticated: Boolean(user),
       sessionStatus,
       login,
+      customerLogin,
       refreshSession,
       setSession,
       updatePreferredLocale,
@@ -258,11 +328,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       shop,
       subscriptionState,
+      moduleEntitlements,
       employeePermissions,
       employeeResponsibility,
+      customerPortalEnabled,
       isLoading,
       sessionStatus,
       login,
+      customerLogin,
       refreshSession,
       setSession,
       updatePreferredLocale,

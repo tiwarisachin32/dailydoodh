@@ -1,11 +1,15 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
+  CUSTOMER_PORTAL_ACCESS_STATUS,
   CUSTOMER_STATUS,
   DELIVERY_SHIFTS,
   OPENING_BALANCE_TYPES,
+  SUPPORTED_LOCALES,
+  type CustomerPortalAccessStatus,
   type CustomerStatus,
   type DeliveryShift,
   type OpeningBalanceType,
+  type SupportedLocale,
 } from '../constants/domain.ts';
 
 export interface ICustomer extends Document {
@@ -49,6 +53,19 @@ export interface ICustomer extends Document {
   notes?: string | null;
   subscriptionVersion?: number;
   exceptionLockVersion?: number;
+  // Phase 8.15.1: Optional sparse customer portal authentication fields
+  portalAccessStatus?: CustomerPortalAccessStatus;
+  portalPasswordHash?: string | null;
+  portalMustChangePassword?: boolean;
+  portalTokenVersion?: number;
+  portalEnabledAt?: Date | null;
+  portalEnabledBy?: Types.ObjectId | null;
+  portalActivatedAt?: Date | null;
+  portalLastLoginAt?: Date | null;
+  portalSuspendedAt?: Date | null;
+  portalSuspendedBy?: Types.ObjectId | null;
+  portalSuspendedReason?: string | null;
+  portalPreferredLocale?: SupportedLocale;
   createdBy: Types.ObjectId;
   updatedBy: Types.ObjectId;
   createdAt: Date;
@@ -293,6 +310,74 @@ const customerSchema = new Schema<ICustomer>(
       default: 0,
       min: 0,
     },
+    portalAccessStatus: {
+      type: String,
+      enum: Object.values(CUSTOMER_PORTAL_ACCESS_STATUS),
+      default: undefined,
+      required: false,
+    },
+    portalPasswordHash: {
+      type: String,
+      select: false,
+      default: undefined,
+      required: false,
+    },
+    portalMustChangePassword: {
+      type: Boolean,
+      default: undefined,
+      required: false,
+    },
+    portalTokenVersion: {
+      type: Number,
+      min: 0,
+      default: undefined,
+      required: false,
+    },
+    portalEnabledAt: {
+      type: Date,
+      default: undefined,
+      required: false,
+    },
+    portalEnabledBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: undefined,
+      required: false,
+    },
+    portalActivatedAt: {
+      type: Date,
+      default: undefined,
+      required: false,
+    },
+    portalLastLoginAt: {
+      type: Date,
+      default: undefined,
+      required: false,
+    },
+    portalSuspendedAt: {
+      type: Date,
+      default: undefined,
+      required: false,
+    },
+    portalSuspendedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: undefined,
+      required: false,
+    },
+    portalSuspendedReason: {
+      type: String,
+      trim: true,
+      maxlength: 240,
+      default: undefined,
+      required: false,
+    },
+    portalPreferredLocale: {
+      type: String,
+      enum: SUPPORTED_LOCALES,
+      default: undefined,
+      required: false,
+    },
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -309,6 +394,14 @@ const customerSchema = new Schema<ICustomer>(
     toJSON: {
       transform(_doc, ret: Record<string, unknown>) {
         delete ret.__v;
+        delete ret.portalPasswordHash;
+        return ret;
+      },
+    },
+    toObject: {
+      transform(_doc, ret: Record<string, unknown>) {
+        delete ret.__v;
+        delete ret.portalPasswordHash;
         return ret;
       },
     },
@@ -318,6 +411,22 @@ const customerSchema = new Schema<ICustomer>(
 customerSchema.index({ shopId: 1, customerCode: 1 }, { unique: true });
 customerSchema.index({ shopId: 1, status: 1 });
 customerSchema.index({ shopId: 1, mobile: 1 });
+customerSchema.index(
+  { shopId: 1, mobile: 1 },
+  {
+    unique: true,
+    name: 'unique_enabled_portal_mobile_per_shop',
+    partialFilterExpression: {
+      portalAccessStatus: {
+        $in: [
+          CUSTOMER_PORTAL_ACCESS_STATUS.ACTIVATION_PENDING,
+          CUSTOMER_PORTAL_ACCESS_STATUS.ACTIVE,
+          CUSTOMER_PORTAL_ACCESS_STATUS.SUSPENDED,
+        ],
+      },
+    },
+  }
+);
 customerSchema.index({ shopId: 1, assignedEmployeeId: 1, status: 1 });
 customerSchema.index({ shopId: 1, routeId: 1, deliverySequence: 1 });
 customerSchema.index({ shopId: 1, createdAt: -1 });

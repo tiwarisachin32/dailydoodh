@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   Eye,
   GitMerge,
@@ -52,6 +54,7 @@ export function PaymentDetailPage() {
   const [reverseOpen, setReverseOpen] = useState(false);
   const [reverseReason, setReverseReason] = useState('');
   const [reverseConfirm, setReverseConfirm] = useState(false);
+  const [showAdvancedAccounting, setShowAdvancedAccounting] = useState(false);
   const [pdfDownloadingId, setPdfDownloadingId] = useState<string | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<{
     kind: 'payment' | 'refund';
@@ -316,26 +319,52 @@ export function PaymentDetailPage() {
                 <span>{t('finance:payments.detail.actions.printA4')}</span>
               </button>
 
-              {!isReadOnly && p.paymentStatus === 'POSTED' && (
-                <>
-                  {p.unappliedAmountPaise > 0 &&
-                    detail.customerAccount.obligations.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStrategy('OLDEST_DUE_FIRST');
-                          setManualAmounts({});
-                          setAllocateOpen(true);
-                        }}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <GitMerge className="h-4 w-4" />
-                        <span>
-                          {t('finance:payments.detail.actions.allocateCredit')}
-                        </span>
-                      </button>
-                    )}
+              {!isReadOnly &&
+                p.paymentStatus === 'POSTED' &&
+                p.unappliedAmountPaise > 0 &&
+                detail.customerAccount.obligations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStrategy('OLDEST_DUE_FIRST');
+                      setManualAmounts({});
+                      setAllocateOpen(true);
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <GitMerge className="h-4 w-4" />
+                    <span>
+                      {t('finance:payments.detail.actions.allocateCredit')}
+                    </span>
+                  </button>
+                )}
+            </div>
+          )}
+        </div>
 
+        {/* Collapsible Advanced Accounting Controls (Unallocate / Reverse) */}
+        {detail &&
+          p &&
+          !isReadOnly &&
+          p.paymentStatus === 'POSTED' &&
+          ((p.allocatedAmountPaise > 0 && activeAllocations.length > 0) ||
+            p.refundedAmountPaise === 0) && (
+            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={showAdvancedAccounting}
+                onClick={() => setShowAdvancedAccounting((prev) => !prev)}
+                className="flex w-full min-h-[42px] items-center justify-between gap-2 px-4 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <span>{t('finance:payments.detail.advancedControlsToggle')}</span>
+                {showAdvancedAccounting ? (
+                  <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                )}
+              </button>
+              {showAdvancedAccounting && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50/60 px-4 py-3">
                   {p.allocatedAmountPaise > 0 && activeAllocations.length > 0 && (
                     <button
                       type="button"
@@ -345,7 +374,7 @@ export function PaymentDetailPage() {
                         setSelectedAllocationIds([]);
                         setUnallocateOpen(true);
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <RotateCcw className="h-4 w-4" />
                       <span>
@@ -362,7 +391,7 @@ export function PaymentDetailPage() {
                         setReverseConfirm(false);
                         setReverseOpen(true);
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <RotateCcw className="h-4 w-4" />
                       <span>
@@ -370,11 +399,10 @@ export function PaymentDetailPage() {
                       </span>
                     </button>
                   )}
-                </>
+                </div>
               )}
             </div>
           )}
-        </div>
 
         {feedback && (
           <div

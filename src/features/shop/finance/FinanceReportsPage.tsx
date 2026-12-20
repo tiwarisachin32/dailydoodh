@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileText,
   MessageCircle,
@@ -46,17 +48,25 @@ type ReportTab =
   | 'opening-balances'
   | 'reconciliation';
 
-const TAB_KEYS: ReportTab[] = [
-  'billing',
-  'fulfilment-operations',
+const PRIMARY_REPORT_TABS: ReportTab[] = [
   'outstanding-dues',
   'collections',
-  'advances',
+  'billing',
   'expenses',
-  'cash-movement',
   'unbilled',
+];
+
+const ADVANCED_REPORT_TABS: ReportTab[] = [
+  'advances',
+  'cash-movement',
+  'fulfilment-operations',
   'opening-balances',
   'reconciliation',
+];
+
+const TAB_KEYS: ReportTab[] = [
+  ...PRIMARY_REPORT_TABS,
+  ...ADVANCED_REPORT_TABS,
 ];
 
 function ReportErrorAlert({
@@ -109,6 +119,9 @@ export function FinanceReportsPage() {
     initialTabParam && TAB_KEYS.includes(initialTabParam)
       ? initialTabParam
       : 'outstanding-dues'
+  );
+  const [showAdvancedTabs, setShowAdvancedTabs] = useState(() =>
+    Boolean(initialTabParam && ADVANCED_REPORT_TABS.includes(initialTabParam))
   );
 
   const currentMonth = getCurrentIstMonth();
@@ -250,21 +263,63 @@ export function FinanceReportsPage() {
   return (
     <AppShell title={t('finance:expensesReports.reports.pageTitle')}>
       <div className="space-y-6">
-        <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-          {TAB_KEYS.map((key) => (
+        <div className="space-y-2 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {PRIMARY_REPORT_TABS.map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                className={`min-h-[40px] rounded-xl px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                  tab === key
+                    ? 'bg-teal-700 text-white'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {t(`finance:expensesReports.reports.tabs.${key}`)}
+              </button>
+            ))}
+
             <button
-              key={key}
               type="button"
-              onClick={() => setTab(key)}
-              className={`min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                tab === key
-                  ? 'bg-teal-700 text-white'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
+              aria-expanded={showAdvancedTabs}
+              onClick={() => setShowAdvancedTabs((prev) => !prev)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {t(`finance:expensesReports.reports.tabs.${key}`)}
+              {showAdvancedTabs ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {showAdvancedTabs
+                  ? t('finance:expensesReports.reports.simplified.moreReportsHide')
+                  : t(
+                      'finance:expensesReports.reports.simplified.moreReportsShow',
+                      { count: ADVANCED_REPORT_TABS.length }
+                    )}
+              </span>
             </button>
-          ))}
+          </div>
+
+          {showAdvancedTabs && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {ADVANCED_REPORT_TABS.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                    tab === key
+                      ? 'bg-teal-700 text-white'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {t(`finance:expensesReports.reports.tabs.${key}`)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 1. Billing Summary */}

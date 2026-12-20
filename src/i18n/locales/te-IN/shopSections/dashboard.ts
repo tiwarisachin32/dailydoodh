@@ -149,6 +149,8 @@ const dashboardTe = {
     employeesSub: 'సిబ్బంది లాగిన్లు సృష్టించండి, పాస్‌వర్డ్‌లు రీసెట్ చేయండి, యాక్సెస్ సెట్ చేయండి',
     routesTitle: 'డెలివరీ రూట్లు & క్రమం',
     routesSub: 'కాలనీలను నిర్వహించి ఇంటింటికీ స్టాప్ క్రమాన్ని అమర్చండి',
+    posTitle: 'వాక్-ఇన్ అమ్మకాలు & POS ఫౌండేషన్',
+    posSub: 'స్థితి: {{status}} · {{staff}} POS-అధికారిక సిబ్బంది',
     setupWizard: 'సెటప్ విజార్డ్',
     shopSettings: 'దుకాణం సెట్టింగ్‌లు',
     subscription: 'సబ్‌స్క్రిప్షన్',
@@ -169,11 +171,32 @@ const dashboardTe = {
   },
   more: {
     pageTitle: 'మరిన్ని ఎంపికలు',
+    groups: {
+      teamCatalog: 'సిబ్బంది, ఉత్పత్తులు & కస్టమర్లు',
+      moneyReports: 'డబ్బు, బిల్లులు & నివేదికలు',
+      dailySchedules: 'రోజువారీ కార్యకలాపాలు & షెడ్యూల్‌లు',
+      accountSetup: 'ప్లాన్, సెట్టింగ్‌లు & సెటప్',
+    },
     links: {
+      employees: {
+        title: 'సిబ్బంది & అనుమతులు',
+        description:
+          'సిబ్బంది లాగిన్లు, పాస్‌వర్డ్ రీసెట్‌లు మరియు నిర్వహణ అనుమతులను నిర్వహించండి',
+      },
       deliveries: {
         title: 'రోజువారీ డెలివరీలు',
         description:
           'రోజువారీ షీట్లు రూపొందించండి, డెలివరీ గుర్తించండి, స్కిప్ & అదనాలు నిర్వహించండి',
+      },
+      pickups: {
+        title: 'రోజువారీ స్టోర్ పికప్‌లు',
+        description:
+          'షెడ్యూల్ చేసిన కౌంటర్ పికప్ క్యూ, పరిమాణాలు & సేకరణలను నిర్వహించండి',
+      },
+      pos: {
+        title: 'వాక్-ఇన్ POS ఫౌండేషన్',
+        description:
+          'కౌంటర్ నియమాలు, సిబ్బంది POS యాక్సెస్ & కేటలాగ్ సిద్ధతను కాన్ఫిగర్ చేయండి',
       },
       billing: {
         title: 'నెలవారీ బిల్లులు & ఇన్‌వాయిస్‌లు',
@@ -238,6 +261,67 @@ const dashboardTe = {
           'WhatsApp నంబర్, UPI వివరాలు, బిల్ ప్రిఫిక్స్‌లు & గడువు రోజులు',
       },
     },
+  },
+  operationsHub: {
+    pageTitle: 'రోజువారీ కార్యకలాపాలు',
+    todayHeading: 'ఈ రోజు కౌంటర్ & రూట్ పని',
+    todaySubtitle:
+      'మీ దుకాణానికి ప్రారంభించిన రోజువారీ షీట్లు & టూల్స్ తెరవండి.',
+    planningHeading: 'షెడ్యూల్‌లు, అంచనా & సెలవులు',
+  },
+  simplified: {
+    quickActionsLabel: 'త్వరిత చర్యలు',
+    addCustomerAction: 'కొత్త కస్టమర్',
+    openDeliveryAction: 'రోజువారీ డెలివరీలు',
+    openPickupAction: 'స్టోర్ పికప్‌లు',
+    openPosAction: 'వాక్-ఇన్ POS',
+    openOperationsAction: 'రోజువారీ కార్యకలాపాలు',
+    receivePaymentAction: 'చెల్లింపు స్వీకరించండి',
+    monthlyBillingAction: 'నెలవారీ బిల్లింగ్',
+    totalCustomersCard: 'మొత్తం కస్టమర్లు',
+    todayProgressCard: 'ఈ రోజు పురోగతి',
+    todayPickupOnlySub: '{{collected}} సేకరించబడింది · {{pending}} పెండింగ్',
+    todayDeliveryAndPickupSub:
+      'డెలివరీ {{delivered}}/{{total}} · పికప్ {{pickupCollected}}/{{pickupTotal}}',
+    posActiveCard: 'సక్రియం',
+    posPausedCard: 'సెటప్ / నిలిపివేత',
+    posStaffSub: '{{staff}} కౌంటర్ సిబ్బందికి అనుమతి',
+    todayCollectionCard: 'ఈ రోజు వసూలు',
+    todayCollectionSub: '{{count}} చెల్లింపులు · నెల {{monthTotal}}',
+    outstandingPaymentsCard: 'బకాయి చెల్లింపులు',
+    pendingWorkHeading: 'ఈ రోజు పెండింగ్ పనులు',
+    pendingWorkSubtitle: 'ఈ రోజు మీ దృష్టి అవసరమైన పనులు',
+    allCaughtUpTitle: 'ఈ రోజు పనులన్నీ పూర్తయ్యాయి',
+    allCaughtUpSub:
+      'ప్రస్తుతం పెండింగ్ స్టాప్‌లు, లేని ధరలు లేదా సిబ్బంది లేని కస్టమర్లు లేరు.',
+    pendingUnassignedTitle: '{{count}} క్రియాశీల కస్టమర్లకు సిబ్బంది లేరు',
+    pendingUnassignedSub:
+      'రోజువారీ షీట్‌లో కనిపించడానికి డెలివరీ సిబ్బందిని కేటాయించండి.',
+    pendingStopsTitle: 'ఈ రోజు {{count}} డెలివరీ స్టాప్‌లు పెండింగ్‌లో ఉన్నాయి',
+    pendingStopsSub:
+      'పూర్తిగా గుర్తించడానికి లేదా ట్రాక్ చేయడానికి ఈ రోజు షీట్ తెరవండి.',
+    pendingMissingRatesTitle: 'ఈ రోజు {{count}} వస్తువులకు ఉత్పత్తి ధరలు లేవు',
+    pendingMissingRatesSub:
+      'ఈ డెలివరీలను బిల్ చేయడానికి ముందు అమలు ధరలు జోడించండి.',
+    pendingLeaveCoverageTitle:
+      'సిబ్బంది సెలవు కారణంగా ఈ రోజు {{count}} స్టాప్‌లకు కవరేజ్ లేదు',
+    pendingLeaveCoverageSub:
+      'కార్యకలాపాల క్యాలెండర్‌లో తాత్కాలిక కవరేజ్ కేటాయించండి.',
+    pendingPickupsTitle: 'కౌంటర్ వద్ద {{count}} స్టోర్ పికప్‌లు వేచి ఉన్నాయి',
+    pendingPickupsSub:
+      'కస్టమర్ సేకరణలను నిర్ధారించండి లేదా సేకరించబడలేదని గుర్తించండి.',
+    pendingUnbilledTitle: 'ఈ నెలలో {{count}} డెలివరీ వస్తువులు బిల్‌కు సిద్ధంగా ఉన్నాయి',
+    pendingUnbilledSub:
+      'ప్రస్తుత బిల్లింగ్ చక్రంలో అంచనా విలువ {{amount}}.',
+    pendingOpeningBalancesTitle: '{{count}} కస్టమర్ల ప్రారంభ బ్యాలెన్స్‌లు సమీక్షించాలి',
+    pendingOpeningBalancesSub:
+      'పాత బకాయిలను ఖాతా పుస్తకంలోకి దిగుమతి చేయండి.',
+    moreDetailsShow: 'మరిన్ని దుకాణ వివరాలు చూడండి',
+    moreDetailsHide: 'అదనపు వివరాలు దాచండి',
+    staffLink: 'జట్టు & సిబ్బంది',
+    productsLink: 'ఉత్పత్తులు & ధరలు',
+    expensesLink: 'దుకాణ ఖర్చులు',
+    allToolsLink: 'అన్ని టూల్స్ & సెట్టింగ్‌లు',
   },
   comingSoon: {
     badge: 'త్వరలో వస్తోంది · {{phase}}',

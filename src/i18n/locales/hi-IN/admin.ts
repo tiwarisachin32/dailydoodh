@@ -249,6 +249,8 @@ const adminHi = {
     creatingShop: 'दुकान बन रही है...',
     createButton: 'दुकान बनाएं और {{planName}} ट्रायल शुरू करें',
     freePlanWord: 'निःशुल्क',
+    postTrialQuoteHeading: 'ट्रायल के बाद मासिक सदस्यता पूर्वावलोकन',
+    freeTrialQuoteNote: 'पहले 2 कैलेंडर माह पूरी तरह निःशुल्क रहेंगे; अनुबंधित मासिक दर ट्रायल समाप्त होने के बाद ही लागू होगी।',
   },
   shopDetail: {
     fallbackTitle: 'दुकान विवरण',
@@ -292,6 +294,7 @@ const adminHi = {
     selectPlanAria: 'सदस्यता प्लान चुनें',
     planOptionLabel: '{{name}} ({{price}}/माह · {{customers}} ग्राहक)',
     applyPlanBtn: 'चयनित प्लान लागू करें',
+    contractedPricingTitle: 'अनुबंधित मूल्य स्नैपशॉट (v{{version}})',
     auditNotePlaceholder: 'मैनुअल बदलाव के लिए वैकल्पिक ऑडिट नोट...',
     plusOneMonthTrial: '+1 माह ट्रायल',
     activateOneMonthPaid: '1 माह सशुल्क सक्रिय / विस्तारित करें',
@@ -330,8 +333,30 @@ const adminHi = {
     updatedSuccess: 'प्लान सफलतापूर्वक अपडेट किया गया।',
     updateError: 'प्लान अपडेट नहीं हो सका।',
     validPriceError: 'INR में मान्य मासिक मूल्य दर्ज करें।',
+    validModulePriceError: '{{module}} के लिए INR में मान्य मासिक मूल्य दर्ज करें या खाली छोड़ें।',
+    validBundleDiscountError: 'मान्य बंडल छूट मान दर्ज करें।',
+    percentDiscountMaxError: 'प्रतिशत बंडल छूट 100% से अधिक नहीं हो सकती।',
     validCustomerLimitError: 'ग्राहक सीमा कम से कम 1 होनी चाहिए।',
     validEmployeeLimitError: 'कर्मचारी सीमा कम से कम 1 होनी चाहिए।',
+    scheduledSuccess: 'मूल्य संशोधन {{date}} से लागू होने के लिए निर्धारित किया गया।',
+    upcomingRevisionBanner: 'निर्धारित v{{version}} प्रभावी {{date}} (आधार {{price}}/माह)',
+    modulePricingTitle: 'मॉड्यूल मासिक मूल्य (INR)',
+    modulePricingSubtitle: 'इस टियर में मासिक मॉड्यूल मूल्य सेट करें। स्वयं-सेवा के लिए अनकॉन्फ़िगर रखने हेतु खाली छोड़ें।',
+    unconfiguredPlaceholder: 'कॉन्फ़िगर नहीं',
+    bundleDiscountsTitle: 'मॉड्यूल बंडल छूट',
+    bundleDiscountsSubtitle: 'विशिष्ट मॉड्यूल संयोजनों के लिए निश्चित INR या प्रतिशत छूट लागू करें।',
+    addBundleRule: 'नियम जोड़ें',
+    discountFixedInr: 'निश्चित INR छूट',
+    discountPercent: 'प्रतिशत (%) छूट',
+    bundleLabelPlaceholder: 'वैकल्पिक लेबल (उदा. फुल सूट बंडल)',
+    ruleActive: 'सक्रिय',
+    effectiveFromDateLabel: 'मूल्य प्रभावी तिथि (वैकल्पिक)',
+    pricingChangeNoteLabel: 'मूल्य संशोधन नोट (वैकल्पिक)',
+    pricingChangeNotePlaceholder: 'मूल्य या बंडल अपडेट का कारण...',
+    hideComboMatrix: '7-संयोजन मूल्य मैट्रिक्स छुपाएं',
+    showComboMatrix: 'सभी 7 मॉड्यूल संयोजन देखें',
+    rateNotConfigured: 'कॉन्फ़िगर नहीं',
+    bundleDiscountApplied: 'बंडल छूट',
   },
   subscriptions: {
     pageTitle: 'सदस्यताएं और राजस्व',
@@ -385,6 +410,7 @@ const adminHi = {
     limitsSummary: '{{cust}} ग्राहक · {{emp}} स्टाफ़',
     daysRemaining: '{{days}} दिन शेष',
     graceLabel: 'ग्रेस:',
+    legacyRateBadge: 'पुरानी दर सुरक्षित',
   },
   settings: {
     pageTitle: 'प्लेटफ़ॉर्म सेटिंग्स',
@@ -416,6 +442,86 @@ const adminHi = {
     defaultTimezoneLabel: 'डिफ़ॉल्ट समयक्षेत्र',
     maintenanceModeLabel: 'मेंटेनेंस मोड',
     saveSettingsBtn: 'सेटिंग्स सहेजें',
+  },
+  modules: {
+    sectionTitle: 'प्लेटफ़ॉर्म व्यवसाय मॉड्यूल',
+    sectionHint:
+      'सक्रिय मॉड्यूल चुनें, भविष्य की सक्रियण तिथियां तय करें, समाप्ति सीमा सेट करें, या मानार्थ पहुंच प्रदान करें। केवल सुपर एडमिन ही मॉड्यूल अधिकार बदल सकते हैं।',
+    legacyDefaultTag: 'लीगेसी डिफ़ॉल्ट (केवल डिलीवरी)',
+    createShopTitle: 'सक्षम प्लेटफ़ॉर्म मॉड्यूल *',
+    createShopSubtitle:
+      'प्लान में शामिल मॉड्यूल डिफ़ॉल्ट रूप से चुने जाते हैं। कम से कम एक सक्रिय मॉड्यूल चुनें।',
+    resetToPlanDefaults: 'प्लान डिफ़ॉल्ट पर रीसेट करें',
+    planModulesTitle: 'व्यवसाय मॉड्यूल अधिकार',
+    planModulesSubtitle:
+      'तय करें कि इस प्लान पर दुकान जोड़ते समय कौन से मॉड्यूल डिफ़ॉल्ट रूप से शामिल और चयन योग्य होंगे।',
+    includedByDefaultLabel: 'डिफ़ॉल्ट रूप से शामिल',
+    availableOnPlanLabel: 'प्लान में चयन के लिए उपलब्ध',
+    atLeastOneRequired:
+      'कम से कम एक व्यवसाय मॉड्यूल (होम डिलीवरी, स्टोर पिकअप, या वॉक-इन POS) चुनें।',
+    complimentaryReasonRequired:
+      'मानार्थ {{module}} पहुंच के लिए कारण दर्ज करें।',
+    invalidDateRange:
+      '{{module}} की समाप्ति तिथि प्रारंभ तिथि के बाद की होनी चाहिए।',
+    revocationReasonRequired:
+      'सक्रिय मॉड्यूल सीमित करने या हटाने से पहले नीचे ऑडिट कारण दर्ज करें।',
+    complimentaryTag: 'मानार्थ',
+    upcomingShort: 'आगामी',
+    sourceLabel: 'स्रोत: {{source}}',
+    expiresLabel: 'समाप्ति {{date}}',
+    upcomingScheduledNotice: '{{date}} को सक्रियण निर्धारित',
+    willRevokeNotice:
+      'अक्षम करने से सक्रिय पहुंच बंद हो जाएगी और ऐतिहासिक रिकॉर्ड सुरक्षित रहेंगे।',
+    effectiveFromLabel: 'प्रभावी तिथि',
+    expiresAtLabel: 'समाप्ति तिथि (वैकल्पिक)',
+    grantComplimentaryLabel: 'मानार्थ पहुंच के रूप में प्रदान करें',
+    complimentaryAccessLabel: 'मानार्थ मॉड्यूल पहुंच (कारण आवश्यक)',
+    complimentaryReasonPlaceholder:
+      'मानार्थ पहुंच का कारण (आवश्यक)...',
+    moduleReasonPlaceholder: 'इस मॉड्यूल अधिकार के लिए वैकल्पिक नोट...',
+    optionalGrantNotePlaceholder: 'मॉड्यूल अनुदान के लिए वैकल्पिक नोट...',
+    auditReasonLabel: 'मॉड्यूल अपडेट के लिए ऑडिट कारण',
+    auditReasonPlaceholder:
+      'मॉड्यूल देने, शेड्यूल करने या सीमित करने का कारण (रद्द करने के लिए आवश्यक)...',
+    checkingObligations: 'दायित्व जांचे जा रहे हैं...',
+    saveModulesBtn: 'मॉड्यूल अधिकार सहेजें',
+    savedSuccess: 'दुकान के मॉड्यूल अधिकार सफलतापूर्वक अपडेट हो गए।',
+    saveError: 'दुकान के मॉड्यूल अधिकार अपडेट नहीं हो सके।',
+    historyModulesLine: 'प्रभावित मॉड्यूल: {{modules}}',
+    obligationsModalTitle: 'सक्रिय संचालन दायित्व पाए गए',
+    obligationsModalBody:
+      '{{modules}} को सीमित करने से नीचे सूचीबद्ध सक्रिय रिकॉर्ड का लाइव संचालन रुक जाएगा। मौजूदा बिल, बकाया, भुगतान, खाता बही और कर्मचारी डेटाबेस अनुमतियां सुरक्षित रहेंगी।',
+    confirmRestrictionBtn: 'पुष्टि करें और प्रतिबंध लागू करें',
+    names: {
+      DELIVERY: 'होम डिलीवरी',
+      PICKUP: 'स्टोर पिकअप',
+      POS: 'वॉक-इन POS',
+    },
+    shortNames: {
+      DELIVERY: 'डिलीवरी',
+      PICKUP: 'पिकअप',
+      POS: 'POS',
+    },
+    descriptions: {
+      DELIVERY:
+        'डोरस्टेप रूट, डिलीवरी राइडर और नियमित होम मिल्क शेड्यूल।',
+      PICKUP:
+        'काउंटर पिकअप कतार, दुकान संग्रह शेड्यूल और हाइब्रिड ऑर्डर।',
+      POS: 'वॉक-इन काउंटर बिक्री, मानक-दर कैटलॉग और रसीद बिलिंग।',
+    },
+    statuses: {
+      ACTIVE: 'सक्रिय',
+      UPCOMING: 'आगामी',
+      EXPIRED: 'समाप्त',
+      REVOKED: 'निरस्त',
+      NOT_ENTITLED: 'अधिकृत नहीं',
+    },
+    sources: {
+      PLAN_INCLUDED: 'प्लान में शामिल',
+      PLATFORM_GRANTED: 'प्लेटफ़ॉर्म द्वारा प्रदत्त',
+      COMPLIMENTARY: 'मानार्थ',
+      LEGACY_DEFAULT: 'लीगेसी डिफ़ॉल्ट',
+    },
   },
 } as const;
 

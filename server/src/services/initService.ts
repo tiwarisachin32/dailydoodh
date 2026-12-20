@@ -50,6 +50,8 @@ export async function ensureDefaultPlansAndSettings(): Promise<InitDefaultsResul
           maxCustomers: plan.maxCustomers,
           maxEmployees: plan.maxEmployees,
           features: [...plan.features],
+          includedModules: [...plan.includedModules],
+          availableModules: [...plan.availableModules],
           isActive: plan.isActive,
           sortOrder: plan.sortOrder,
         });

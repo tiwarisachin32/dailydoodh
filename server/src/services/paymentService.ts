@@ -572,7 +572,7 @@ export async function listPayments(params: {
       : [],
   ]);
 
-  const custMap = new Map(customers.map((c) => [String(c._id), c]));
+  const custMap = new Map(customers.map((c) => [String(c._id), c] as const));
   const allocMap = new Map<string, number>();
   for (const a of allocations) {
     const k = String(a.creditSourceId);

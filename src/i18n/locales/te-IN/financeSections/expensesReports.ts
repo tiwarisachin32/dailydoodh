@@ -128,6 +128,10 @@ const expensesReportsTe = {
       'opening-balances': 'ప్రారంభ బ్యాలెన్స్‌లు',
       reconciliation: 'సమన్వయ తనిఖీ',
     },
+    simplified: {
+      moreReportsShow: 'మరిన్ని అకౌంటింగ్ నివేదికలు ({{count}})',
+      moreReportsHide: 'అకౌంటింగ్ నివేదికలు దాచండి',
+    },
     billing: {
       heading: 'నెలవారీ బిల్లింగ్ సారాంశం',
       loading: 'నివేదిక లోడ్ అవుతోంది',

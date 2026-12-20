@@ -823,7 +823,7 @@ describe('Phase 8.4.5 — Financial Safety, API Session Isolation & PWA Hardenin
       ),
     ];
 
-    expect(importMatches.length).toBe(35);
+    expect(importMatches.length).toBe(41);
 
     for (const [, relPath, exportName] of importMatches) {
       const targetFile = path.resolve(repoRoot, 'src/app', `${relPath}.tsx`);

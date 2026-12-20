@@ -1,0 +1,185 @@
+import {
+  CalendarDays,
+  Home,
+  LogOut,
+  Milk,
+  ReceiptText,
+  UserCircle2,
+  type LucideIcon,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { NavLink } from 'react-router-dom';
+import { DailyDoodhLogo } from '../components/DailyDoodhLogo';
+import { useAuth } from '../hooks/useAuth';
+
+interface CustomerNavItem {
+  to: string;
+  labelKey: string;
+  defaultLabel: string;
+  Icon: LucideIcon;
+  end?: boolean;
+  implemented: boolean;
+}
+
+// Five primary customer portal navigation items (Home, My Milk, Calendar, Bills, Profile).
+const CUSTOMER_NAV_ITEMS: CustomerNavItem[] = [
+  {
+    to: '/customer',
+    labelKey: 'nav:customer.home',
+    defaultLabel: 'Home',
+    Icon: Home,
+    end: true,
+    implemented: true,
+  },
+  {
+    to: '/customer/my-milk',
+    labelKey: 'nav:customer.myMilk',
+    defaultLabel: 'My Milk',
+    Icon: Milk,
+    implemented: true,
+  },
+  {
+    to: '/customer/calendar',
+    labelKey: 'nav:customer.calendar',
+    defaultLabel: 'Calendar',
+    Icon: CalendarDays,
+    implemented: true,
+  },
+  {
+    to: '/customer/bills',
+    labelKey: 'nav:customer.bills',
+    defaultLabel: 'Bills',
+    Icon: ReceiptText,
+    implemented: true,
+  },
+  {
+    to: '/customer/profile',
+    labelKey: 'nav:customer.profile',
+    defaultLabel: 'Profile',
+    Icon: UserCircle2,
+    implemented: true,
+  },
+];
+
+export function CustomerShell({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation(['nav', 'auth']);
+  const { user, shop, logout } = useAuth();
+  const visibleItems = CUSTOMER_NAV_ITEMS.filter((item) => item.implemented);
+
+  return (
+    <div className="min-h-[100dvh] bg-slate-50 flex flex-col lg:flex-row">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
+        <div className="flex h-16 items-center px-5 border-b border-slate-100">
+          <DailyDoodhLogo variant="full" size="md" />
+        </div>
+
+        <nav
+          className="flex-1 p-3 space-y-1"
+          aria-label={t('auth:shell.primaryNavigation')}
+        >
+          {visibleItems.map((item) => {
+            const Icon = item.Icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  `flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-teal-50 text-teal-800'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t(item.labelKey, { defaultValue: item.defaultLabel })}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-slate-100 p-4 space-y-3">
+          <div className="text-xs">
+            <p className="font-semibold text-slate-900 truncate">
+              {user?.name}
+            </p>
+            <p className="text-slate-500 truncate">{shop?.shopName}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="w-full inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>{t('auth:shell.signOut')}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 lg:pl-64 flex flex-col min-h-[100dvh]">
+        <header className="sticky top-0 z-20 flex h-14 lg:h-16 items-center justify-between border-b border-slate-200 bg-white/95 backdrop-blur-xs px-4 lg:px-8">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="lg:hidden">
+              <DailyDoodhLogo variant="icon" size="sm" alt="DailyDoodh" />
+            </div>
+            <h1 className="text-base lg:text-lg font-bold text-slate-900 truncate">
+              {title}
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            aria-label={t('auth:shell.signOut')}
+            className="lg:hidden inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('auth:shell.signOut')}</span>
+          </button>
+        </header>
+
+        <main className="flex-1 p-4 pb-24 lg:p-8 lg:pb-8 max-w-4xl w-full mx-auto">
+          {children}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-xs pb-safe"
+        aria-label={t('auth:shell.mobileNavigation')}
+      >
+        <div className="grid grid-cols-5 h-16">
+          {visibleItems.map((item) => {
+            const Icon = item.Icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  `flex min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-[11px] sm:text-xs font-semibold transition-colors ${
+                    isActive ? 'text-teal-700' : 'text-slate-500'
+                  }`
+                }
+              >
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span className="max-w-full truncate leading-tight">
+                  {t(item.labelKey, { defaultValue: item.defaultLabel })}
+                </span>
+              </NavLink>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

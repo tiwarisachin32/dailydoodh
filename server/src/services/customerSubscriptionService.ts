@@ -2,10 +2,13 @@ import mongoose, { type ClientSession, type Types } from 'mongoose';
 import {
   CUSTOMER_STATUS,
   CUSTOMER_SUBSCRIPTION_STATUS,
+  FULFILMENT_MODES,
   MAX_PRODUCT_PRICE_PAISE,
+  PLATFORM_MODULES,
   PRODUCT_PRICE_STATUS,
   PRODUCT_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
+  SUBSCRIPTION_FULFILMENT_MODES,
   SUBSCRIPTION_PRICING_MODES,
   type CustomerSubscriptionStatus,
   type SubscriptionDeliveryShift,
@@ -47,6 +50,10 @@ import {
   validateQuantityBaseForProduct,
 } from '../utils/scheduleMath.ts';
 import { recordAuditLog } from './auditService.ts';
+import {
+  assertHybridModuleEntitlements,
+  assertShopModuleEntitlement,
+} from './moduleEntitlementService.ts';
 import {
   allocateSubscriptionCode,
   runCapacityTransaction,
@@ -580,41 +587,102 @@ export async function getCustomerSubscriptionDetail(
   };
 }
 
-export async function createCustomerSubscription(
+export interface CreateCustomerSubscriptionInput {
+  productId: string;
+  quantityBase: number;
+  frequency: SubscriptionFrequency;
+  selectedWeekdays?: WeekdayName[];
+  intervalDays?: number | null;
+  recurrenceAnchorDate?: string;
+  deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode?: SubscriptionFulfilmentMode;
+  hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
+  pricingMode: SubscriptionPricingMode;
+  fixedPricePaise?: number | null;
+  startDate?: string;
+  endDateExclusive?: string | null;
+  notes?: string | null;
+  changeReason?: string;
+}
+
+export interface PreparedSubscriptionCreationData {
+  input: CreateCustomerSubscriptionInput;
+  fulfilmentMode: SubscriptionFulfilmentMode;
+  hybridFulfilmentSchedule: HybridFulfilmentSchedule | undefined;
+  startDate: string;
+  endDateExclusive: string | null;
+  recurrenceAnchorDate: string;
+  freqConfig: {
+    selectedWeekdays: WeekdayName[];
+    intervalDays: number | null;
+  };
+}
+
+export async function prepareCustomerSubscriptionCreationData(
   shopId: Types.ObjectId | string,
-  customerId: string,
-  actorUserId: Types.ObjectId | string,
-  input: {
-    productId: string;
-    quantityBase: number;
-    frequency: SubscriptionFrequency;
-    selectedWeekdays?: WeekdayName[];
-    intervalDays?: number | null;
-    recurrenceAnchorDate?: string;
-    deliveryShift: SubscriptionDeliveryShift;
-    fulfilmentMode?: SubscriptionFulfilmentMode;
-    hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
-    pricingMode: SubscriptionPricingMode;
-    fixedPricePaise?: number | null;
-    startDate?: string;
-    endDateExclusive?: string | null;
-    notes?: string | null;
-    changeReason?: string;
+  input: CreateCustomerSubscriptionInput,
+  options?: {
+    resolvedEntitlements?: Awaited<ReturnType<typeof assertShopModuleEntitlement>>;
+    shopPickupEnabled?: boolean;
   }
-) {
+): Promise<PreparedSubscriptionCreationData> {
   const fulfilmentMode = normalizeSubscriptionFulfilmentMode(input.fulfilmentMode);
   const hybridFulfilmentSchedule = validateHybridFulfilmentSchedule(
     fulfilmentMode,
     input.hybridFulfilmentSchedule
   );
+
+  if (options?.resolvedEntitlements) {
+    if (fulfilmentMode === SUBSCRIPTION_FULFILMENT_MODES.HYBRID) {
+      if (!options.resolvedEntitlements.canUseHybrid) {
+        await assertHybridModuleEntitlements({ shopId });
+      }
+    } else if (fulfilmentMode === SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP) {
+      if (!options.resolvedEntitlements.modules.PICKUP.entitled) {
+        await assertShopModuleEntitlement({
+          shopId,
+          module: PLATFORM_MODULES.PICKUP,
+        });
+      }
+    } else {
+      if (!options.resolvedEntitlements.modules.DELIVERY.entitled) {
+        await assertShopModuleEntitlement({
+          shopId,
+          module: PLATFORM_MODULES.DELIVERY,
+        });
+      }
+    }
+  } else {
+    if (fulfilmentMode === SUBSCRIPTION_FULFILMENT_MODES.HYBRID) {
+      await assertHybridModuleEntitlements({ shopId });
+    } else if (fulfilmentMode === SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP) {
+      await assertShopModuleEntitlement({
+        shopId,
+        module: PLATFORM_MODULES.PICKUP,
+      });
+    } else {
+      await assertShopModuleEntitlement({
+        shopId,
+        module: PLATFORM_MODULES.DELIVERY,
+      });
+    }
+  }
+
   if (isStorePickupRequiringMode(fulfilmentMode)) {
-    const shop = await ShopModel.findById(shopId)
-      .select('storePickupSettings')
-      .lean();
+    const pickupEnabled =
+      options?.shopPickupEnabled !== undefined
+        ? options.shopPickupEnabled
+        : Boolean(
+            (
+              await ShopModel.findById(shopId)
+                .select('storePickupSettings')
+                .lean()
+            )?.storePickupSettings?.enabled
+          );
     if (
       !isStorePickupSubscriptionActivationAllowed(
         env.enableStorePickupSubscriptions,
-        Boolean(shop?.storePickupSettings?.enabled)
+        pickupEnabled
       )
     ) {
       throw new AppError(
@@ -679,49 +747,82 @@ export async function createCustomerSubscription(
     intervalDays: input.intervalDays,
   });
 
-  return runCapacityTransaction(async (session) => {
-    // Lock customer document inside the transaction to serialize concurrent subscription creation
-    const customer = await lockCustomerForSubscriptionMutation(
-      shopId,
-      customerId,
-      session
+  return {
+    input,
+    fulfilmentMode,
+    hybridFulfilmentSchedule,
+    startDate,
+    endDateExclusive,
+    recurrenceAnchorDate,
+    freqConfig,
+  };
+}
+
+export async function createCustomerSubscriptionWithinSession(params: {
+  shopId: Types.ObjectId | string;
+  customer: {
+    _id: Types.ObjectId;
+    customerCode: string;
+    status: string;
+  };
+  actorUserId: Types.ObjectId | string;
+  prepared: PreparedSubscriptionCreationData;
+  session?: ClientSession;
+  skipExistingDbOverlapCheck?: boolean;
+}) {
+  const { shopId, customer, actorUserId, prepared, session, skipExistingDbOverlapCheck } =
+    params;
+  const {
+    input,
+    fulfilmentMode,
+    hybridFulfilmentSchedule,
+    startDate,
+    endDateExclusive,
+    recurrenceAnchorDate,
+    freqConfig,
+  } = prepared;
+
+  if (customer.status === CUSTOMER_STATUS.INACTIVE) {
+    throw new AppError(
+      400,
+      'CUSTOMER_INACTIVE_CANNOT_SUBSCRIBE',
+      'Cannot create a new milk subscription for an inactive customer. Reactivate the customer first.'
     );
-    if (!customer) {
-      throw new AppError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found.');
-    }
-    if (customer.status === CUSTOMER_STATUS.INACTIVE) {
-      throw new AppError(
-        400,
-        'CUSTOMER_INACTIVE_CANNOT_SUBSCRIBE',
-        'Cannot create a new milk subscription for an inactive customer. Reactivate the customer first.'
-      );
-    }
+  }
 
-    const product = await ProductModel.findOne({
-      _id: input.productId,
-      shopId,
-    })
-      .session(session ?? null)
-      .lean();
-    if (!product) {
-      throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Selected product not found.');
-    }
-    if (product.status !== PRODUCT_STATUS.ACTIVE) {
-      throw new AppError(
-        400,
-        'INACTIVE_PRODUCT_NOT_ALLOWED',
-        'Inactive products cannot be assigned to new customer subscriptions.'
-      );
-    }
+  const product = await ProductModel.findOne({
+    _id: input.productId,
+    shopId,
+  })
+    .session(session ?? null)
+    .lean();
+  if (!product) {
+    throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Selected product not found.');
+  }
+  if (product.status !== PRODUCT_STATUS.ACTIVE) {
+    throw new AppError(
+      400,
+      'INACTIVE_PRODUCT_NOT_ALLOWED',
+      'Inactive products cannot be assigned to new customer subscriptions.'
+    );
+  }
+  if (product.availableForSubscriptions === false) {
+    throw new AppError(
+      400,
+      'PRODUCT_NOT_SUBSCRIPTION_ELIGIBLE',
+      'This product is configured as POS-only and cannot be assigned to new customer subscriptions.'
+    );
+  }
 
-    validateQuantityBaseForProduct(input.quantityBase, product);
+  validateQuantityBaseForProduct(input.quantityBase, product);
 
-    const pricingConfig = validatePricingConfig({
-      pricingMode: input.pricingMode,
-      fixedPricePaise: input.fixedPricePaise,
-      productPricingQuantityBase: product.pricingQuantityBase,
-    });
+  const pricingConfig = validatePricingConfig({
+    pricingMode: input.pricingMode,
+    fixedPricePaise: input.fixedPricePaise,
+    productPricingQuantityBase: product.pricingQuantityBase,
+  });
 
+  if (!skipExistingDbOverlapCheck) {
     // Check overlapping subscriptions for same (customerId, productId, deliveryShift)
     const sameProductShiftSubs = await CustomerSubscriptionModel.find({
       shopId,
@@ -760,113 +861,180 @@ export async function createCustomerSubscription(
         }
       }
     }
+  }
 
-    const subscriptionCode = await allocateSubscriptionCode(shopId, session);
-    const createdSubs = await CustomerSubscriptionModel.create(
-      [
-        {
-          shopId,
-          customerId: customer._id,
-          subscriptionCode,
-          productId: product._id,
-          deliveryShift: input.deliveryShift,
-          fulfilmentMode,
-          ...(hybridFulfilmentSchedule !== undefined
-            ? { hybridFulfilmentSchedule }
-            : {}),
-          status: CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE,
-          version: 1,
-          createdBy: actorUserId,
-          updatedBy: actorUserId,
-        },
-      ],
-      session ? { session } : undefined
-    );
-    const subscription = Array.isArray(createdSubs) ? createdSubs[0] : createdSubs;
-
-    const createdRevs = await CustomerSubscriptionRevisionModel.create(
-      [
-        {
-          subscriptionId: subscription._id,
-          shopId,
-          customerId: customer._id,
-          productId: product._id,
-          revisionNumber: 1,
-          effectiveFromDate: startDate,
-          effectiveToDateExclusive: endDateExclusive,
-          lifecycleStatus: CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE,
-          quantityBase: input.quantityBase,
-          frequency: input.frequency,
-          selectedWeekdays: freqConfig.selectedWeekdays,
-          intervalDays: freqConfig.intervalDays,
-          recurrenceAnchorDate,
-          deliveryShift: input.deliveryShift,
-          fulfilmentMode,
-          ...(hybridFulfilmentSchedule !== undefined
-            ? { hybridFulfilmentSchedule }
-            : {}),
-          pricingMode: input.pricingMode,
-          fixedPricePaise: pricingConfig.fixedPricePaise,
-          fixedPricingQuantityBase: pricingConfig.fixedPricingQuantityBase,
-          notes: input.notes?.trim() || null,
-          changeReason: input.changeReason?.trim() || 'Subscription created',
-          createdBy: actorUserId,
-        },
-      ],
-      session ? { session } : undefined
-    );
-    const revision = Array.isArray(createdRevs) ? createdRevs[0] : createdRevs;
-
-    let rateWarning: string | null = null;
-    if (input.pricingMode === SUBSCRIPTION_PRICING_MODES.STANDARD_RATE) {
-      const prices = await ProductPriceModel.find({
+  const subscriptionCode = await allocateSubscriptionCode(shopId, session);
+  const createdSubs = await CustomerSubscriptionModel.create(
+    [
+      {
         shopId,
+        customerId: customer._id,
+        subscriptionCode,
         productId: product._id,
-        status: PRODUCT_PRICE_STATUS.ACTIVE,
-      })
-        .session(session ?? null)
-        .lean();
-      if (!resolveEffectiveProductPrice(prices, startDate)) {
-        rateWarning = `No standard rate is currently configured for ${product.name} on ${startDate}. Estimated charges will remain pending until a product rate is added.`;
-      }
+        deliveryShift: input.deliveryShift,
+        fulfilmentMode,
+        ...(hybridFulfilmentSchedule !== undefined
+          ? { hybridFulfilmentSchedule }
+          : {}),
+        status: CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE,
+        version: 1,
+        createdBy: actorUserId,
+        updatedBy: actorUserId,
+      },
+    ],
+    session ? { session } : undefined
+  );
+  const subscription = Array.isArray(createdSubs) ? createdSubs[0] : createdSubs;
+
+  const createdRevs = await CustomerSubscriptionRevisionModel.create(
+    [
+      {
+        subscriptionId: subscription._id,
+        shopId,
+        customerId: customer._id,
+        productId: product._id,
+        revisionNumber: 1,
+        effectiveFromDate: startDate,
+        effectiveToDateExclusive: endDateExclusive,
+        lifecycleStatus: CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE,
+        quantityBase: input.quantityBase,
+        frequency: input.frequency,
+        selectedWeekdays: freqConfig.selectedWeekdays,
+        intervalDays: freqConfig.intervalDays,
+        recurrenceAnchorDate,
+        deliveryShift: input.deliveryShift,
+        fulfilmentMode,
+        ...(hybridFulfilmentSchedule !== undefined
+          ? { hybridFulfilmentSchedule }
+          : {}),
+        pricingMode: input.pricingMode,
+        fixedPricePaise: pricingConfig.fixedPricePaise,
+        fixedPricingQuantityBase: pricingConfig.fixedPricingQuantityBase,
+        notes: input.notes?.trim() || null,
+        changeReason: input.changeReason?.trim() || 'Subscription created',
+        createdBy: actorUserId,
+      },
+    ],
+    session ? { session } : undefined
+  );
+  const revision = Array.isArray(createdRevs) ? createdRevs[0] : createdRevs;
+
+  let rateWarning: string | null = null;
+  let effectiveRate: {
+    pricePaise: number;
+    pricingQuantityBase: number;
+    source: 'STANDARD_RATE' | 'CUSTOMER_FIXED_RATE';
+  } | null = null;
+
+  if (input.pricingMode === SUBSCRIPTION_PRICING_MODES.CUSTOMER_FIXED_RATE) {
+    if (pricingConfig.fixedPricePaise && pricingConfig.fixedPricingQuantityBase) {
+      effectiveRate = {
+        pricePaise: pricingConfig.fixedPricePaise,
+        pricingQuantityBase: pricingConfig.fixedPricingQuantityBase,
+        source: 'CUSTOMER_FIXED_RATE',
+      };
+    }
+  } else {
+    const prices = await ProductPriceModel.find({
+      shopId,
+      productId: product._id,
+      status: PRODUCT_PRICE_STATUS.ACTIVE,
+    })
+      .session(session ?? null)
+      .lean();
+    const resolvedPrice = resolveEffectiveProductPrice(prices, startDate);
+    if (resolvedPrice) {
+      effectiveRate = {
+        pricePaise: resolvedPrice.pricePaise,
+        pricingQuantityBase: resolvedPrice.pricingQuantityBase,
+        source: 'STANDARD_RATE',
+      };
+    } else {
+      rateWarning = `No standard rate is currently configured for ${product.name} on ${startDate}. Estimated charges will remain pending until a product rate is added.`;
+    }
+  }
+
+  const perShiftChargePaise = effectiveRate
+    ? calculateLineAmountPaise(
+        revision.quantityBase,
+        effectiveRate.pricePaise,
+        effectiveRate.pricingQuantityBase
+      )
+    : null;
+
+  await recordAuditLog({
+    shopId,
+    actorUserId,
+    action: 'CUSTOMER_SUBSCRIPTION_CREATED',
+    entityType: 'CustomerSubscription',
+    entityId: String(subscription._id),
+    metadata: {
+      subscriptionCode,
+      customerId: String(customer._id),
+      customerCode: customer.customerCode,
+      productId: String(product._id),
+      productCode: product.productCode,
+      previousValue: null,
+      newValue: {
+        quantityBase: revision.quantityBase,
+        frequency: revision.frequency,
+        selectedWeekdays: revision.selectedWeekdays,
+        intervalDays: revision.intervalDays,
+        deliveryShift: revision.deliveryShift,
+        fulfilmentMode: revision.fulfilmentMode,
+        hybridFulfilmentSchedule: revision.hybridFulfilmentSchedule ?? null,
+        pricingMode: revision.pricingMode,
+        fixedPricePaise: revision.fixedPricePaise,
+        effectiveFromDate: revision.effectiveFromDate,
+        effectiveToDateExclusive: revision.effectiveToDateExclusive,
+      },
+      effectiveDate: startDate,
+      changeReason: revision.changeReason,
+    },
+    session,
+  });
+
+  return {
+    subscription: subscription.toJSON(),
+    revision: revision.toJSON(),
+    rateWarning,
+    product,
+    effectiveRate,
+    perShiftChargePaise,
+  };
+}
+
+export async function createCustomerSubscription(
+  shopId: Types.ObjectId | string,
+  customerId: string,
+  actorUserId: Types.ObjectId | string,
+  input: CreateCustomerSubscriptionInput
+) {
+  const prepared = await prepareCustomerSubscriptionCreationData(shopId, input);
+
+  return runCapacityTransaction(async (session) => {
+    // Lock customer document inside the transaction to serialize concurrent subscription creation
+    const customer = await lockCustomerForSubscriptionMutation(
+      shopId,
+      customerId,
+      session
+    );
+    if (!customer) {
+      throw new AppError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found.');
     }
 
-    await recordAuditLog({
+    const result = await createCustomerSubscriptionWithinSession({
       shopId,
+      customer,
       actorUserId,
-      action: 'CUSTOMER_SUBSCRIPTION_CREATED',
-      entityType: 'CustomerSubscription',
-      entityId: String(subscription._id),
-      metadata: {
-        subscriptionCode,
-        customerId: String(customer._id),
-        customerCode: customer.customerCode,
-        productId: String(product._id),
-        productCode: product.productCode,
-        previousValue: null,
-        newValue: {
-          quantityBase: revision.quantityBase,
-          frequency: revision.frequency,
-          selectedWeekdays: revision.selectedWeekdays,
-          intervalDays: revision.intervalDays,
-          deliveryShift: revision.deliveryShift,
-          fulfilmentMode: revision.fulfilmentMode,
-          hybridFulfilmentSchedule: revision.hybridFulfilmentSchedule ?? null,
-          pricingMode: revision.pricingMode,
-          fixedPricePaise: revision.fixedPricePaise,
-          effectiveFromDate: revision.effectiveFromDate,
-          effectiveToDateExclusive: revision.effectiveToDateExclusive,
-        },
-        effectiveDate: startDate,
-        changeReason: revision.changeReason,
-      },
+      prepared,
       session,
     });
 
     return {
-      subscription: subscription.toJSON(),
-      revision: revision.toJSON(),
-      rateWarning,
+      subscription: result.subscription,
+      revision: result.revision,
+      rateWarning: result.rateWarning,
     };
   });
 }
@@ -893,32 +1061,45 @@ export async function updateCustomerSubscription(
     expectedVersion?: number;
   }
 ) {
-  if (
-    input.fulfilmentMode !== undefined &&
-    isStorePickupRequiringMode(
-      normalizeSubscriptionFulfilmentMode(input.fulfilmentMode)
-    )
-  ) {
-    if (input.hybridFulfilmentSchedule !== undefined) {
-      validateHybridFulfilmentSchedule(
-        normalizeSubscriptionFulfilmentMode(input.fulfilmentMode),
-        input.hybridFulfilmentSchedule
-      );
+  if (input.fulfilmentMode !== undefined) {
+    const requestedMode = normalizeSubscriptionFulfilmentMode(
+      input.fulfilmentMode
+    );
+    if (requestedMode === SUBSCRIPTION_FULFILMENT_MODES.HYBRID) {
+      await assertHybridModuleEntitlements({ shopId });
+    } else if (requestedMode === SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP) {
+      await assertShopModuleEntitlement({
+        shopId,
+        module: PLATFORM_MODULES.PICKUP,
+      });
+    } else {
+      await assertShopModuleEntitlement({
+        shopId,
+        module: PLATFORM_MODULES.DELIVERY,
+      });
     }
-    const shop = await ShopModel.findById(shopId)
-      .select('storePickupSettings')
-      .lean();
-    if (
-      !isStorePickupSubscriptionActivationAllowed(
-        env.enableStorePickupSubscriptions,
-        Boolean(shop?.storePickupSettings?.enabled)
-      )
-    ) {
-      throw new AppError(
-        409,
-        'STORE_PICKUP_ACTIVATION_GATED',
-        'Store pickup and hybrid subscription activation is currently disabled. Both the deployment rollout flag and shop pickup settings must be enabled.'
-      );
+    if (isStorePickupRequiringMode(requestedMode)) {
+      if (input.hybridFulfilmentSchedule !== undefined) {
+        validateHybridFulfilmentSchedule(
+          requestedMode,
+          input.hybridFulfilmentSchedule
+        );
+      }
+      const shop = await ShopModel.findById(shopId)
+        .select('storePickupSettings')
+        .lean();
+      if (
+        !isStorePickupSubscriptionActivationAllowed(
+          env.enableStorePickupSubscriptions,
+          Boolean(shop?.storePickupSettings?.enabled)
+        )
+      ) {
+        throw new AppError(
+          409,
+          'STORE_PICKUP_ACTIVATION_GATED',
+          'Store pickup and hybrid subscription activation is currently disabled. Both the deployment rollout flag and shop pickup settings must be enabled.'
+        );
+      }
     }
   }
 
@@ -1114,6 +1295,26 @@ export async function updateCustomerSubscription(
         ? input.hybridFulfilmentSchedule
         : latestRev.hybridFulfilmentSchedule ?? subscription.hybridFulfilmentSchedule
     );
+
+    if (input.fulfilmentMode === undefined) {
+      if (nextFulfilmentMode === SUBSCRIPTION_FULFILMENT_MODES.HYBRID) {
+        await assertHybridModuleEntitlements({ shopId, session });
+      } else if (
+        nextFulfilmentMode === SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP
+      ) {
+        await assertShopModuleEntitlement({
+          shopId,
+          module: PLATFORM_MODULES.PICKUP,
+          session,
+        });
+      } else {
+        await assertShopModuleEntitlement({
+          shopId,
+          module: PLATFORM_MODULES.DELIVERY,
+          session,
+        });
+      }
+    }
 
     const subUpdateDoc: Record<string, unknown> = {
       $set: {
@@ -1328,11 +1529,27 @@ export async function transitionCustomerSubscriptionStatus(
     }
 
     if (input.status === CUSTOMER_SUBSCRIPTION_STATUS.ACTIVE) {
-      if (
-        isStorePickupRequiringMode(
-          normalizeSubscriptionFulfilmentMode(subscription.fulfilmentMode)
-        )
+      const subFulfilmentMode = normalizeSubscriptionFulfilmentMode(
+        subscription.fulfilmentMode
+      );
+      if (subFulfilmentMode === SUBSCRIPTION_FULFILMENT_MODES.HYBRID) {
+        await assertHybridModuleEntitlements({ shopId, session });
+      } else if (
+        subFulfilmentMode === SUBSCRIPTION_FULFILMENT_MODES.STORE_PICKUP
       ) {
+        await assertShopModuleEntitlement({
+          shopId,
+          module: PLATFORM_MODULES.PICKUP,
+          session,
+        });
+      } else {
+        await assertShopModuleEntitlement({
+          shopId,
+          module: PLATFORM_MODULES.DELIVERY,
+          session,
+        });
+      }
+      if (isStorePickupRequiringMode(subFulfilmentMode)) {
         const shop = await ShopModel.findById(shopId)
           .select('storePickupSettings')
           .session(session ?? null)
@@ -1494,6 +1711,18 @@ export async function transitionCustomerSubscriptionStatus(
               ? latestRev.recurrenceAnchorDate
               : latestRev.recurrenceAnchorDate,
           deliveryShift: latestRev.deliveryShift,
+          fulfilmentMode:
+            latestRev.fulfilmentMode ??
+            subscription.fulfilmentMode ??
+            FULFILMENT_MODES.HOME_DELIVERY,
+          ...(latestRev.hybridFulfilmentSchedule !== undefined
+            ? { hybridFulfilmentSchedule: latestRev.hybridFulfilmentSchedule }
+            : subscription.hybridFulfilmentSchedule !== undefined
+              ? {
+                  hybridFulfilmentSchedule:
+                    subscription.hybridFulfilmentSchedule,
+                }
+              : {}),
           pricingMode: latestRev.pricingMode,
           fixedPricePaise: latestRev.fixedPricePaise ?? null,
           fixedPricingQuantityBase:

@@ -5,18 +5,20 @@ import {
   MAX_PRODUCT_PRICE_PAISE,
   MAX_QUANTITY_BASE_BY_UNIT,
   PRODUCT_PRICE_STATUS,
+  PRODUCT_SALES_CHANNELS,
   PRODUCT_STATUS,
   getPricingQuantityBaseForUnit,
   type ProductBaseUnit,
   type ProductCategory,
   type ProductDisplayUnit,
+  type ProductSalesChannel,
   type ProductStatus,
 } from '../constants/domain.ts';
 import { AuditLogModel } from '../models/AuditLog.ts';
 import { CustomerSubscriptionModel } from '../models/CustomerSubscription.ts';
 import { CustomerSubscriptionRevisionModel } from '../models/CustomerSubscriptionRevision.ts';
 import { ProductModel } from '../models/Product.ts';
-import { ProductPriceModel } from '../models/ProductPrice.ts';
+import { ProductPriceModel, type IProductPrice } from '../models/ProductPrice.ts';
 import { getIstBusinessDateString, isValidBusinessDateString } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import { escapeRegex } from '../utils/sanitize.ts';
@@ -26,6 +28,42 @@ import { allocateProductCode, runCapacityTransaction } from './shopCounterServic
 
 export function normalizeProductName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function resolveProductSalesAvailability(product: {
+  availableForSubscriptions?: boolean | null;
+  availableForPos?: boolean | null;
+}): {
+  availableForSubscriptions: boolean;
+  availableForPos: boolean;
+  salesChannel: ProductSalesChannel;
+} {
+  const availableForSubscriptions = product.availableForSubscriptions !== false;
+  const availableForPos = product.availableForPos !== false;
+  const salesChannel: ProductSalesChannel =
+    availableForSubscriptions && availableForPos
+      ? PRODUCT_SALES_CHANNELS.SHARED
+      : availableForSubscriptions
+      ? PRODUCT_SALES_CHANNELS.SUBSCRIPTION_ONLY
+      : PRODUCT_SALES_CHANNELS.POS_ONLY;
+  return {
+    availableForSubscriptions,
+    availableForPos,
+    salesChannel,
+  };
+}
+
+function validateSalesAvailability(
+  availableForSubscriptions: boolean,
+  availableForPos: boolean
+): void {
+  if (!availableForSubscriptions && !availableForPos) {
+    throw new AppError(
+      400,
+      'INVALID_PRODUCT_AVAILABILITY',
+      'Product must be available for at least one channel (Subscriptions or Walk-in POS).'
+    );
+  }
 }
 
 function validateProductUnitConfig(input: {
@@ -77,6 +115,7 @@ export async function listProducts(
     search?: string;
     category?: 'ALL' | ProductCategory;
     status?: 'ALL' | ProductStatus;
+    salesChannel?: 'ALL' | ProductSalesChannel;
     page?: number;
     limit?: number;
   }
@@ -87,6 +126,18 @@ export async function listProducts(
   }
   if (query.status && query.status !== 'ALL') {
     filter.status = query.status;
+  }
+  if (query.salesChannel && query.salesChannel !== 'ALL') {
+    if (query.salesChannel === PRODUCT_SALES_CHANNELS.SHARED) {
+      filter.availableForSubscriptions = { $ne: false };
+      filter.availableForPos = { $ne: false };
+    } else if (query.salesChannel === PRODUCT_SALES_CHANNELS.SUBSCRIPTION_ONLY) {
+      filter.availableForSubscriptions = { $ne: false };
+      filter.availableForPos = false;
+    } else if (query.salesChannel === PRODUCT_SALES_CHANNELS.POS_ONLY) {
+      filter.availableForSubscriptions = false;
+      filter.availableForPos = { $ne: false };
+    }
   }
   if (query.search && query.search.trim()) {
     const safeRegex = new RegExp(escapeRegex(query.search.trim()), 'i');
@@ -179,8 +230,11 @@ export async function listProducts(
       affected: 0,
     };
 
+    const availability = resolveProductSalesAvailability(product);
+
     return {
       ...product,
+      ...availability,
       currentRate,
       nextScheduledRate,
       scheduledRatesCount: scheduledRates.length,
@@ -250,7 +304,10 @@ export async function getProductDetail(
   };
 
   return {
-    product,
+    product: {
+      ...product,
+      ...resolveProductSalesAvailability(product),
+    },
     currentRate,
     prices,
     subscriptionCounts,
@@ -270,6 +327,8 @@ export async function createProduct(
     displayUnit: ProductDisplayUnit;
     minimumQuantityBase: number;
     quantityStepBase: number;
+    availableForSubscriptions?: boolean;
+    availableForPos?: boolean;
     initialPricePaise?: number;
     initialPriceEffectiveFromDate?: string;
     initialPriceReason?: string;
@@ -277,6 +336,14 @@ export async function createProduct(
 ) {
   const trimmedName = input.name.trim();
   const normalizedName = normalizeProductName(trimmedName);
+
+  const availableForSubscriptions =
+    input.availableForSubscriptions !== undefined
+      ? input.availableForSubscriptions
+      : true;
+  const availableForPos =
+    input.availableForPos !== undefined ? input.availableForPos : true;
+  validateSalesAvailability(availableForSubscriptions, availableForPos);
 
   const pricingQuantityBase = validateProductUnitConfig({
     baseUnit: input.baseUnit,
@@ -356,6 +423,8 @@ export async function createProduct(
           pricingQuantityBase,
           minimumQuantityBase: input.minimumQuantityBase,
           quantityStepBase: input.quantityStepBase,
+          availableForSubscriptions,
+          availableForPos,
           status: PRODUCT_STATUS.ACTIVE,
           version: 1,
           createdBy: actorUserId,
@@ -368,7 +437,7 @@ export async function createProduct(
       ? createdProducts[0]
       : createdProducts;
 
-    let initialPrice = null;
+    let initialPrice: IProductPrice | null = null;
     if (input.initialPricePaise !== undefined) {
       const createdPrices = await ProductPriceModel.create(
         [
@@ -429,6 +498,7 @@ export async function createProduct(
           displayUnit: product.displayUnit,
           minimumQuantityBase: product.minimumQuantityBase,
           quantityStepBase: product.quantityStepBase,
+          ...resolveProductSalesAvailability(product),
         },
         effectiveDate: todayIst,
       },
@@ -436,7 +506,10 @@ export async function createProduct(
     });
 
     return {
-      product: product.toJSON(),
+      product: {
+        ...product.toJSON(),
+        ...resolveProductSalesAvailability(product),
+      },
       currentRate: initialPrice,
     };
   });
@@ -454,6 +527,8 @@ export async function updateProduct(
     displayUnit?: ProductDisplayUnit;
     minimumQuantityBase?: number;
     quantityStepBase?: number;
+    availableForSubscriptions?: boolean;
+    availableForPos?: boolean;
     expectedVersion?: number;
     changeReason?: string;
   }
@@ -477,6 +552,7 @@ export async function updateProduct(
       );
     }
 
+    const prevAvailability = resolveProductSalesAvailability(product);
     const previousValue = {
       name: product.name,
       description: product.description ?? null,
@@ -485,12 +561,18 @@ export async function updateProduct(
       displayUnit: product.displayUnit,
       minimumQuantityBase: product.minimumQuantityBase,
       quantityStepBase: product.quantityStepBase,
+      availableForSubscriptions: prevAvailability.availableForSubscriptions,
+      availableForPos: prevAvailability.availableForPos,
     };
 
     const nextBaseUnit = input.baseUnit ?? product.baseUnit;
     const nextDisplayUnit = input.displayUnit ?? product.displayUnit;
     const nextMinQty = input.minimumQuantityBase ?? product.minimumQuantityBase;
     const nextStepQty = input.quantityStepBase ?? product.quantityStepBase;
+    const nextAvailSubscriptions =
+      input.availableForSubscriptions ?? prevAvailability.availableForSubscriptions;
+    const nextAvailPos = input.availableForPos ?? prevAvailability.availableForPos;
+    validateSalesAvailability(nextAvailSubscriptions, nextAvailPos);
 
     if (input.baseUnit !== undefined && input.baseUnit !== product.baseUnit) {
       const priceCount = await ProductPriceModel.countDocuments({
@@ -552,6 +634,8 @@ export async function updateProduct(
     product.pricingQuantityBase = nextPricingQty;
     product.minimumQuantityBase = nextMinQty;
     product.quantityStepBase = nextStepQty;
+    product.availableForSubscriptions = nextAvailSubscriptions;
+    product.availableForPos = nextAvailPos;
     product.updatedBy = new mongoose.Types.ObjectId(String(actorUserId));
 
     const updated = await ProductModel.findOneAndUpdate(
@@ -567,6 +651,8 @@ export async function updateProduct(
           pricingQuantityBase: product.pricingQuantityBase,
           minimumQuantityBase: product.minimumQuantityBase,
           quantityStepBase: product.quantityStepBase,
+          availableForSubscriptions: product.availableForSubscriptions,
+          availableForPos: product.availableForPos,
           updatedBy: product.updatedBy,
         },
         $inc: { version: 1 },
@@ -582,6 +668,7 @@ export async function updateProduct(
       );
     }
 
+    const updatedAvailability = resolveProductSalesAvailability(updated);
     const newValue = {
       name: updated.name,
       description: updated.description ?? null,
@@ -590,6 +677,8 @@ export async function updateProduct(
       displayUnit: updated.displayUnit,
       minimumQuantityBase: updated.minimumQuantityBase,
       quantityStepBase: updated.quantityStepBase,
+      availableForSubscriptions: updatedAvailability.availableForSubscriptions,
+      availableForPos: updatedAvailability.availableForPos,
     };
 
     await recordAuditLog({
@@ -608,7 +697,10 @@ export async function updateProduct(
       session,
     });
 
-    return updated.toJSON();
+    return {
+      ...updated.toJSON(),
+      ...updatedAvailability,
+    };
   });
 }
 

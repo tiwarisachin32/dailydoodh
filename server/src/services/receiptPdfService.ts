@@ -985,8 +985,8 @@ export async function generateRefundReceiptPdfBuffer(
       : Promise.resolve([]),
   ]);
 
-  const paySrcMap = new Map(sourcePayments.map((p) => [String(p._id), p]));
-  const adjSrcMap = new Map(sourceAdjustments.map((a) => [String(a._id), a]));
+  const paySrcMap = new Map(sourcePayments.map((p) => [String(p._id), p] as const));
+  const adjSrcMap = new Map(sourceAdjustments.map((a) => [String(a._id), a] as const));
 
   const resolvedSourceCredits = rawAllocRows.map((row) => {
     if (row.sourceCreditType === ALLOCATION_CREDIT_SOURCE_TYPES.PAYMENT) {

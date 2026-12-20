@@ -30,6 +30,8 @@ const navTe = {
     deliveriesShort: 'డెలివరీ',
     pickups: 'స్టోర్ పికప్‌లు',
     pickupsShort: 'పికప్‌లు',
+    pos: 'వాక్-ఇన్ POS',
+    posShort: 'POS',
     calendar: 'కార్యకలాపాల క్యాలెండర్',
     calendarShort: 'క్యాలెండర్',
     holidays: 'దుకాణ సెలవులు',
@@ -48,6 +50,11 @@ const navTe = {
     settingsShort: 'సెట్టింగ్‌లు',
     more: 'మరిన్ని',
     moreShort: 'మరిన్ని',
+    operations: 'కార్యకలాపాలు',
+    operationsShort: 'కార్యకలాపాలు',
+    deliverySingle: 'డెలివరీ',
+    pickupSingle: 'పికప్',
+    posSingle: 'POS',
   },
   employee: {
     home: 'నా రూట్ & కస్టమర్లు',
@@ -56,8 +63,17 @@ const navTe = {
     deliveriesShort: 'డెలివరీ',
     pickups: 'స్టోర్ పికప్',
     pickupsShort: 'పికప్‌లు',
+    pos: 'వాక్-ఇన్ POS',
+    posShort: 'POS',
     profile: 'నా ప్రొఫైల్',
     profileShort: 'ప్రొఫైల్',
+  },
+  customer: {
+    home: 'హోమ్',
+    myMilk: 'నా పాలు',
+    calendar: 'క్యాలెండర్',
+    bills: 'బిల్లులు',
+    profile: 'ప్రొఫైల్',
   },
 } as const;
 

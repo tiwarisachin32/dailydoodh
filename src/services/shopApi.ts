@@ -3,21 +3,32 @@ import type {
   DerivedSubscriptionState,
   DocumentSettingsRecord,
   FinanceDashboardResponse,
+  ModuleBlockingLayer,
+  ModuleRuntimeStatus,
   OnboardingStepKey,
   PlanRecord,
+  PlatformModule,
   PlatformUpiDetails,
+  PosBillingPreviewRequest,
+  PosBillingPreviewResponse,
+  PosCatalogResponse,
+  PosCustomerSearchResponse,
   ProductBaseUnit,
+  ProductCategory,
   ProductDisplayUnit,
   ProductRequirementRow,
+  ResolvedShopModuleEntitlements,
   SaaSSubscriptionPaymentRecord,
   ShopDashboardPhase5Summary,
   ShopOnboardingState,
   ShopOperationalAlert,
   ShopPlanOption,
+  ShopPosFoundationResponse,
   ShopRecord,
   ShopSubscriptionHistoryRecord,
   ShopSubscriptionRecord,
   ShopUsageSummary,
+  SubscriptionQuotation,
   UnitRequirementTotal,
   UpdateDocumentSettingsPayload,
 } from '../types/api';
@@ -148,12 +159,25 @@ export interface ShopDashboardResponse {
   shop: ShopRecord;
   subscription: (ShopSubscriptionRecord & { planId: PlanRecord }) | null;
   subscriptionState: DerivedSubscriptionState;
+  moduleEntitlements?: ResolvedShopModuleEntitlements;
   usage: ShopUsageSummary;
   stats: ShopDashboardStats;
   phase3Summary?: ShopDashboardPhase3Summary;
   phase4Summary?: ShopDashboardPhase4Summary;
   phase5Summary?: ShopDashboardPhase5Summary;
   phase6FinanceSummary?: FinanceDashboardResponse;
+  posSummary?: {
+    featureEnabled: boolean;
+    shopPosEnabled: boolean;
+    entitled?: boolean;
+    entitlementStatus?: ModuleRuntimeStatus;
+    blockingLayer?: ModuleBlockingLayer;
+    blockingReason?: string | null;
+    posEnabled: boolean;
+    posStaffCount: number;
+    foundationOnly: boolean;
+  };
+  pendingCustomerRequestsCount?: number;
   operationalAlerts?: ShopOperationalAlert[];
   supportContact: {
     email: string;
@@ -172,15 +196,78 @@ export const shopApi = {
     return res.data;
   },
 
-  async getProfile(): Promise<{ shop: ShopRecord; owner: AuthUser }> {
-    const res = await apiRequest<{ shop: ShopRecord; owner: AuthUser }>(
-      '/api/shop/profile'
+  async getPosFoundation(): Promise<ShopPosFoundationResponse> {
+    const res = await apiRequest<ShopPosFoundationResponse>(
+      '/api/shop/pos/foundation'
     );
     return res.data;
   },
 
+  async getPosCatalog(params?: {
+    search?: string;
+    category?: 'ALL' | ProductCategory;
+    selectableOnly?: boolean;
+  }): Promise<PosCatalogResponse> {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.category && params.category !== 'ALL') {
+      qs.set('category', params.category);
+    }
+    if (params?.selectableOnly) {
+      qs.set('selectableOnly', 'true');
+    }
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await apiRequest<PosCatalogResponse>(
+      `/api/shop/pos/catalog${query}`
+    );
+    return res.data;
+  },
+
+  async searchPosCustomers(params?: {
+    search?: string;
+    limit?: number;
+  }): Promise<PosCustomerSearchResponse> {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await apiRequest<PosCustomerSearchResponse>(
+      `/api/shop/pos/customers${query}`
+    );
+    return res.data;
+  },
+
+  async previewPosBilling(
+    payload: PosBillingPreviewRequest
+  ): Promise<PosBillingPreviewResponse> {
+    const res = await apiRequest<PosBillingPreviewResponse>(
+      '/api/shop/pos/preview',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  },
+
+  async getProfile(): Promise<{
+    shop: ShopRecord;
+    owner: AuthUser;
+    moduleEntitlements?: ResolvedShopModuleEntitlements;
+  }> {
+    const res = await apiRequest<{
+      shop: ShopRecord;
+      owner: AuthUser;
+      moduleEntitlements?: ResolvedShopModuleEntitlements;
+    }>('/api/shop/profile');
+    return res.data;
+  },
+
   async updateProfile(payload: Partial<ShopRecord>): Promise<ShopRecord> {
-    const res = await apiRequest<{ shop: ShopRecord }>('/api/shop/profile', {
+    const res = await apiRequest<{
+      shop: ShopRecord;
+      moduleEntitlements?: ResolvedShopModuleEntitlements;
+    }>('/api/shop/profile', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
@@ -301,6 +388,8 @@ export const shopApi = {
     const res = await apiRequest<{
       subscription: (ShopSubscriptionRecord & { planId: PlanRecord }) | null;
       subscriptionState: DerivedSubscriptionState;
+      moduleEntitlements?: ResolvedShopModuleEntitlements;
+      currentPricingBreakdown?: SubscriptionQuotation | null;
       usage: ShopUsageSummary;
       availablePlans: ShopPlanOption[];
       platformUpi: PlatformUpiDetails;
@@ -311,13 +400,32 @@ export const shopApi = {
     return res.data;
   },
 
+  async quoteSubscription(payload: {
+    planId?: string;
+    selectedModules?: PlatformModule[];
+    billingMonths?: number;
+  }): Promise<SubscriptionQuotation> {
+    const res = await apiRequest<{ quote: SubscriptionQuotation }>(
+      '/api/shop/subscription/quote',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data.quote;
+  },
+
   async submitSubscriptionPayment(payload: {
     planId?: string;
+    selectedModules?: PlatformModule[];
     billingMonths: number;
     utrReference: string;
     paidDate?: string;
     notes?: string;
     idempotencyKey?: string;
+    quotationToken?: string;
+    expectedPricingVersion?: number;
+    expectedTotalPaise?: number;
   }) {
     const res = await apiRequest<{
       payment: SaaSSubscriptionPaymentRecord;

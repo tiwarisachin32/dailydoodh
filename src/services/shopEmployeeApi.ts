@@ -7,6 +7,7 @@ import type {
   EmployeeProfileRecord,
   EmployeeProfileStatus,
   EmployeeResponsibilityMode,
+  ResolvedShopModuleEntitlements,
   ShopUsageSummary,
 } from '../types/api';
 import { apiRequest } from './apiClient';
@@ -40,6 +41,7 @@ export const shopEmployeeApi = {
         total: number;
         totalPages: number;
       };
+      moduleEntitlements?: ResolvedShopModuleEntitlements | null;
     }>(`/api/shop/employees${query}`);
     return res.data;
   },
@@ -90,6 +92,7 @@ export const shopEmployeeApi = {
       }>;
       assignedCustomersCount: number;
       activeCustomersCount: number;
+      moduleEntitlements?: ResolvedShopModuleEntitlements | null;
     }>(`/api/shop/employees/${id}`);
     return res.data;
   },

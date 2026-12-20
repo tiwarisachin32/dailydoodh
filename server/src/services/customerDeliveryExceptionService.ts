@@ -13,6 +13,7 @@ import {
   OPERATIONAL_EVENT_ENTITY_TYPES,
   OPERATIONAL_EVENT_TYPES,
   OPERATIONAL_EXCEPTION_STATUS,
+  PLATFORM_MODULES,
   PRODUCT_PRICE_STATUS,
   PRODUCT_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
@@ -73,6 +74,7 @@ import {
   type CustomerExceptionLike,
 } from './operationalExceptionResolutionService.ts';
 import { assertBillingPeriodsOpenForDateRange } from './financialCoreService.ts';
+import { assertShopModuleEntitlement } from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
 
 async function assertNoLockedDeliveriesInExceptionRange(params: {
@@ -578,8 +580,8 @@ export async function listShopDeliveryExceptions(
       : Promise.resolve([]),
   ]);
 
-  const custMap = new Map(customers.map((c) => [String(c._id), c]));
-  const prodMap = new Map(products.map((p) => [String(p._id), p]));
+  const custMap = new Map(customers.map((c) => [String(c._id), c] as const));
+  const prodMap = new Map(products.map((p) => [String(p._id), p] as const));
   const todayIst = getIstBusinessDateString();
 
   return {
@@ -1384,6 +1386,15 @@ export async function createCustomerDeliveryException(params: {
         resolvedProductId = prod._id;
       }
 
+      await assertShopModuleEntitlement({
+        shopId: params.shopId,
+        module:
+          resolvedOverrideFulfilmentMode === FULFILMENT_MODES.STORE_PICKUP
+            ? PLATFORM_MODULES.PICKUP
+            : PLATFORM_MODULES.DELIVERY,
+        session,
+      });
+
       if (resolvedOverrideFulfilmentMode === FULFILMENT_MODES.STORE_PICKUP) {
         const shop = await ShopModel.findById(params.shopId)
           .select('storePickupSettings')
@@ -1860,6 +1871,21 @@ export async function updateCustomerDeliveryException(params: {
           'OVERLAPPING_CUSTOMER_EXCEPTION',
           `An overlapping ${ex.exceptionType.toLowerCase().replace(/_/g, ' ')} already exists from ${conflicting.startDate} to ${conflicting.endDateInclusive}.`
         );
+      }
+      if (
+        ex.exceptionType === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE &&
+        (params.input.startDate !== undefined ||
+          params.input.endDateInclusive !== undefined ||
+          params.input.applicableShift !== undefined)
+      ) {
+        await assertShopModuleEntitlement({
+          shopId: params.shopId,
+          module:
+            ex.overrideFulfilmentMode === FULFILMENT_MODES.STORE_PICKUP
+              ? PLATFORM_MODULES.PICKUP
+              : PLATFORM_MODULES.DELIVERY,
+          session,
+        });
       }
       if (
         ex.exceptionType === CUSTOMER_DELIVERY_EXCEPTION_TYPES.FULFILMENT_OVERRIDE &&

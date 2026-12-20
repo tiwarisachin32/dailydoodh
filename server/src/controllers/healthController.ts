@@ -65,6 +65,9 @@ export async function computeHealthPayload() {
         completed: bootstrap.completed,
         failed: bootstrap.failed,
       },
+      features: {
+        customerPortalEnabled: env.enableCustomerPortal,
+      },
     },
   };
 }

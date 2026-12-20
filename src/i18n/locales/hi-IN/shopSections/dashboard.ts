@@ -149,6 +149,8 @@ const dashboardHi = {
     employeesSub: 'स्टाफ लॉगिन बनाएं, पासवर्ड रीसेट करें, पहुंच सेट करें',
     routesTitle: 'डिलीवरी रूट और क्रम',
     routesSub: 'कॉलोनियां व्यवस्थित करें और घर-घर स्टॉप क्रम सेट करें',
+    posTitle: 'वॉक-इन बिक्री और POS आधार',
+    posSub: 'स्थिति: {{status}} · {{staff}} POS-अधिकृत स्टाफ',
     setupWizard: 'सेटअप विज़ार्ड',
     shopSettings: 'दुकान सेटिंग्स',
     subscription: 'सदस्यता',
@@ -169,11 +171,32 @@ const dashboardHi = {
   },
   more: {
     pageTitle: 'अधिक विकल्प',
+    groups: {
+      teamCatalog: 'टीम, उत्पाद और ग्राहक',
+      moneyReports: 'पैसे, बिल और रिपोर्ट्स',
+      dailySchedules: 'दैनिक संचालन और शेड्यूल',
+      accountSetup: 'प्लान, सेटिंग्स और सेटअप',
+    },
     links: {
+      employees: {
+        title: 'टीम और अनुमतियाँ',
+        description:
+          'स्टाफ लॉगिन, पासवर्ड रीसेट और परिचालन अनुमतियाँ प्रबंधित करें',
+      },
       deliveries: {
         title: 'दैनिक डिलीवरी',
         description:
           'दैनिक शीट बनाएं, डिलीवर चिह्नित करें, स्किप और अतिरिक्त प्रबंधित करें',
+      },
+      pickups: {
+        title: 'दैनिक स्टोर पिकअप',
+        description:
+          'निर्धारित काउंटर पिकअप कतार, मात्रा और संग्रह प्रबंधित करें',
+      },
+      pos: {
+        title: 'वॉक-इन POS आधार',
+        description:
+          'काउंटर नियम, स्टाफ POS पहुंच और कैटलॉग तैयारी कॉन्फ़िगर करें',
       },
       billing: {
         title: 'मासिक बिल और चालान',
@@ -238,6 +261,67 @@ const dashboardHi = {
           'WhatsApp नंबर, UPI विवरण, बिल उपसर्ग और देय दिन',
       },
     },
+  },
+  operationsHub: {
+    pageTitle: 'दैनिक संचालन',
+    todayHeading: 'आज का काउंटर और रूट कार्य',
+    todaySubtitle:
+      'आपकी दुकान के लिए सक्रिय संचालन शीट और टूल खोलें।',
+    planningHeading: 'शेड्यूल, पूर्वानुमान और अवकाश',
+  },
+  simplified: {
+    quickActionsLabel: 'त्वरित कार्य',
+    addCustomerAction: 'नया ग्राहक जोड़ें',
+    openDeliveryAction: 'दैनिक डिलीवरी',
+    openPickupAction: 'स्टोर पिकअप',
+    openPosAction: 'वॉक-इन POS',
+    openOperationsAction: 'दैनिक संचालन',
+    receivePaymentAction: 'भुगतान प्राप्त करें',
+    monthlyBillingAction: 'मासिक बिलिंग',
+    totalCustomersCard: 'कुल ग्राहक',
+    todayProgressCard: 'आज की प्रगति',
+    todayPickupOnlySub: '{{collected}} एकत्र · {{pending}} लंबित',
+    todayDeliveryAndPickupSub:
+      'डिलीवरी {{delivered}}/{{total}} · पिकअप {{pickupCollected}}/{{pickupTotal}}',
+    posActiveCard: 'सक्रिय',
+    posPausedCard: 'सेटअप / रुका हुआ',
+    posStaffSub: '{{staff}} काउंटर स्टाफ़ अधिकृत',
+    todayCollectionCard: 'आज का संग्रह',
+    todayCollectionSub: '{{count}} भुगतान · माह {{monthTotal}}',
+    outstandingPaymentsCard: 'बकाया भुगतान',
+    pendingWorkHeading: 'आज के लंबित कार्य',
+    pendingWorkSubtitle: 'वे कार्य जिन पर आज आपका ध्यान चाहिए',
+    allCaughtUpTitle: 'आज के सभी कार्य पूरे हैं',
+    allCaughtUpSub:
+      'अभी कोई लंबित स्टॉप, छूटी हुई दर या बिना स्टाफ़ वाला ग्राहक नहीं है।',
+    pendingUnassignedTitle: '{{count}} सक्रिय ग्राहक बिना स्टाफ़ के हैं',
+    pendingUnassignedSub:
+      'दैनिक शीट में जोड़ने के लिए डिलीवरी स्टाफ़ आवंटित करें।',
+    pendingStopsTitle: 'आज {{count}} डिलीवरी स्टॉप लंबित हैं',
+    pendingStopsSub:
+      'ट्रैक करने या पूर्ण करने के लिए आज की डिलीवरी शीट खोलें।',
+    pendingMissingRatesTitle: 'आज {{count}} आइटम की उत्पाद दर गायब है',
+    pendingMissingRatesSub:
+      'इन डिलीवरी का बिल बनाने से पहले प्रभावी दरें जोड़ें।',
+    pendingLeaveCoverageTitle:
+      'कर्मचारी अवकाश के कारण आज {{count}} स्टॉप कवर नहीं हैं',
+    pendingLeaveCoverageSub:
+      'संचालन कैलेंडर में अस्थायी वैकल्पिक स्टाफ़ जोड़ें।',
+    pendingPickupsTitle: 'काउंटर पर {{count}} स्टोर पिकअप प्रतीक्षारत हैं',
+    pendingPickupsSub:
+      'ग्राहक संग्रह की पुष्टि करें या अप्राप्त चिह्नित करें।',
+    pendingUnbilledTitle: 'इस माह {{count}} डिलीवर आइटम बिल के लिए तैयार हैं',
+    pendingUnbilledSub:
+      'वर्तमान बिलिंग चक्र में अनुमानित राशि {{amount}}।',
+    pendingOpeningBalancesTitle: '{{count}} ग्राहकों का प्रारंभिक शेष जांचना बाकी है',
+    pendingOpeningBalancesSub:
+      'पिछले बकाया को खाता बही में आयात करें।',
+    moreDetailsShow: 'दुकान का अधिक विवरण देखें',
+    moreDetailsHide: 'अतिरिक्त विवरण छिपाएं',
+    staffLink: 'टीम और स्टाफ़',
+    productsLink: 'उत्पाद और दरें',
+    expensesLink: 'दुकान के खर्च',
+    allToolsLink: 'सभी टूल और सेटिंग्स',
   },
   comingSoon: {
     badge: 'जल्द आ रहा है · {{phase}}',

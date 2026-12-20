@@ -13,6 +13,7 @@ import {
   PICKUP_AUDIT_ACTIONS,
   PICKUP_ITEM_STATUS,
   PICKUP_STOP_STATUS,
+  PLATFORM_MODULES,
   PRODUCT_PRICE_STATUS,
   PRODUCT_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
@@ -70,6 +71,7 @@ import {
   resolveQuantityOverrideForOccurrence,
   resolveSuppressionsForOccurrence,
 } from './operationalExceptionResolutionService.ts';
+import { assertShopModuleEntitlement } from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
 
 const MAX_PICKUP_QUANTITY_BASE = 1_000_000;
@@ -424,6 +426,12 @@ export async function generateDailyPickups(params: {
     if (replay.replayed) {
       return { ...replay.response, replayed: true };
     }
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.PICKUP,
+      session,
+    });
 
     await assertBillingPeriodOpenForMonth(
       params.shopId,
@@ -1048,7 +1056,7 @@ export async function listDailyPickups(params: {
   shopId: Types.ObjectId | string;
   date?: string;
   shift?: 'ALL' | SubscriptionDeliveryShift;
-  status?: 'ALL' | PickupItemStatus;
+  status?: 'ALL' | 'COMPLETED' | PickupItemStatus;
   search?: string;
   page: number;
   limit: number;
@@ -1066,7 +1074,8 @@ export async function listDailyPickups(params: {
     );
   }
   const shift: 'ALL' | SubscriptionDeliveryShift = params.shift ?? 'ALL';
-  const statusFilter: 'ALL' | PickupItemStatus = params.status ?? 'ALL';
+  const statusFilter: 'ALL' | 'COMPLETED' | PickupItemStatus =
+    params.status ?? 'ALL';
 
   const stopFilter: Record<string, unknown> = {
     shopId: params.shopId,
@@ -1204,7 +1213,11 @@ export async function listDailyPickups(params: {
     const visibleItems =
       statusFilter === 'ALL'
         ? serializedItems
-        : serializedItems.filter((it) => it.pickupStatus === statusFilter);
+        : statusFilter === 'COMPLETED'
+          ? serializedItems.filter(
+              (it) => it.pickupStatus !== PICKUP_ITEM_STATUS.PENDING
+            )
+          : serializedItems.filter((it) => it.pickupStatus === statusFilter);
 
     if (statusFilter !== 'ALL' && visibleItems.length === 0) {
       continue;
@@ -1362,6 +1375,12 @@ export async function confirmPickupItem(params: {
     if (replay.replayed) {
       return { ...replay.response, replayed: true };
     }
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.PICKUP,
+      session,
+    });
 
     const item = await DeliveryItemModel.findOne({
       _id: params.itemId,
@@ -1679,6 +1698,12 @@ export async function addExtraPickupItem(params: {
       return { ...replay.response, replayed: true };
     }
 
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.PICKUP,
+      session,
+    });
+
     const stop = await DeliveryStopModel.findOne({
       _id: params.stopId,
       shopId: params.shopId,
@@ -1920,6 +1945,12 @@ export async function markPickupItemNotCollected(params: {
       return { ...replay.response, replayed: true };
     }
 
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.PICKUP,
+      session,
+    });
+
     const item = await DeliveryItemModel.findOne({
       _id: params.itemId,
       shopId: params.shopId,
@@ -2127,6 +2158,12 @@ export async function cancelPickupItem(params: {
       return { ...replay.response, replayed: true };
     }
 
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.PICKUP,
+      session,
+    });
+
     const item = await DeliveryItemModel.findOne({
       _id: params.itemId,
       shopId: params.shopId,
@@ -2316,6 +2353,12 @@ export async function undoPickupItem(params: {
     if (replay.replayed) {
       return { ...replay.response, replayed: true };
     }
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.PICKUP,
+      session,
+    });
 
     const item = await DeliveryItemModel.findOne({
       _id: params.itemId,

@@ -24,6 +24,7 @@ import { ShopSubscriptionModel } from '../models/ShopSubscription.ts';
 import { getIstBusinessDateString } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import { recordAuditLog } from './auditService.ts';
+import { resolveShopModuleEntitlements } from './moduleEntitlementService.ts';
 import {
   deriveEffectiveSubscriptionState,
   type DerivedSubscriptionState,
@@ -199,6 +200,18 @@ export async function getShopOnboardingState(
       settings?.gracePeriodDays ?? DEFAULT_GRACE_PERIOD_DAYS
     );
 
+  const moduleEntitlements = resolveShopModuleEntitlements({
+    shop,
+    subscription,
+    subscriptionState: derivedSubState,
+  });
+  const isDeliveryEntitled = moduleEntitlements.canUseHomeDelivery;
+  const isPickupEntitled = moduleEntitlements.canUseStorePickup;
+  const isPosOnlyShop =
+    !isDeliveryEntitled && !isPickupEntitled && moduleEntitlements.canUsePos;
+  const isPickupOnlyShop =
+    !isDeliveryEntitled && isPickupEntitled && !moduleEntitlements.canUsePos;
+
   const activeProducts = products.filter((p) => p.status === PRODUCT_STATUS.ACTIVE);
   const activePriceByProduct = new Map<
     string,
@@ -324,29 +337,40 @@ export async function getShopOnboardingState(
     {
       stepNumber: 1,
       key: 'SHOP_PROFILE',
-      title: 'Confirm Shop Profile & Delivery Shifts',
-      description:
-        'Verify your shop address, contact mobile, opening hours, and morning/evening delivery shifts.',
+      title: isPosOnlyShop
+        ? 'Confirm Shop Profile & Counter Hours'
+        : isPickupOnlyShop
+        ? 'Confirm Shop Profile & Pickup Timings'
+        : 'Confirm Shop Profile & Delivery Shifts',
+      description: isPosOnlyShop
+        ? 'Verify your shop address, contact mobile, opening hours, and counter checkout details.'
+        : isPickupOnlyShop
+        ? 'Verify your shop address, contact mobile, opening hours, and morning/evening pickup timings.'
+        : 'Verify your shop address, contact mobile, opening hours, and morning/evening delivery shifts.',
       required: true,
       canSkip: false,
       status: step1Status,
       detailText: profileConfirmed
-        ? `${shop.city}, ${shop.state} · Shifts: ${
-            shop.morningDeliveryEnabled ? 'Morning' : ''
-          }${
-            shop.morningDeliveryEnabled && shop.eveningDeliveryEnabled
-              ? ' & '
-              : ''
-          }${shop.eveningDeliveryEnabled ? 'Evening' : ''}`
+        ? isPosOnlyShop
+          ? `${shop.city}, ${shop.state} · Walk-in counter enabled`
+          : `${shop.city}, ${shop.state} · Shifts: ${
+              shop.morningDeliveryEnabled ? 'Morning' : ''
+            }${
+              shop.morningDeliveryEnabled && shop.eveningDeliveryEnabled
+                ? ' & '
+                : ''
+            }${shop.eveningDeliveryEnabled ? 'Evening' : ''}`
+        : isPosOnlyShop
+        ? 'Confirm shop address, WhatsApp number, and counter opening hours.'
         : 'Confirm shop address, WhatsApp number, and shift timings.',
       actionPath: '/shop/setup?step=1',
     },
     {
       stepNumber: 2,
       key: 'SUBSCRIPTION_REVIEW',
-      title: 'Review Subscription Plan & Trial Expiry',
+      title: 'Review Subscription Plan & Active Modules',
       description:
-        'Check your DailyDoodh plan limits, 2-month free trial end date, and optional SaaS renewal details.',
+        'Check your DailyDoodh plan limits, active business modules, trial end date, and optional SaaS renewal details.',
       required: false,
       canSkip: true,
       status: step2Status,
@@ -360,9 +384,12 @@ export async function getShopOnboardingState(
     {
       stepNumber: 3,
       key: 'MILK_PRODUCTS',
-      title: 'Configure Milk Products & Selling Rates',
-      description:
-        'Add milk, curd, paneer, or ghee products with exact units and effective-dated selling rates.',
+      title: isPosOnlyShop
+        ? 'Configure Dairy & Counter Products'
+        : 'Configure Milk Products & Selling Rates',
+      description: isPosOnlyShop
+        ? 'Add milk, curd, paneer, ghee, or other retail items with units and effective-dated counter prices.'
+        : 'Add milk, curd, paneer, or ghee products with exact units and effective-dated selling rates.',
       required: true,
       canSkip: false,
       status: step3Status,
@@ -374,21 +401,26 @@ export async function getShopOnboardingState(
             } ready`
           : activeProducts.length > 0
           ? `${activeProducts.length} product(s) awaiting active rate card`
-          : 'Add your first milk product and selling rate.',
+          : 'Add your first product and selling rate.',
       actionPath: '/shop/setup?step=3',
     },
     {
       stepNumber: 4,
       key: 'TEAM_AND_ROUTES',
-      title: 'Add Delivery Employees, Routes & Holidays',
-      description:
-        'Add delivery riders, colony delivery routes, or planned shop holidays (optional if owner delivers).',
+      title: isDeliveryEntitled
+        ? 'Add Delivery Employees, Routes & Holidays'
+        : 'Add Staff Members & Shop Holidays',
+      description: isDeliveryEntitled
+        ? 'Add delivery riders, colony delivery routes, or planned shop holidays (optional if owner delivers).'
+        : isPosOnlyShop
+        ? 'Add counter staff permissions or planned shop holidays (optional for solo shop owners).'
+        : 'Add counter pickup staff permissions or planned shop holidays (optional for solo shop owners).',
       required: false,
       canSkip: true,
       status: step4Status,
-      completedCount: employees.length + routes.length,
-      detailText:
-        employees.length > 0 || routes.length > 0
+      completedCount: isDeliveryEntitled ? employees.length + routes.length : employees.length,
+      detailText: isDeliveryEntitled
+        ? employees.length > 0 || routes.length > 0
           ? `${employees.length} staff · ${routes.length} route${
               routes.length === 1 ? '' : 's'
             }${
@@ -396,15 +428,23 @@ export async function getShopOnboardingState(
                 ? ` · ${scheduledHolidaysCount} holiday(s)`
                 : ''
             }`
-          : 'Optional for solo shops — add staff logins or colony routes.',
+          : 'Optional for solo shops — add staff logins or colony routes.'
+        : employees.length > 0
+        ? `${employees.length} staff${
+            scheduledHolidaysCount > 0
+              ? ` · ${scheduledHolidaysCount} holiday(s)`
+              : ''
+          }`
+        : 'Optional for solo shops — add staff logins or holidays.',
       actionPath: '/shop/setup?step=4',
     },
     {
       stepNumber: 5,
       key: 'CUSTOMERS',
       title: 'Add Customers (Manual or CSV Import)',
-      description:
-        'Register households with opening balances if migrating from paper registers, or import via CSV.',
+      description: isPosOnlyShop
+        ? 'Optionally register regular households for linked counter sales, receipts, and balance tracking.'
+        : 'Register households with opening balances if migrating from paper registers, or import via CSV.',
       required: false,
       canSkip: true,
       status: step5Status,
@@ -420,21 +460,29 @@ export async function getShopOnboardingState(
     {
       stepNumber: 6,
       key: 'MILK_SUBSCRIPTIONS',
-      title: 'Configure Customer Milk Subscriptions',
-      description:
-        'Assign recurring morning or evening milk quantities and delivery frequency for each household.',
+      title: isPosOnlyShop
+        ? 'Subscription Setup (Not Required for POS-only)'
+        : isPickupOnlyShop
+        ? 'Configure Customer Store Pickup Schedules'
+        : 'Configure Customer Milk Subscriptions',
+      description: isPosOnlyShop
+        ? 'Your shop operates on Walk-in POS only. You can skip recurring subscriptions and launch directly.'
+        : isPickupOnlyShop
+        ? 'Assign recurring morning or evening store pickup quantities and frequency for each household.'
+        : 'Assign recurring morning or evening milk quantities and delivery frequency for each household.',
       required: false,
       canSkip: true,
-      status: step6Status,
+      status: isPosOnlyShop && step6Status === 'PENDING' ? 'SKIPPED' : step6Status,
       completedCount: activeOrPausedSubscriptionsCount,
-      detailText:
-        activeOrPausedSubscriptionsCount > 0
-          ? `${activeOrPausedSubscriptionsCount} subscription line${
-              activeOrPausedSubscriptionsCount === 1 ? '' : 's'
-            } across ${subscribedCustomersCount} customer${
-              subscribedCustomersCount === 1 ? '' : 's'
-            }`
-          : 'Set daily or alternate-day schedules for your customers.',
+      detailText: isPosOnlyShop
+        ? 'Walk-in POS shops do not require recurring milk subscriptions.'
+        : activeOrPausedSubscriptionsCount > 0
+        ? `${activeOrPausedSubscriptionsCount} subscription line${
+            activeOrPausedSubscriptionsCount === 1 ? '' : 's'
+          } across ${subscribedCustomersCount} customer${
+            subscribedCustomersCount === 1 ? '' : 's'
+          }`
+        : 'Set daily or alternate-day schedules for your customers.',
       actionPath: '/shop/setup?step=6',
     },
     {
@@ -485,6 +533,7 @@ export async function getShopOnboardingState(
     shopId: String(shop._id),
     shopName: shop.shopName,
     shopCode: shop.shopCode,
+    moduleEntitlements,
     isOperationalShop,
     isLegacyShopWithoutOnboarding,
     checklistVisible,

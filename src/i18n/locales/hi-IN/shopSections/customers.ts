@@ -371,6 +371,113 @@ const customersHi = {
       'चुनें कि सक्रिय सदस्यताएं आज से पुनः आरंभ होंगी या पुनः सक्रियण पर रोकी जाएंगी।',
     error: 'ग्राहक पुनः सक्रिय नहीं किया जा सका।',
   },
+  onboarding: {
+    successTitle: 'ग्राहक सफलतापूर्वक जोड़ा गया',
+    activeWithSubBadge: 'सक्रिय · {{count}} दूध सदस्यता',
+    customerOnlyBadge: 'ग्राहक प्रोफ़ाइल सहेजी गई (बिना सदस्यता)',
+    summaryHeading: 'दूध सदस्यता सारांश',
+    estimatedDailyTotal: 'अनुमानित {{amount}} / दिन',
+    perShiftAmount: '{{amount}} / शिफ्ट',
+    ratePending: 'दर सेट होना बाकी है',
+    addAnotherBtn: 'एक और ग्राहक जोड़ें',
+    viewCustomerBtn: 'ग्राहक देखें',
+    customerOnlyModeTitle: 'केवल ग्राहक जोड़ें',
+    pickupGatedHint:
+      'स्टोर पिकअप सदस्यताएं वर्तमान में प्लेटफ़ॉर्म सेटिंग्स द्वारा अक्षम हैं।',
+    posOnlyHint:
+      'आपकी दुकान का प्लान काउंटर POS के लिए है। अभी ग्राहक प्रोफ़ाइल सहेजें; वॉक-इन बिक्री POS में जोड़ी जाएगी।',
+    noSubModulesHint:
+      'अभी कोई सदस्यता डिलीवरी मॉड्यूल सक्रिय नहीं है। अभी ग्राहक सहेजें और बाद में सदस्यता शुरू करें।',
+    subscriptionToggleTitle: 'दैनिक दूध सदस्यता (वैकल्पिक)',
+    subscriptionToggleSubtitle:
+      'तुरंत दैनिक दूध प्लान शुरू करें, या केवल ग्राहक विवरण जोड़ने के लिए इसे बंद करें।',
+    subIncludedLabel: 'दूध प्लान शामिल करें',
+    subSkippedLabel: 'केवल ग्राहक',
+    noProductsTitle: 'अभी कोई सक्रिय दूध उत्पाद उपलब्ध नहीं है',
+    noProductsBody:
+      'पहले दर के साथ एक सक्रिय दूध उत्पाद जोड़ें, या अभी ग्राहक प्रोफ़ाइल सहेजें और दूध डिलीवरी बाद में सेट करें।',
+    addProductLink: 'उत्पादों पर जाएं',
+    saveCustomerOnlyBtn: 'केवल ग्राहक सहेजें',
+    productLabel: 'दूध उत्पाद *',
+    quantityPerShiftLabel: 'प्रति शिफ्ट मात्रा ({{unit}}) *',
+    shiftLabel: 'डिलीवरी शिफ्ट *',
+    startDateLabel: 'शुरू होने की तिथि *',
+    fulfilmentLabel: 'डिलीवरी / पिकअप तरीका',
+    perShiftVsDailyBoth:
+      'प्रति शिफ्ट {{perShift}} · कुल दैनिक: {{dailyTotal}} (सुबह + शाम)',
+    perShiftSingleSummary: '{{shift}} शिफ्ट में दैनिक {{qty}}',
+    perShiftChargeBreakdown:
+      'प्रति शिफ्ट शुल्क: {{perShiftAmount}} (सुबह + शाम के लिए दिन में दो बार)',
+    defaultFrequencyHint:
+      'डिफ़ॉल्ट शेड्यूल: मानक दुकान दर पर दैनिक डिलीवरी।',
+    deliveryAssignmentHeading: 'डिलीवरी कर्मचारी और रूट (वैकल्पिक)',
+    noEmployeesHint:
+      'अभी कोई सक्रिय डिलीवरी कर्मचारी नहीं है। आप अभी सहेज सकते हैं और बाद में असाइन कर सकते हैं।',
+    addEmployeesLink: 'कर्मचारी प्रबंधित करें',
+    scheduleAdvancedToggle:
+      'एक दिन छोड़कर, कस्टम शेड्यूल, हाइब्रिड और कस्टम दर',
+    endDateLabel: 'समाप्ति तिथि (वैकल्पिक)',
+    customRateRupeesLabel: 'कस्टम ग्राहक दर (₹ प्रति इकाई)',
+    hybridScheduleTitle: 'हाइब्रिड डिलीवरी और स्टोर पिकअप शेड्यूल',
+    subscriptionNotesLabel: 'सदस्यता टिप्पणी (वैकल्पिक)',
+    moreProductsToggle: 'एक से अधिक दूध उत्पाद / सदस्यताएं जोड़ें',
+    additionalLineLabel: 'अतिरिक्त उत्पाद #{{index}}',
+    removeLineBtn: 'हटाएं',
+    addAnotherProductBtn: 'एक और दूध उत्पाद जोड़ें',
+  },
+  portalAccess: {
+    title: 'ग्राहक ऐप एक्सेस',
+    subtitle: 'इस खाते के लिए सुरक्षित ग्राहक पोर्टल लॉगिन सक्रिय करें।',
+    loading: 'पोर्टल एक्सेस स्थिति लोड हो रही है...',
+    rolloutDisabledNotice: 'ग्राहक पोर्टल लॉगिन अभी प्लेटफ़ॉर्म स्तर पर बंद है (ENABLE_CUSTOMER_PORTAL=false)।',
+    moduleIneligibleNotice: 'ग्राहक लॉगिन सक्षम करने के लिए इस दुकान में सक्रिय डिलीवरी या स्टोर पिकअप मॉड्यूल आवश्यक है।',
+    suspendedReasonLabel: 'निलंबन कारण: {{reason}}',
+    dataPreservedNote: 'लॉगिन बंद या निलंबित करने पर ग्राहक का पूरा रिकॉर्ड, सदस्यताएं, डिलीवरी और बिल सुरक्षित रहते हैं।',
+    status: {
+      NOT_ENABLED: 'सक्रिय नहीं',
+      ACTIVATION_PENDING: 'सक्रियण लंबित',
+      ACTIVE: 'सक्रिय',
+      SUSPENDED: 'निलंबित',
+    },
+    fields: {
+      shopCode: 'दुकान कोड',
+      loginMobile: 'लॉगिन मोबाइल',
+      activatedAt: 'सक्रिय तिथि',
+      lastLogin: 'अंतिम लॉगिन',
+    },
+    actions: {
+      enable: 'ग्राहक लॉगिन चालू करें',
+      enabling: 'चालू हो रहा है...',
+      resetPassword: 'पासवर्ड रीसेट करें',
+      resetting: 'रीसेट हो रहा है...',
+      suspend: 'एक्सेस निलंबित करें',
+      suspending: 'निलंबित हो रहा है...',
+      reactivate: 'एक्सेस फिर से चालू करें',
+      reactivating: 'चालू हो रहा है...',
+    },
+    suspendModal: {
+      title: 'ग्राहक लॉगिन निलंबित करें',
+      description: '{{name}} के लिए पोर्टल लॉगिन निलंबित करें? उनकी दूध सदस्यता और बिलिंग इतिहास प्रभावित नहीं होंगे।',
+      reasonLabel: 'कारण (वैकल्पिक)',
+      reasonPlaceholder: 'जैसे ग्राहक के अनुरोध पर',
+      confirm: 'लॉगिन निलंबित करें',
+    },
+    credentialsModal: {
+      title: 'ग्राहक लॉगिन चालू हो गया',
+      resetTitle: 'अस्थायी पासवर्ड रीसेट',
+      oneTimeWarning: 'यह अस्थायी पासवर्ड केवल एक बार दिखाया जाता है और सहेजा नहीं जाता। इसे सुरक्षित रूप से ग्राहक के साथ साझा करें। पहले लॉगिन पर उन्हें नया पासवर्ड बनाना होगा।',
+      tempPasswordLabel: 'अस्थायी पासवर्ड',
+      copyInstructions: 'लॉगिन निर्देश कॉपी करें',
+      copied: 'कॉपी हो गया',
+    },
+    shareTemplate: 'नमस्ते! {{shopName}} के लिए आपका ग्राहक लॉगिन तैयार है।\nलॉगिन लिंक: {{loginUrl}}\nदुकान कोड: {{shopCode}}\nमोबाइल: {{mobile}}\nअस्थायी पासवर्ड: {{password}}\nपहले साइन इन पर आपको नया पासवर्ड सेट करना होगा।',
+    errors: {
+      enableFailed: 'ग्राहक लॉगिन चालू नहीं हो सका।',
+      resetFailed: 'ग्राहक पासवर्ड रीसेट नहीं हो सका।',
+      suspendFailed: 'ग्राहक लॉगिन निलंबित नहीं हो सका।',
+      reactivateFailed: 'ग्राहक लॉगिन फिर से चालू नहीं हो सका।',
+    },
+  },
 } as const;
 
 export default customersHi;

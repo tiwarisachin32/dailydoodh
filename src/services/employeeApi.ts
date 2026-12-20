@@ -9,12 +9,19 @@ import type {
   EmployeeDeliverySummaryResponse,
   EmployeeOwnLeaveItem,
   EmployeePickupCapabilitiesResponse,
+  EmployeePosCatalogResponse,
+  EmployeePosFoundationResponse,
   EmployeeProductOption,
   EmployeeProfileRecord,
   EmployeeResponsibilityMode,
   EmployeeSubscriptionSummary,
   EmployeeTemporaryAssignmentItem,
   PaymentMethod,
+  PosBillingPreviewRequest,
+  PosBillingPreviewResponse,
+  PosCustomerSearchResponse,
+  ProductCategory,
+  ResolvedShopModuleEntitlements,
 } from '../types/api';
 import { apiRequest } from './apiClient';
 
@@ -57,10 +64,16 @@ export const employeeApi = {
       operationsAvailable: boolean;
       paymentCollectionAvailable?: boolean;
       operationalResponsibility?: EmployeeResponsibilityMode;
+      moduleEntitlements?: ResolvedShopModuleEntitlements;
       deliveryAccessAvailable?: boolean;
       pickupAccessAvailable?: boolean;
+      posAccessAvailable?: boolean;
+      posFeatureEnabled?: boolean;
+      shopPosEnabled?: boolean;
+      posEnabled?: boolean;
       deliveryModuleStatus: string;
       pickupModuleStatus?: string;
+      posModuleStatus?: string;
     }>('/api/employee/dashboard');
     return res.data;
   },
@@ -191,6 +204,60 @@ export const employeeApi = {
   async getPickupCapabilities() {
     const res = await apiRequest<EmployeePickupCapabilitiesResponse>(
       '/api/employee/pickups/capabilities'
+    );
+    return res.data;
+  },
+
+  async getPosFoundation() {
+    const res = await apiRequest<EmployeePosFoundationResponse>(
+      '/api/employee/pos/foundation'
+    );
+    return res.data;
+  },
+
+  async getPosCatalog(params?: {
+    search?: string;
+    category?: 'ALL' | ProductCategory;
+    selectableOnly?: boolean;
+  }) {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.category && params.category !== 'ALL') {
+      qs.set('category', params.category);
+    }
+    if (params?.selectableOnly) {
+      qs.set('selectableOnly', 'true');
+    }
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await apiRequest<EmployeePosCatalogResponse>(
+      `/api/employee/pos/catalog${query}`
+    );
+    return res.data;
+  },
+
+  async searchPosCustomers(params?: {
+    search?: string;
+    limit?: number;
+  }): Promise<PosCustomerSearchResponse> {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await apiRequest<PosCustomerSearchResponse>(
+      `/api/employee/pos/customers${query}`
+    );
+    return res.data;
+  },
+
+  async previewPosBilling(
+    payload: PosBillingPreviewRequest
+  ): Promise<PosBillingPreviewResponse> {
+    const res = await apiRequest<PosBillingPreviewResponse>(
+      '/api/employee/pos/preview',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
     );
     return res.data;
   },

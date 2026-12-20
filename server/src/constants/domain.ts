@@ -2,9 +2,73 @@ export const USER_ROLES = {
   SUPER_ADMIN: 'SUPER_ADMIN',
   SHOP_OWNER: 'SHOP_OWNER',
   DELIVERY_EMPLOYEE: 'DELIVERY_EMPLOYEE',
+  CUSTOMER: 'CUSTOMER',
 } as const;
 
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
+
+export const CUSTOMER_PORTAL_ACCESS_STATUS = {
+  NOT_ENABLED: 'NOT_ENABLED',
+  ACTIVATION_PENDING: 'ACTIVATION_PENDING',
+  ACTIVE: 'ACTIVE',
+  SUSPENDED: 'SUSPENDED',
+} as const;
+
+export type CustomerPortalAccessStatus =
+  (typeof CUSTOMER_PORTAL_ACCESS_STATUS)[keyof typeof CUSTOMER_PORTAL_ACCESS_STATUS];
+
+export const CUSTOMER_MILK_REQUEST_TYPES = {
+  SKIP_DELIVERY: 'SKIP_DELIVERY',
+  QUANTITY_OVERRIDE: 'QUANTITY_OVERRIDE',
+  EXTRA_MILK: 'EXTRA_MILK',
+  VACATION: 'VACATION',
+  VACATION_RESUME: 'VACATION_RESUME',
+  SUBSCRIPTION_CHANGE: 'SUBSCRIPTION_CHANGE',
+} as const;
+
+export type CustomerMilkRequestType =
+  (typeof CUSTOMER_MILK_REQUEST_TYPES)[keyof typeof CUSTOMER_MILK_REQUEST_TYPES];
+
+export const CUSTOMER_MILK_REQUEST_STATUS = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  CANCELLED: 'CANCELLED',
+  APPLIED: 'APPLIED',
+} as const;
+
+export type CustomerMilkRequestStatus =
+  (typeof CUSTOMER_MILK_REQUEST_STATUS)[keyof typeof CUSTOMER_MILK_REQUEST_STATUS];
+
+export const CUSTOMER_REQUEST_APPROVAL_MODES = {
+  AUTO_BEFORE_CUTOFF: 'AUTO_BEFORE_CUTOFF',
+  MANUAL: 'MANUAL',
+} as const;
+
+export type CustomerRequestApprovalMode =
+  (typeof CUSTOMER_REQUEST_APPROVAL_MODES)[keyof typeof CUSTOMER_REQUEST_APPROVAL_MODES];
+
+export const CUSTOMER_REQUEST_POLICY_RULE_KEYS = {
+  SKIP_DELIVERY: 'SKIP_DELIVERY',
+  TEMP_QTY_DECREASE: 'TEMP_QTY_DECREASE',
+  TEMP_QTY_INCREASE: 'TEMP_QTY_INCREASE',
+  EXTRA_MILK: 'EXTRA_MILK',
+  VACATION: 'VACATION',
+  VACATION_RESUME: 'VACATION_RESUME',
+  SUBSCRIPTION_CHANGE: 'SUBSCRIPTION_CHANGE',
+  FULFILMENT_CHANGE: 'FULFILMENT_CHANGE',
+} as const;
+
+export type CustomerRequestPolicyRuleKey =
+  (typeof CUSTOMER_REQUEST_POLICY_RULE_KEYS)[keyof typeof CUSTOMER_REQUEST_POLICY_RULE_KEYS];
+
+export const CUSTOMER_REQUEST_APPROVAL_SOURCES = {
+  MANUAL: 'MANUAL',
+  AUTO_POLICY: 'AUTO_POLICY',
+} as const;
+
+export type CustomerRequestApprovalSource =
+  (typeof CUSTOMER_REQUEST_APPROVAL_SOURCES)[keyof typeof CUSTOMER_REQUEST_APPROVAL_SOURCES];
 
 export const USER_STATUS = {
   ACTIVE: 'ACTIVE',
@@ -72,7 +136,11 @@ export type EmployeeProfileStatus =
 export const EMPLOYEE_RESPONSIBILITY_MODES = {
   HOME_DELIVERY_ONLY: 'HOME_DELIVERY_ONLY',
   STORE_PICKUP_ONLY: 'STORE_PICKUP_ONLY',
+  POS_ONLY: 'POS_ONLY',
   HOME_DELIVERY_AND_STORE_PICKUP: 'HOME_DELIVERY_AND_STORE_PICKUP',
+  HOME_DELIVERY_AND_POS: 'HOME_DELIVERY_AND_POS',
+  STORE_PICKUP_AND_POS: 'STORE_PICKUP_AND_POS',
+  ALL_OPERATIONS: 'ALL_OPERATIONS',
 } as const;
 
 export type EmployeeResponsibilityMode =
@@ -95,6 +163,13 @@ export const EMPLOYEE_DEFAULT_PERMISSIONS = {
   canAdjustPickupQuantity: false,
   canAddExtraPickupItems: false,
   canMarkPickupNotCollected: false,
+  canHandlePosSales: false,
+  canViewPosCatalog: false,
+  canCreatePosSale: false,
+  canApplyPosDiscount: false,
+  canCancelPosSale: false,
+  canRefundPosSale: false,
+  canAccessPosReceipts: false,
 } as const;
 
 export const HOME_DELIVERY_PERMISSION_KEYS = [
@@ -115,10 +190,85 @@ export const STORE_PICKUP_PERMISSION_KEYS = [
   'canMarkPickupNotCollected',
 ] as const;
 
+export const POS_PERMISSION_KEYS = [
+  'canViewPosCatalog',
+  'canCreatePosSale',
+  'canApplyPosDiscount',
+  'canCancelPosSale',
+  'canRefundPosSale',
+  'canAccessPosReceipts',
+] as const;
+
 export const EMPLOYEE_FINANCIAL_PERMISSION_KEYS = [
   'canCollectPayment',
   'canViewAssignedCustomerBalance',
 ] as const;
+
+export const DEFAULT_POS_RECEIPT_PREFIX = 'POS';
+
+export const POS_SALE_STATUS = {
+  COMPLETED: 'COMPLETED',
+  PARTIALLY_REFUNDED: 'PARTIALLY_REFUNDED',
+  REFUNDED: 'REFUNDED',
+  CANCELLED: 'CANCELLED',
+  PENDING_SETTLEMENT: 'PENDING_SETTLEMENT',
+} as const;
+
+export type PosSaleStatus =
+  (typeof POS_SALE_STATUS)[keyof typeof POS_SALE_STATUS];
+
+export const POS_PAYMENT_METHODS = {
+  CASH: 'CASH',
+  UPI: 'UPI',
+  CARD: 'CARD',
+  BANK_TRANSFER: 'BANK_TRANSFER',
+  SPLIT: 'SPLIT',
+} as const;
+
+export type PosPaymentMethod =
+  (typeof POS_PAYMENT_METHODS)[keyof typeof POS_PAYMENT_METHODS];
+
+export const POS_CUSTOMER_MODES = {
+  WALK_IN: 'WALK_IN',
+  REGISTERED: 'REGISTERED',
+} as const;
+
+export type PosCustomerMode =
+  (typeof POS_CUSTOMER_MODES)[keyof typeof POS_CUSTOMER_MODES];
+
+export const POS_AUDIT_ACTIONS = {
+  POS_FOUNDATION_VIEWED: 'POS_FOUNDATION_VIEWED',
+  POS_CATALOG_VIEWED: 'POS_CATALOG_VIEWED',
+  POS_PREVIEW_GENERATED: 'POS_PREVIEW_GENERATED',
+  POS_SALE_CREATED: 'POS_SALE_CREATED',
+  POS_SALE_DISCOUNT_APPLIED: 'POS_SALE_DISCOUNT_APPLIED',
+  POS_SALE_CANCELLED: 'POS_SALE_CANCELLED',
+  POS_SALE_REFUNDED: 'POS_SALE_REFUNDED',
+  POS_RECEIPT_ACCESSED: 'POS_RECEIPT_ACCESSED',
+} as const;
+
+export type PosAuditAction =
+  (typeof POS_AUDIT_ACTIONS)[keyof typeof POS_AUDIT_ACTIONS];
+
+export const PRODUCT_SALES_CHANNELS = {
+  SHARED: 'SHARED',
+  SUBSCRIPTION_ONLY: 'SUBSCRIPTION_ONLY',
+  POS_ONLY: 'POS_ONLY',
+} as const;
+
+export type ProductSalesChannel =
+  (typeof PRODUCT_SALES_CHANNELS)[keyof typeof PRODUCT_SALES_CHANNELS];
+
+export const POS_DISCOUNT_MODES = {
+  NONE: 'NONE',
+  FIXED_PAISE: 'FIXED_PAISE',
+  PERCENT: 'PERCENT',
+} as const;
+
+export type PosDiscountMode =
+  (typeof POS_DISCOUNT_MODES)[keyof typeof POS_DISCOUNT_MODES];
+
+export const MAX_POS_CART_ITEMS = 50;
 
 export const FULFILMENT_MODES = {
   HOME_DELIVERY: 'HOME_DELIVERY',
@@ -214,6 +364,39 @@ export type CustomerDeactivationReason =
 export const MAX_CSV_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_CSV_IMPORT_ROWS = 500;
 
+export const PLATFORM_MODULES = {
+  DELIVERY: 'DELIVERY',
+  PICKUP: 'PICKUP',
+  POS: 'POS',
+} as const;
+
+export type PlatformModule =
+  (typeof PLATFORM_MODULES)[keyof typeof PLATFORM_MODULES];
+
+export const ALL_PLATFORM_MODULES: readonly PlatformModule[] = [
+  PLATFORM_MODULES.DELIVERY,
+  PLATFORM_MODULES.PICKUP,
+  PLATFORM_MODULES.POS,
+] as const;
+
+export const MODULE_ENTITLEMENT_STATUS = {
+  ACTIVE: 'ACTIVE',
+  REVOKED: 'REVOKED',
+} as const;
+
+export type ModuleEntitlementStatus =
+  (typeof MODULE_ENTITLEMENT_STATUS)[keyof typeof MODULE_ENTITLEMENT_STATUS];
+
+export const MODULE_ENTITLEMENT_SOURCES = {
+  LEGACY_DEFAULT: 'LEGACY_DEFAULT',
+  PLAN_INCLUDED: 'PLAN_INCLUDED',
+  PLATFORM_GRANTED: 'PLATFORM_GRANTED',
+  COMPLIMENTARY: 'COMPLIMENTARY',
+} as const;
+
+export type ModuleEntitlementSource =
+  (typeof MODULE_ENTITLEMENT_SOURCES)[keyof typeof MODULE_ENTITLEMENT_SOURCES];
+
 export const DEFAULT_CURRENCY = 'INR';
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
 export const DEFAULT_TRIAL_MONTHS = 2;
@@ -228,6 +411,12 @@ export const DEFAULT_PLANS = [
     monthlyPricePaise: 9900,
     maxCustomers: 100,
     maxEmployees: 3,
+    includedModules: [PLATFORM_MODULES.DELIVERY],
+    availableModules: [
+      PLATFORM_MODULES.DELIVERY,
+      PLATFORM_MODULES.PICKUP,
+      PLATFORM_MODULES.POS,
+    ],
     features: [
       'Up to 100 active or paused customers',
       'Up to 3 active delivery employees',
@@ -245,6 +434,12 @@ export const DEFAULT_PLANS = [
     monthlyPricePaise: 24900,
     maxCustomers: 500,
     maxEmployees: 10,
+    includedModules: [PLATFORM_MODULES.DELIVERY],
+    availableModules: [
+      PLATFORM_MODULES.DELIVERY,
+      PLATFORM_MODULES.PICKUP,
+      PLATFORM_MODULES.POS,
+    ],
     features: [
       'Up to 500 active or paused customers',
       'Up to 10 active delivery employees',
@@ -262,6 +457,12 @@ export const DEFAULT_PLANS = [
     monthlyPricePaise: 49900,
     maxCustomers: 2000,
     maxEmployees: 30,
+    includedModules: [PLATFORM_MODULES.DELIVERY],
+    availableModules: [
+      PLATFORM_MODULES.DELIVERY,
+      PLATFORM_MODULES.PICKUP,
+      PLATFORM_MODULES.POS,
+    ],
     features: [
       'Up to 2,000 active or paused customers',
       'Up to 30 active delivery employees',
@@ -960,10 +1161,23 @@ export const SUBSCRIPTION_HISTORY_EVENT_TYPES = {
   STATUS_CHANGED: 'STATUS_CHANGED',
   TRIAL_EXTENDED: 'TRIAL_EXTENDED',
   SUBSCRIPTION_ACTIVATED_MANUAL: 'SUBSCRIPTION_ACTIVATED_MANUAL',
+  MODULE_ENTITLEMENTS_UPDATED: 'MODULE_ENTITLEMENTS_UPDATED',
+  MODULE_GRANTED: 'MODULE_GRANTED',
+  MODULE_REVOKED: 'MODULE_REVOKED',
+  COMPLIMENTARY_MODULE_GRANTED: 'COMPLIMENTARY_MODULE_GRANTED',
 } as const;
 
 export type SubscriptionHistoryEventType =
   (typeof SUBSCRIPTION_HISTORY_EVENT_TYPES)[keyof typeof SUBSCRIPTION_HISTORY_EVENT_TYPES];
+
+export const SUBSCRIPTION_DISCOUNT_TYPES = {
+  NONE: 'NONE',
+  FIXED_PAISE: 'FIXED_PAISE',
+  PERCENT: 'PERCENT',
+} as const;
+
+export type SubscriptionDiscountType =
+  (typeof SUBSCRIPTION_DISCOUNT_TYPES)[keyof typeof SUBSCRIPTION_DISCOUNT_TYPES];
 
 export const SUPPORTED_LOCALES = ['en-IN', 'hi-IN', 'te-IN'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];

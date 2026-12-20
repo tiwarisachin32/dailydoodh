@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { USER_ROLES } from '../constants/domain.ts';
 import {
+  checkShopModuleObligationsHandler,
   createPlan,
   createShop,
   getAdminAnalytics,
@@ -14,10 +15,12 @@ import {
   listShops,
   listSubscriptionPayments,
   listSubscriptions,
+  quoteAdminSubscriptionHandler,
   resetShopOwnerAccess,
   updatePlan,
   updatePlatformSettings,
   updateShop,
+  updateShopModuleEntitlementsHandler,
   updateShopStatus,
   updateShopSubscription,
   verifySubscriptionPaymentHandler,
@@ -34,15 +37,18 @@ import {
   adminAnalyticsQuerySchema,
   adminSaasPaymentsQuerySchema,
   adminStorageQuerySchema,
+  checkModuleObligationsSchema,
   createPlanSchema,
   createShopSchema,
   idParamSchema,
+  quoteAdminSubscriptionSchema,
   resetOwnerAccessSchema,
   shopIdParamSchema,
   shopListQuerySchema,
   updatePlanSchema,
   updatePlatformSettingsSchema,
   updateShopAdminSchema,
+  updateShopModuleEntitlementsSchema,
   updateShopStatusSchema,
   updateSubscriptionAdminSchema,
   verifySaasSubscriptionPaymentSchema,
@@ -104,6 +110,24 @@ adminRouter.patch(
 );
 
 adminRouter.post(
+  '/shops/:id/modules/check-obligations',
+  validateRequest({
+    params: idParamSchema,
+    body: checkModuleObligationsSchema,
+  }),
+  asyncHandler(checkShopModuleObligationsHandler)
+);
+
+adminRouter.patch(
+  '/shops/:id/modules',
+  validateRequest({
+    params: idParamSchema,
+    body: updateShopModuleEntitlementsSchema,
+  }),
+  asyncHandler(updateShopModuleEntitlementsHandler)
+);
+
+adminRouter.post(
   '/shops/:id/reset-owner-access',
   validateRequest({ params: idParamSchema, body: resetOwnerAccessSchema }),
   asyncHandler(resetShopOwnerAccess)
@@ -124,6 +148,12 @@ adminRouter.patch(
 );
 
 adminRouter.get('/subscriptions', asyncHandler(listSubscriptions));
+
+adminRouter.post(
+  '/subscriptions/quote',
+  validateRequest({ body: quoteAdminSubscriptionSchema }),
+  asyncHandler(quoteAdminSubscriptionHandler)
+);
 
 adminRouter.patch(
   '/subscriptions/:shopId',

@@ -18,6 +18,7 @@ import {
   transitionCustomerStatus,
   updateCustomer,
 } from '../services/customerService.ts';
+import { onboardCustomerUnified } from '../services/customerOnboardingService.ts';
 import { getShopUsageSummary } from '../services/entitlementService.ts';
 import { sendSuccess } from '../utils/response.ts';
 
@@ -74,6 +75,18 @@ export async function handleCreateCustomer(
     req.body
   );
   sendSuccess(res, { customer }, 201);
+}
+
+export async function handleOnboardCustomer(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const result = await onboardCustomerUnified(
+    req.tenantShopId!,
+    req.auth!.user._id,
+    req.body
+  );
+  sendSuccess(res, result, result.idempotentReplay ? 200 : 201);
 }
 
 export async function handleGetCustomer(

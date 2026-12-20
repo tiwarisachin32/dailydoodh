@@ -18,6 +18,7 @@ import { productApi } from '../../services/productApi';
 import type {
   ProductCategory,
   ProductRecord,
+  ProductSalesChannel,
   ProductStatus,
 } from '../../types/api';
 import {
@@ -40,6 +41,9 @@ export function ProductsPage() {
     'ALL'
   );
   const [statusFilter, setStatusFilter] = useState<'ALL' | ProductStatus>('ALL');
+  const [salesChannelFilter, setSalesChannelFilter] = useState<
+    'ALL' | ProductSalesChannel
+  >('ALL');
 
   const [addOpen, setAddOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<ProductRecord | null>(null);
@@ -54,12 +58,19 @@ export function ProductsPage() {
   }, [searchInput]);
 
   const productsQuery = useQuery({
-    queryKey: ['products', debouncedSearch, categoryFilter, statusFilter],
+    queryKey: [
+      'products',
+      debouncedSearch,
+      categoryFilter,
+      statusFilter,
+      salesChannelFilter,
+    ],
     queryFn: () =>
       productApi.list({
         search: debouncedSearch || undefined,
         category: categoryFilter,
         status: statusFilter,
+        salesChannel: salesChannelFilter,
         limit: 100,
       }),
   });
@@ -93,7 +104,7 @@ export function ProductsPage() {
 
         {/* Search & Filters */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -133,6 +144,30 @@ export function ProductsPage() {
               </option>
               <option value="OTHER">
                 {t('shop:catalog.products.categories.OTHER')}
+              </option>
+            </select>
+
+            <select
+              aria-label={t('shop:catalog.products.filterSalesChannelAria')}
+              value={salesChannelFilter}
+              onChange={(e) =>
+                setSalesChannelFilter(
+                  e.target.value as 'ALL' | ProductSalesChannel
+                )
+              }
+              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+            >
+              <option value="ALL">
+                {t('shop:catalog.products.allSalesChannels')}
+              </option>
+              <option value="SHARED">
+                {t('shop:catalog.products.salesChannels.SHARED')}
+              </option>
+              <option value="SUBSCRIPTION_ONLY">
+                {t('shop:catalog.products.salesChannels.SUBSCRIPTION_ONLY')}
+              </option>
+              <option value="POS_ONLY">
+                {t('shop:catalog.products.salesChannels.POS_ONLY')}
               </option>
             </select>
 
@@ -198,6 +233,9 @@ export function ProductsPage() {
                       {t('shop:catalog.products.table.category')}
                     </th>
                     <th className="px-4 py-3 font-semibold">
+                      {t('shop:catalog.products.table.salesChannel')}
+                    </th>
+                    <th className="px-4 py-3 font-semibold">
                       {t('shop:catalog.products.table.currentRate')}
                     </th>
                     <th className="px-4 py-3 font-semibold">
@@ -218,7 +256,15 @@ export function ProductsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {items.map((p) => (
+                  {items.map((p) => {
+                    const resolvedChannel: ProductSalesChannel =
+                      p.salesChannel ??
+                      (p.availableForSubscriptions === false
+                        ? 'POS_ONLY'
+                        : p.availableForPos === false
+                        ? 'SUBSCRIPTION_ONLY'
+                        : 'SHARED');
+                    return (
                     <tr key={p._id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
                         <p className="font-semibold text-slate-900">{p.name}</p>
@@ -228,6 +274,11 @@ export function ProductsPage() {
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         {t(`shop:catalog.products.categories.${p.category}`)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700 font-medium">
+                        {t(
+                          `shop:catalog.products.salesChannels.${resolvedChannel}`
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-mono font-bold text-slate-900 tabular-nums">
@@ -321,7 +372,8 @@ export function ProductsPage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -414,6 +466,23 @@ export function ProductsPage() {
                               count: p.subscriptionCounts?.paused ?? 0,
                             })
                           : ''}
+                      </dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-slate-500">
+                        {t('shop:catalog.products.table.salesChannel')}
+                      </dt>
+                      <dd className="mt-0.5 font-medium text-slate-800">
+                        {t(
+                          `shop:catalog.products.salesChannels.${
+                            p.salesChannel ??
+                            (p.availableForSubscriptions === false
+                              ? 'POS_ONLY'
+                              : p.availableForPos === false
+                              ? 'SUBSCRIPTION_ONLY'
+                              : 'SHARED')
+                          }`
+                        )}
                       </dd>
                     </div>
                   </dl>

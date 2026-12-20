@@ -7,15 +7,22 @@ import type {
   AuditLogRecord,
   AuthUser,
   DerivedSubscriptionState,
+  ModuleObligationsReport,
+  PlanBundleDiscount,
+  PlanModulePricing,
   PlanRecord,
+  PlatformModule,
   PlatformSettingsRecord,
+  ResolvedShopModuleEntitlements,
   SaaSSubscriptionPaymentRecord,
   SaasPaymentStatus,
+  ShopModuleGrantInput,
   ShopRecord,
   ShopStatus,
   ShopSubscriptionHistoryRecord,
   ShopSubscriptionRecord,
   ShopUsageSummary,
+  SubscriptionQuotation,
   SubscriptionStatus,
 } from '../types/api';
 import { apiRequest } from './apiClient';
@@ -48,6 +55,7 @@ export interface AdminDashboardResponse {
 export interface AdminShopListItem extends ShopRecord {
   subscription: (ShopSubscriptionRecord & { planId: PlanRecord }) | null;
   subscriptionState: DerivedSubscriptionState;
+  moduleEntitlements?: ResolvedShopModuleEntitlements;
 }
 
 export interface CreateShopPayload {
@@ -61,6 +69,8 @@ export interface CreateShopPayload {
   postalCode: string;
   upiId?: string;
   planId?: string;
+  modules?: PlatformModule[];
+  moduleEntitlements?: ShopModuleGrantInput[];
   initialPassword: string;
 }
 
@@ -139,6 +149,7 @@ export const adminApi = {
       shop: ShopRecord;
       owner: AuthUser;
       subscription: ShopSubscriptionRecord;
+      moduleEntitlements?: ResolvedShopModuleEntitlements;
     }>('/api/admin/shops', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -152,6 +163,7 @@ export const adminApi = {
       owner: AuthUser | null;
       subscription: (ShopSubscriptionRecord & { planId: PlanRecord }) | null;
       subscriptionState: DerivedSubscriptionState;
+      moduleEntitlements?: ResolvedShopModuleEntitlements;
       usage: ShopUsageSummary;
       plans: PlanRecord[];
       subscriptionPayments: SaaSSubscriptionPaymentRecord[];
@@ -159,6 +171,44 @@ export const adminApi = {
       employeeCount: number;
       auditLogs: AuditLogRecord[];
     }>(`/api/admin/shops/${id}`);
+    return res.data;
+  },
+
+  async checkShopModuleObligations(
+    id: string,
+    payload: {
+      targetModules: PlatformModule[];
+      moduleEntitlements?: ShopModuleGrantInput[];
+    }
+  ) {
+    const res = await apiRequest<{
+      currentActiveModules: PlatformModule[];
+      resultingActiveModules: PlatformModule[];
+      modulesBeingRestricted: PlatformModule[];
+      obligations: ModuleObligationsReport;
+    }>(`/api/admin/shops/${id}/modules/check-obligations`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async updateShopModuleEntitlements(
+    id: string,
+    payload: {
+      moduleEntitlements: ShopModuleGrantInput[];
+      reason?: string;
+      confirmUnresolvedObligations?: boolean;
+    }
+  ) {
+    const res = await apiRequest<{
+      subscription: ShopSubscriptionRecord;
+      moduleEntitlements: ResolvedShopModuleEntitlements;
+      obligations: ModuleObligationsReport | null;
+    }>(`/api/admin/shops/${id}/modules`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
     return res.data;
   },
 
@@ -206,6 +256,12 @@ export const adminApi = {
     maxCustomers: number;
     maxEmployees: number;
     features: string[];
+    includedModules?: PlatformModule[];
+    availableModules?: PlatformModule[];
+    modulePricing?: Partial<PlanModulePricing>;
+    bundleDiscounts?: Array<Partial<PlanBundleDiscount>>;
+    pricingEffectiveFrom?: string | null;
+    pricingChangeNote?: string | null;
     isActive: boolean;
     sortOrder: number;
   }) {
@@ -225,6 +281,12 @@ export const adminApi = {
       maxCustomers: number;
       maxEmployees: number;
       features: string[];
+      includedModules: PlatformModule[];
+      availableModules: PlatformModule[];
+      modulePricing: Partial<PlanModulePricing>;
+      bundleDiscounts: Array<Partial<PlanBundleDiscount>>;
+      pricingEffectiveFrom: string | null;
+      pricingChangeNote: string | null;
       isActive: boolean;
       sortOrder: number;
     }>
@@ -236,6 +298,29 @@ export const adminApi = {
     return res.data.plan;
   },
 
+  async quoteSubscription(payload: {
+    planId: string;
+    shopId?: string;
+    selectedModules?: PlatformModule[];
+    billingMonths?: number;
+    complimentaryModules?: Array<{
+      module: PlatformModule;
+      isComplimentary?: boolean;
+      reason?: string | null;
+      status?: 'ACTIVE' | 'REVOKED';
+    }>;
+    asOfDate?: string;
+  }): Promise<SubscriptionQuotation> {
+    const res = await apiRequest<{ quote: SubscriptionQuotation }>(
+      '/api/admin/subscriptions/quote',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data.quote;
+  },
+
   async listSubscriptions() {
     const res = await apiRequest<{
       subscriptions: Array<
@@ -243,6 +328,7 @@ export const adminApi = {
           shopId: ShopRecord;
           planId: PlanRecord;
           subscriptionState: DerivedSubscriptionState;
+          moduleEntitlements?: ResolvedShopModuleEntitlements;
         }
       >;
       statusBreakdown: {

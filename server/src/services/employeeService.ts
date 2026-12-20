@@ -4,6 +4,8 @@ import {
   CUSTOMER_STATUS,
   EMPLOYEE_DEFAULT_PERMISSIONS,
   EMPLOYEE_PROFILE_STATUS,
+  EMPLOYEE_RESPONSIBILITY_MODES,
+  PLATFORM_MODULES,
   USER_ROLES,
   USER_STATUS,
   type DeliveryShift,
@@ -33,7 +35,13 @@ import {
   isValidIndianMobile,
   normalizeMobile,
 } from '../utils/sanitize.ts';
+import type { IShopSubscription } from '../models/ShopSubscription.ts';
 import { recordAuditLog } from './auditService.ts';
+import {
+  buildModuleEntitlementError,
+  loadResolvedShopModuleEntitlements,
+  type ResolvedShopModuleEntitlements,
+} from './moduleEntitlementService.ts';
 import {
   releaseEmployeeCapacity,
   reserveEmployeeCapacityAndCode,
@@ -220,8 +228,71 @@ export async function createEmployee(
     permissions?: EmployeePermissionsPatch;
     initialPassword?: string;
     generateTempPassword?: boolean;
+  },
+  options?: {
+    subscriptionRecord?: Pick<IShopSubscription, 'moduleEntitlements'> | null;
+    moduleEntitlements?: ResolvedShopModuleEntitlements;
   }
 ) {
+  const resolvedEntitlements =
+    options?.moduleEntitlements ??
+    (await loadResolvedShopModuleEntitlements({
+      shopId,
+      subscriptionRecord: options?.subscriptionRecord,
+    }));
+
+  const hasExplicitResponsibility = Boolean(input.operationalResponsibility);
+  const hasExplicitTrackFlags =
+    input.permissions?.canHandleHomeDelivery !== undefined ||
+    input.permissions?.canHandleStorePickup !== undefined ||
+    input.permissions?.canHandlePosSales !== undefined;
+
+  let effectiveResponsibility = input.operationalResponsibility;
+  if (!hasExplicitResponsibility && !hasExplicitTrackFlags) {
+    if (resolvedEntitlements.canUseHomeDelivery) {
+      effectiveResponsibility = EMPLOYEE_RESPONSIBILITY_MODES.HOME_DELIVERY_ONLY;
+    } else if (resolvedEntitlements.canUseStorePickup) {
+      effectiveResponsibility = EMPLOYEE_RESPONSIBILITY_MODES.STORE_PICKUP_ONLY;
+    } else if (resolvedEntitlements.canUsePos) {
+      effectiveResponsibility = EMPLOYEE_RESPONSIBILITY_MODES.POS_ONLY;
+    }
+  }
+
+  const permissions: IEmployeePermissions = mergeAndValidateEmployeePermissions(
+    EMPLOYEE_DEFAULT_PERMISSIONS,
+    {
+      ...(input.permissions ?? {}),
+      ...(effectiveResponsibility
+        ? { operationalResponsibility: effectiveResponsibility }
+        : {}),
+    }
+  );
+
+  if (
+    permissions.canHandleHomeDelivery &&
+    !resolvedEntitlements.modules[PLATFORM_MODULES.DELIVERY].entitled
+  ) {
+    throw buildModuleEntitlementError(
+      resolvedEntitlements.modules[PLATFORM_MODULES.DELIVERY]
+    );
+  }
+  if (
+    permissions.canHandleStorePickup &&
+    !resolvedEntitlements.modules[PLATFORM_MODULES.PICKUP].entitled
+  ) {
+    throw buildModuleEntitlementError(
+      resolvedEntitlements.modules[PLATFORM_MODULES.PICKUP]
+    );
+  }
+  if (
+    permissions.canHandlePosSales &&
+    !resolvedEntitlements.modules[PLATFORM_MODULES.POS].entitled
+  ) {
+    throw buildModuleEntitlementError(
+      resolvedEntitlements.modules[PLATFORM_MODULES.POS]
+    );
+  }
+
   const mobile = normalizeAndValidateIndianMobile(input.mobile);
   const whatsappNumber = input.whatsappNumber?.trim()
     ? normalizeAndValidateIndianMobile(
@@ -281,15 +352,6 @@ export async function createEmployee(
 
   const passwordHash = await hashPassword(plainPassword);
   const joiningDate = input.joiningDate?.trim() || getIstBusinessDateString();
-  const permissions: IEmployeePermissions = mergeAndValidateEmployeePermissions(
-    EMPLOYEE_DEFAULT_PERMISSIONS,
-    {
-      ...(input.permissions ?? {}),
-      ...(input.operationalResponsibility
-        ? { operationalResponsibility: input.operationalResponsibility }
-        : {}),
-    }
-  );
   const operationalResponsibility = deriveEmployeeResponsibility(permissions);
 
   return runCapacityTransaction(async (session) => {
@@ -358,6 +420,7 @@ export async function createEmployee(
           operationalResponsibility,
           canHandleHomeDelivery: permissions.canHandleHomeDelivery,
           canHandleStorePickup: permissions.canHandleStorePickup,
+          canHandlePosSales: permissions.canHandlePosSales,
         },
         session,
       });
@@ -583,7 +646,11 @@ export async function updateEmployeePermissions(
   shopId: Types.ObjectId | string,
   employeeProfileId: string,
   actorUserId: Types.ObjectId | string,
-  permissionsPatch: EmployeePermissionsPatch
+  permissionsPatch: EmployeePermissionsPatch,
+  options?: {
+    subscriptionRecord?: Pick<IShopSubscription, 'moduleEntitlements'> | null;
+    moduleEntitlements?: ResolvedShopModuleEntitlements;
+  }
 ) {
   const profile = await EmployeeProfileModel.findOne({
     _id: employeeProfileId,
@@ -602,6 +669,56 @@ export async function updateEmployeePermissions(
   );
   const operationalResponsibility =
     deriveEmployeeResponsibility(nextPermissions);
+
+  const enablingDelivery =
+    nextPermissions.canHandleHomeDelivery &&
+    (!previousPermissions.canHandleHomeDelivery ||
+      permissionsPatch.canHandleHomeDelivery === true ||
+      Boolean(permissionsPatch.operationalResponsibility));
+  const enablingPickup =
+    nextPermissions.canHandleStorePickup &&
+    (!previousPermissions.canHandleStorePickup ||
+      permissionsPatch.canHandleStorePickup === true ||
+      Boolean(permissionsPatch.operationalResponsibility));
+  const enablingPos =
+    nextPermissions.canHandlePosSales &&
+    (!previousPermissions.canHandlePosSales ||
+      permissionsPatch.canHandlePosSales === true ||
+      Boolean(permissionsPatch.operationalResponsibility));
+
+  if (enablingDelivery || enablingPickup || enablingPos) {
+    const resolvedEntitlements =
+      options?.moduleEntitlements ??
+      (await loadResolvedShopModuleEntitlements({
+        shopId,
+        subscriptionRecord: options?.subscriptionRecord,
+      }));
+
+    if (
+      enablingDelivery &&
+      !resolvedEntitlements.modules[PLATFORM_MODULES.DELIVERY].entitled
+    ) {
+      throw buildModuleEntitlementError(
+        resolvedEntitlements.modules[PLATFORM_MODULES.DELIVERY]
+      );
+    }
+    if (
+      enablingPickup &&
+      !resolvedEntitlements.modules[PLATFORM_MODULES.PICKUP].entitled
+    ) {
+      throw buildModuleEntitlementError(
+        resolvedEntitlements.modules[PLATFORM_MODULES.PICKUP]
+      );
+    }
+    if (
+      enablingPos &&
+      !resolvedEntitlements.modules[PLATFORM_MODULES.POS].entitled
+    ) {
+      throw buildModuleEntitlementError(
+        resolvedEntitlements.modules[PLATFORM_MODULES.POS]
+      );
+    }
+  }
 
   profile.permissions = nextPermissions;
   await profile.save();

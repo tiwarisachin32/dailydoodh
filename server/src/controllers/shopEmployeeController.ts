@@ -26,7 +26,11 @@ export async function handleListEmployees(
     listEmployees(req.tenantShopId!, query),
     getShopUsageSummary(req.tenantShopId!),
   ]);
-  sendSuccess(res, { ...data, usage });
+  sendSuccess(res, {
+    ...data,
+    usage,
+    moduleEntitlements: req.moduleEntitlements ?? null,
+  });
 }
 
 export async function handleCreateEmployee(
@@ -36,7 +40,11 @@ export async function handleCreateEmployee(
   const result = await createEmployee(
     req.tenantShopId!,
     req.auth!.user._id,
-    req.body
+    req.body,
+    {
+      subscriptionRecord: req.subscriptionRecord,
+      moduleEntitlements: req.moduleEntitlements,
+    }
   );
   sendSuccess(res, result, 201);
 }
@@ -46,7 +54,10 @@ export async function handleGetEmployee(
   res: Response
 ): Promise<void> {
   const result = await getEmployeeDetail(req.tenantShopId!, req.params.id);
-  sendSuccess(res, result);
+  sendSuccess(res, {
+    ...result,
+    moduleEntitlements: req.moduleEntitlements ?? null,
+  });
 }
 
 export async function handleUpdateEmployee(
@@ -83,7 +94,11 @@ export async function handleUpdateEmployeePermissions(
     req.tenantShopId!,
     req.params.id,
     req.auth!.user._id,
-    req.body
+    req.body,
+    {
+      subscriptionRecord: req.subscriptionRecord,
+      moduleEntitlements: req.moduleEntitlements,
+    }
   );
   sendSuccess(res, { employee });
 }

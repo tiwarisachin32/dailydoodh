@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, RefreshCw, Sparkles, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { ApiClientError } from '../../../services/apiClient';
 import { financeApi } from '../../../services/financeApi';
 import { routeApi } from '../../../services/routeApi';
@@ -11,11 +12,17 @@ import { formatPaiseToInr, getTodayIstIsoDate } from '../../../utils/formatters'
 
 interface BulkInvoiceGenerationModalProps {
   billingMonth: string;
+  eligibleCount?: number;
+  unbilledAmountPaise?: number;
+  blockedCount?: number;
   onClose: () => void;
 }
 
 export function BulkInvoiceGenerationModal({
   billingMonth,
+  eligibleCount,
+  unbilledAmountPaise,
+  blockedCount,
   onClose,
 }: BulkInvoiceGenerationModalProps) {
   const { t } = useTranslation(['finance', 'common']);
@@ -26,6 +33,7 @@ export function BulkInvoiceGenerationModal({
   const [employeeId, setEmployeeId] = useState('');
   const [includePreCutover, setIncludePreCutover] = useState(false);
   const [dueDate, setDueDate] = useState('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [jobResult, setJobResult] = useState<BulkBillingJobRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -143,92 +151,137 @@ export function BulkInvoiceGenerationModal({
 
           {!jobResult ? (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t('finance:invoices.bulkModal.completedMonthLabel')}
-                  </label>
-                  <input
-                    type="month"
-                    required
-                    value={month}
-                    onChange={(e) => setMonth(e.target.value)}
-                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 font-mono text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t('finance:invoices.bulkModal.dueDateLabel')}
-                  </label>
-                  <input
-                    type="date"
-                    min={getTodayIstIsoDate()}
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 font-mono text-xs"
-                  />
-                </div>
-              </div>
+              {/* Step Confirmation Preview */}
+              {(typeof eligibleCount === 'number' || typeof blockedCount === 'number') &&
+                month === billingMonth && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">
+                        {t('finance:invoices.bulkModal.previewSummaryTitle', {
+                          month,
+                        })}
+                      </span>
+                      {typeof unbilledAmountPaise === 'number' && (
+                        <span className="font-mono font-bold text-teal-800 tabular-nums">
+                          {formatPaiseToInr(unbilledAmountPaise)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-slate-600 tabular-nums">
+                      {t('finance:invoices.bulkModal.previewSummaryCounts', {
+                        eligible: eligibleCount ?? 0,
+                        blocked: blockedCount ?? 0,
+                      })}
+                    </p>
+                  </div>
+                )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t('finance:invoices.bulkModal.filterRouteLabel')}
-                  </label>
-                  <select
-                    value={routeId}
-                    onChange={(e) => setRouteId(e.target.value)}
-                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
-                  >
-                    <option value="">{t('finance:invoices.bulkModal.allRoutes')}</option>
-                    {(routesQuery.data ?? []).map((r) => (
-                      <option key={r._id} value={r._id}>
-                        {r.routeCode} · {r.routeName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {t('finance:invoices.bulkModal.filterEmployeeLabel')}
-                  </label>
-                  <select
-                    value={employeeId}
-                    onChange={(e) => setEmployeeId(e.target.value)}
-                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
-                  >
-                    <option value="">{t('finance:invoices.bulkModal.allEmployees')}</option>
-                    {(employeesQuery.data?.items ?? []).map((emp) => (
-                      <option key={emp._id} value={emp._id}>
-                        {emp.employeeCode} · {emp.fullName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t('finance:invoices.bulkModal.completedMonthLabel')}
+                </label>
                 <input
-                  type="checkbox"
-                  checked={includePreCutover}
-                  onChange={(e) => setIncludePreCutover(e.target.checked)}
-                  className="h-4 w-4 rounded accent-teal-700"
+                  type="month"
+                  required
+                  value={month}
+                  onChange={(e) => setMonth(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 font-mono text-sm"
                 />
-                <span>{t('finance:invoices.bulkModal.includePreCutover')}</span>
-              </label>
+              </div>
+
+              {/* Collapsible Advanced Filters */}
+              <div className="rounded-xl border border-slate-200 overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={showAdvancedFilters}
+                  onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                  className="flex w-full min-h-[44px] items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <span>{t('finance:invoices.bulkModal.advancedFiltersToggle')}</span>
+                  {showAdvancedFilters ? (
+                    <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                  )}
+                </button>
+
+                {showAdvancedFilters && (
+                  <div className="border-t border-slate-100 p-3.5 space-y-3 bg-slate-50/50">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        {t('finance:invoices.bulkModal.dueDateLabel')}
+                      </label>
+                      <input
+                        type="date"
+                        min={getTodayIstIsoDate()}
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                        className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          {t('finance:invoices.bulkModal.filterRouteLabel')}
+                        </label>
+                        <select
+                          value={routeId}
+                          onChange={(e) => setRouteId(e.target.value)}
+                          className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                        >
+                          <option value="">{t('finance:invoices.bulkModal.allRoutes')}</option>
+                          {(routesQuery.data ?? []).map((r) => (
+                            <option key={r._id} value={r._id}>
+                              {r.routeCode} · {r.routeName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          {t('finance:invoices.bulkModal.filterEmployeeLabel')}
+                        </label>
+                        <select
+                          value={employeeId}
+                          onChange={(e) => setEmployeeId(e.target.value)}
+                          className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
+                        >
+                          <option value="">{t('finance:invoices.bulkModal.allEmployees')}</option>
+                          {(employeesQuery.data?.items ?? []).map((emp) => (
+                            <option key={emp._id} value={emp._id}>
+                              {emp.employeeCode} · {emp.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includePreCutover}
+                        onChange={(e) => setIncludePreCutover(e.target.checked)}
+                        className="h-4 w-4 rounded accent-teal-700"
+                      />
+                      <span>{t('finance:invoices.bulkModal.includePreCutover')}</span>
+                    </label>
+                  </div>
+                )}
+              </div>
 
               <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   {t('common:actions.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={startMutation.isPending}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                 >
                   <Sparkles className="h-4 w-4" />
                   <span>
@@ -312,12 +365,25 @@ export function BulkInvoiceGenerationModal({
                           })}
                         </span>
                         {it.invoiceNumber && (
-                          <span className="text-[11px] text-teal-700">
-                            {it.invoiceNumber}
-                            {typeof it.invoiceTotalPaise === 'number'
-                              ? ` (${formatPaiseToInr(it.invoiceTotalPaise)})`
-                              : ''}
-                          </span>
+                          it.invoiceId ? (
+                            <Link
+                              to={`/shop/invoices/${it.invoiceId}`}
+                              onClick={onClose}
+                              className="text-[11px] font-semibold text-teal-700 hover:underline"
+                            >
+                              {it.invoiceNumber}
+                              {typeof it.invoiceTotalPaise === 'number'
+                                ? ` (${formatPaiseToInr(it.invoiceTotalPaise)})`
+                                : ''}
+                            </Link>
+                          ) : (
+                            <span className="text-[11px] text-teal-700">
+                              {it.invoiceNumber}
+                              {typeof it.invoiceTotalPaise === 'number'
+                                ? ` (${formatPaiseToInr(it.invoiceTotalPaise)})`
+                                : ''}
+                            </span>
+                          )
                         )}
                       </div>
                     </div>

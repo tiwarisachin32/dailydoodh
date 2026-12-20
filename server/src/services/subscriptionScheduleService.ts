@@ -234,7 +234,7 @@ export async function getCustomerMonthlyCalendar(
       : Promise.resolve([]),
   ]);
 
-  const productMap = new Map(products.map((p) => [String(p._id), p]));
+  const productMap = new Map(products.map((p) => [String(p._id), p] as const));
   const revisionsBySub = new Map<string, typeof revisions>();
   for (const r of revisions) {
     const k = String(r.subscriptionId);

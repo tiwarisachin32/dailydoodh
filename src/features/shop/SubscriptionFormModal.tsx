@@ -3,6 +3,7 @@ import { AlertTriangle, Calendar, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../hooks/useAuth';
 import { ApiClientError } from '../../services/apiClient';
 import { customerSubscriptionApi } from '../../services/customerSubscriptionApi';
 import type {
@@ -27,6 +28,10 @@ import {
   parseDecimalQuantityToBase,
   parseRupeesInputToPaise,
 } from '../../utils/formatters';
+import {
+  isHybridEntitled,
+  isModuleEntitled,
+} from '../../utils/moduleEntitlements';
 import {
   computeLiveSubscriptionEstimate,
   formatBaseQuantityForInput,
@@ -70,16 +75,23 @@ export function SubscriptionFormModal({
   onClose,
 }: SubscriptionFormModalProps) {
   const { t } = useTranslation(['shop', 'common']);
+  const { moduleEntitlements } = useAuth();
   const isEdit = Boolean(subscription);
   const queryClient = useQueryClient();
   const todayIst = getTodayIstIsoDate();
+
+  const canHomeDelivery = isModuleEntitled(moduleEntitlements, 'DELIVERY');
+  const canStorePickup = isModuleEntitled(moduleEntitlements, 'PICKUP');
+  const canHybrid = isHybridEntitled(moduleEntitlements);
 
   const selectableProducts = useMemo(() => {
     if (isEdit && subscription?.product) {
       const exists = products.some((p) => p._id === subscription.productId);
       return exists ? products : [subscription.product, ...products];
     }
-    return products.filter((p) => p.status === 'ACTIVE');
+    return products.filter(
+      (p) => p.status === 'ACTIVE' && p.availableForSubscriptions !== false
+    );
   }, [isEdit, products, subscription]);
 
   const initialProduct = useMemo(
@@ -128,8 +140,15 @@ export function SubscriptionFormModal({
         (customerPreferredShift === 'EVENING' ? 'EVENING' : 'MORNING')
     );
 
+  const defaultCreateMode: SubscriptionFulfilmentMode = canHomeDelivery
+    ? 'HOME_DELIVERY'
+    : canStorePickup
+    ? 'STORE_PICKUP'
+    : 'HOME_DELIVERY';
   const initialFulfilmentMode: SubscriptionFulfilmentMode =
-    currentRev?.fulfilmentMode ?? subscription?.fulfilmentMode ?? 'HOME_DELIVERY';
+    currentRev?.fulfilmentMode ??
+    subscription?.fulfilmentMode ??
+    defaultCreateMode;
   const [fulfilmentMode, setFulfilmentMode] =
     useState<SubscriptionFulfilmentMode>(initialFulfilmentMode);
 
@@ -901,33 +920,53 @@ export function SubscriptionFormModal({
               {(
                 [
                   {
-                    value: 'HOME_DELIVERY',
+                    value: 'HOME_DELIVERY' as const,
                     label: t('shop:subscriptions.fulfilment.modeHomeDelivery'),
+                    entitled: canHomeDelivery,
                   },
                   {
-                    value: 'STORE_PICKUP',
+                    value: 'STORE_PICKUP' as const,
                     label: t('shop:subscriptions.fulfilment.modeStorePickup'),
+                    entitled: canStorePickup,
                   },
                   {
-                    value: 'HYBRID',
+                    value: 'HYBRID' as const,
                     label: t('shop:subscriptions.fulfilment.modeHybrid'),
+                    entitled: canHybrid,
                   },
                 ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setFulfilmentMode(opt.value)}
-                  className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                    fulfilmentMode === opt.value
-                      ? 'border-teal-700 bg-teal-700 text-white'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              ).map((opt) => {
+                const isSelected = fulfilmentMode === opt.value;
+                const isDisabled = !opt.entitled && !isSelected;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => opt.entitled && setFulfilmentMode(opt.value)}
+                    className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition ${
+                      isDisabled
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                        : 'cursor-pointer'
+                    } ${
+                      isSelected
+                        ? 'border-teal-700 bg-teal-700 text-white'
+                        : opt.entitled
+                        ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                        : ''
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
+
+            {(!canHomeDelivery || !canStorePickup || !canHybrid) && (
+              <p className="text-[11px] text-slate-600">
+                {t('shop:subscriptions.fulfilment.moduleEntitlementNotice')}
+              </p>
+            )}
 
             {fulfilmentMode !== 'HOME_DELIVERY' && (
               <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950">

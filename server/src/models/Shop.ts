@@ -1,15 +1,18 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
   BILLING_CYCLES,
+  CUSTOMER_REQUEST_APPROVAL_MODES,
   DEFAULT_CURRENCY,
   DEFAULT_EXPENSE_PREFIX,
   DEFAULT_INVOICE_DUE_DAYS,
   DEFAULT_INVOICE_PREFIX,
   DEFAULT_PAYMENT_RECEIPT_PREFIX,
+  DEFAULT_POS_RECEIPT_PREFIX,
   DEFAULT_TIMEZONE,
   PAYMENT_ALLOCATION_STRATEGIES,
   SHOP_STATUS,
   type BillingCycle,
+  type CustomerRequestApprovalMode,
   type PaymentAllocationStrategy,
   type ShopStatus,
 } from '../constants/domain.ts';
@@ -78,11 +81,23 @@ export interface IShop extends Document {
   invoiceFooterNote?: string | null;
   documentBranding?: IShopDocumentBranding;
   storePickupSettings?: IShopStorePickupSettings;
+  posSettings?: IShopPosSettings;
+  customerRequestPolicy?: IShopCustomerRequestPolicy;
   onboarding?: IShopOnboardingState;
   status: ShopStatus;
   activatedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface IShopPosSettings {
+  enabled: boolean;
+  allowDiscounts: boolean;
+  maxDiscountPercent: number;
+  allowRegisteredCustomerAssociation: boolean;
+  allowWalkInCredit: boolean;
+  defaultReceiptPrefix: string;
+  posNotes?: string | null;
 }
 
 export interface IShopStorePickupSettings {
@@ -92,6 +107,32 @@ export interface IShopStorePickupSettings {
   morningPickupWindow?: string | null;
   eveningPickupWindow?: string | null;
   pickupInstructions?: string | null;
+}
+
+export interface IShopShiftCutoffRule {
+  daysBefore: number;
+  timeHhMm: string; // HH:MM in Asia/Kolkata (24-hour)
+}
+
+export interface IShopCustomerRequestPolicy {
+  policyEnabled: boolean;
+  approvalModes: {
+    SKIP_DELIVERY: CustomerRequestApprovalMode;
+    TEMP_QTY_DECREASE: CustomerRequestApprovalMode;
+    TEMP_QTY_INCREASE: CustomerRequestApprovalMode;
+    EXTRA_MILK: CustomerRequestApprovalMode;
+    VACATION: CustomerRequestApprovalMode;
+    VACATION_RESUME: CustomerRequestApprovalMode;
+    SUBSCRIPTION_CHANGE: CustomerRequestApprovalMode;
+    FULFILMENT_CHANGE: CustomerRequestApprovalMode;
+  };
+  morningCutoff: IShopShiftCutoffRule;
+  eveningCutoff: IShopShiftCutoffRule;
+  applyToPickupSchedules: boolean;
+  allowOwnerLateApproval: boolean;
+  activatedAt?: Date | null;
+  updatedAt?: Date | null;
+  updatedBy?: Types.ObjectId | null;
 }
 
 export interface IShopOnboardingState {
@@ -407,6 +448,116 @@ const shopSchema = new Schema<IShop>(
             maxlength: 300,
             default: null,
           },
+        },
+        { _id: false }
+      ),
+      required: false,
+      default: undefined,
+    },
+    posSettings: {
+      type: new Schema<IShopPosSettings>(
+        {
+          enabled: { type: Boolean, default: false },
+          allowDiscounts: { type: Boolean, default: false },
+          maxDiscountPercent: { type: Number, min: 0, max: 100, default: 0 },
+          allowRegisteredCustomerAssociation: { type: Boolean, default: true },
+          allowWalkInCredit: { type: Boolean, default: false },
+          defaultReceiptPrefix: {
+            type: String,
+            trim: true,
+            uppercase: true,
+            maxlength: 12,
+            default: DEFAULT_POS_RECEIPT_PREFIX,
+          },
+          posNotes: {
+            type: String,
+            trim: true,
+            maxlength: 300,
+            default: null,
+          },
+        },
+        { _id: false }
+      ),
+      required: false,
+      default: undefined,
+    },
+    customerRequestPolicy: {
+      type: new Schema<IShopCustomerRequestPolicy>(
+        {
+          policyEnabled: { type: Boolean, default: false },
+          approvalModes: {
+            type: new Schema(
+              {
+                SKIP_DELIVERY: {
+                  type: String,
+                  enum: Object.values(CUSTOMER_REQUEST_APPROVAL_MODES),
+                  default: CUSTOMER_REQUEST_APPROVAL_MODES.AUTO_BEFORE_CUTOFF,
+                },
+                TEMP_QTY_DECREASE: {
+                  type: String,
+                  enum: Object.values(CUSTOMER_REQUEST_APPROVAL_MODES),
+                  default: CUSTOMER_REQUEST_APPROVAL_MODES.AUTO_BEFORE_CUTOFF,
+                },
+                TEMP_QTY_INCREASE: {
+                  type: String,
+                  enum: Object.values(CUSTOMER_REQUEST_APPROVAL_MODES),
+                  default: CUSTOMER_REQUEST_APPROVAL_MODES.MANUAL,
+                },
+                EXTRA_MILK: {
+                  type: String,
+                  enum: Object.values(CUSTOMER_REQUEST_APPROVAL_MODES),
+                  default: CUSTOMER_REQUEST_APPROVAL_MODES.MANUAL,
+                },
+                VACATION: {
+                  type: String,
+                  enum: Object.values(CUSTOMER_REQUEST_APPROVAL_MODES),
+                  default: CUSTOMER_REQUEST_APPROVAL_MODES.AUTO_BEFORE_CUTOFF,
+                },
+                VACATION_RESUME: {
+                  type: String,
+                  enum: Object.values(CUSTOMER_REQUEST_APPROVAL_MODES),
+                  default: CUSTOMER_REQUEST_APPROVAL_MODES.MANUAL,
+                },
+                SUBSCRIPTION_CHANGE: {
+                  type: String,
+                  enum: Object.values(CUSTOMER_REQUEST_APPROVAL_MODES),
+                  default: CUSTOMER_REQUEST_APPROVAL_MODES.MANUAL,
+                },
+                FULFILMENT_CHANGE: {
+                  type: String,
+                  enum: Object.values(CUSTOMER_REQUEST_APPROVAL_MODES),
+                  default: CUSTOMER_REQUEST_APPROVAL_MODES.MANUAL,
+                },
+              },
+              { _id: false }
+            ),
+            default: () => ({}),
+          },
+          morningCutoff: {
+            type: new Schema<IShopShiftCutoffRule>(
+              {
+                daysBefore: { type: Number, min: 0, max: 7, default: 1 },
+                timeHhMm: { type: String, trim: true, maxlength: 5, default: '20:00' },
+              },
+              { _id: false }
+            ),
+            default: () => ({ daysBefore: 1, timeHhMm: '20:00' }),
+          },
+          eveningCutoff: {
+            type: new Schema<IShopShiftCutoffRule>(
+              {
+                daysBefore: { type: Number, min: 0, max: 7, default: 0 },
+                timeHhMm: { type: String, trim: true, maxlength: 5, default: '12:00' },
+              },
+              { _id: false }
+            ),
+            default: () => ({ daysBefore: 0, timeHhMm: '12:00' }),
+          },
+          applyToPickupSchedules: { type: Boolean, default: true },
+          allowOwnerLateApproval: { type: Boolean, default: true },
+          activatedAt: { type: Date, default: null },
+          updatedAt: { type: Date, default: null },
+          updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
         },
         { _id: false }
       ),

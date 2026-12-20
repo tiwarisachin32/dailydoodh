@@ -1,12 +1,16 @@
 import type { Request, Response } from 'express';
+import { env } from '../config/env.ts';
 import {
+  CUSTOMER_MILK_REQUEST_STATUS,
   CUSTOMER_STATUS,
   CUSTOMER_SUBSCRIPTION_STATUS,
   EMPLOYEE_PROFILE_STATUS,
+  PLATFORM_MODULES,
   PRODUCT_STATUS,
   ROUTE_STATUS,
 } from '../constants/domain.ts';
 import { CustomerModel } from '../models/Customer.ts';
+import { CustomerMilkRequestModel } from '../models/CustomerMilkRequest.ts';
 import { CustomerSubscriptionModel } from '../models/CustomerSubscription.ts';
 import { DeliveryRouteModel } from '../models/DeliveryRoute.ts';
 import { EmployeeProfileModel } from '../models/EmployeeProfile.ts';
@@ -20,8 +24,10 @@ import { getShopUsageSummary } from '../services/entitlementService.ts';
 import { getFinanceDashboard } from '../services/financeReportService.ts';
 import {
   getShopSubscriptionBundle,
+  quoteShopSubscription,
   submitShopSubscriptionPayment,
 } from '../services/saasSubscriptionService.ts';
+import type { PlatformModule } from '../constants/domain.ts';
 import { getShopPhase5DashboardData } from '../services/operationsCalendarService.ts';
 import {
   getShopOnboardingState,
@@ -33,6 +39,13 @@ import { getIstBusinessDateString } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
 import { sendSuccess } from '../utils/response.ts';
 import { isValidIndianMobile, normalizeMobile } from '../utils/sanitize.ts';
+import { normalizeEmployeePermissions } from '../utils/permissions.ts';
+import {
+  assertShopModuleEntitlement,
+  loadResolvedShopModuleEntitlements,
+  resolveShopModuleEntitlements,
+} from '../services/moduleEntitlementService.ts';
+import { normalizeShopPosSettings } from '../services/posFoundationService.ts';
 import { validateUpiId } from '../services/upiQrService.ts';
 
 export async function getShopProfile(
@@ -44,9 +57,19 @@ export async function getShopProfile(
     throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop record not found.');
   }
 
+  const moduleEntitlements =
+    req.moduleEntitlements ??
+    (await loadResolvedShopModuleEntitlements({
+      shopId: req.tenantShopId!,
+      subscriptionRecord: req.subscriptionRecord,
+      subscriptionState: req.subscriptionState,
+      shop,
+    }));
+
   sendSuccess(res, {
     shop,
     owner: req.auth!.user.toJSON(),
+    moduleEntitlements,
   });
 }
 
@@ -117,6 +140,77 @@ export async function updateShopProfile(
     updates.upiId = check.normalized;
   }
 
+  if (
+    updates.storePickupSettings &&
+    typeof updates.storePickupSettings === 'object' &&
+    !Array.isArray(updates.storePickupSettings)
+  ) {
+    const incomingPickup = updates.storePickupSettings as Record<
+      string,
+      unknown
+    >;
+    if (incomingPickup.enabled === true) {
+      await assertShopModuleEntitlement({
+        shopId: req.tenantShopId!,
+        module: PLATFORM_MODULES.PICKUP,
+        subscriptionRecord: req.subscriptionRecord,
+        subscriptionState: req.subscriptionState,
+        shop,
+      });
+    }
+  }
+
+  if (
+    updates.posSettings &&
+    typeof updates.posSettings === 'object' &&
+    !Array.isArray(updates.posSettings)
+  ) {
+    const incomingPos = updates.posSettings as Record<string, unknown>;
+    if (incomingPos.enabled === true) {
+      await assertShopModuleEntitlement({
+        shopId: req.tenantShopId!,
+        module: PLATFORM_MODULES.POS,
+        subscriptionRecord: req.subscriptionRecord,
+        subscriptionState: req.subscriptionState,
+        shop,
+      });
+    }
+    const currentPos = normalizeShopPosSettings(shop.posSettings);
+    updates.posSettings = normalizeShopPosSettings({
+      ...currentPos,
+      ...(typeof incomingPos.enabled === 'boolean'
+        ? { enabled: incomingPos.enabled }
+        : {}),
+      ...(typeof incomingPos.allowDiscounts === 'boolean'
+        ? { allowDiscounts: incomingPos.allowDiscounts }
+        : {}),
+      ...(typeof incomingPos.maxDiscountPercent === 'number'
+        ? { maxDiscountPercent: incomingPos.maxDiscountPercent }
+        : {}),
+      ...(typeof incomingPos.allowRegisteredCustomerAssociation === 'boolean'
+        ? {
+            allowRegisteredCustomerAssociation:
+              incomingPos.allowRegisteredCustomerAssociation,
+          }
+        : {}),
+      ...(typeof incomingPos.allowWalkInCredit === 'boolean'
+        ? { allowWalkInCredit: incomingPos.allowWalkInCredit }
+        : {}),
+      ...(typeof incomingPos.defaultReceiptPrefix === 'string'
+        ? { defaultReceiptPrefix: incomingPos.defaultReceiptPrefix }
+        : {}),
+      ...(incomingPos.posNotes !== undefined
+        ? {
+            posNotes:
+              typeof incomingPos.posNotes === 'string' &&
+              incomingPos.posNotes.trim()
+                ? incomingPos.posNotes.trim()
+                : null,
+          }
+        : {}),
+    });
+  }
+
   Object.assign(shop, updates);
   await shop.save();
 
@@ -129,7 +223,13 @@ export async function updateShopProfile(
     metadata: { updatedFields: Object.keys(updates) },
   });
 
-  sendSuccess(res, { shop: shop.toJSON() });
+  const moduleEntitlements = resolveShopModuleEntitlements({
+    shop,
+    subscription: req.subscriptionRecord,
+    subscriptionState: req.subscriptionState,
+  });
+
+  sendSuccess(res, { shop: shop.toJSON(), moduleEntitlements });
 }
 
 export async function getShopSubscription(
@@ -151,17 +251,41 @@ export async function getShopSubscription(
   sendSuccess(res, bundle);
 }
 
+export async function quoteShopSubscriptionHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const body = req.body as {
+    planId?: string;
+    selectedModules?: PlatformModule[];
+    billingMonths?: number;
+  };
+
+  const result = await quoteShopSubscription({
+    shopId: req.tenantShopId!,
+    planId: body.planId,
+    selectedModules: body.selectedModules,
+    billingMonths: body.billingMonths ?? 1,
+  });
+
+  sendSuccess(res, result);
+}
+
 export async function submitShopSubscriptionPaymentHandler(
   req: Request,
   res: Response
 ): Promise<void> {
   const body = req.body as {
     planId?: string;
+    selectedModules?: PlatformModule[];
     billingMonths: number;
     utrReference: string;
     paidDate?: string;
     notes?: string;
     idempotencyKey?: string;
+    quotationToken?: string;
+    expectedPricingVersion?: number;
+    expectedTotalPaise?: number;
   };
 
   const result = await submitShopSubscriptionPayment({
@@ -170,11 +294,15 @@ export async function submitShopSubscriptionPaymentHandler(
     actorUserId: req.auth!.user._id,
     effectiveStatus: req.subscriptionState?.effectiveStatus,
     planId: body.planId,
+    selectedModules: body.selectedModules,
     billingMonths: body.billingMonths,
     utrReference: body.utrReference,
     paidDate: body.paidDate,
     notes: body.notes,
     idempotencyKey: body.idempotencyKey,
+    quotationToken: body.quotationToken,
+    expectedPricingVersion: body.expectedPricingVersion,
+    expectedTotalPaise: body.expectedTotalPaise,
   });
 
   sendSuccess(res, result, result.idempotentReplay ? 200 : 201);
@@ -199,6 +327,7 @@ export async function getShopDashboard(
     todayForecast,
     todayDeliverySummary,
     phase6FinanceSummary,
+    pendingCustomerRequestsCount,
   ] = await Promise.all([
     req.auth?.shop
       ? Promise.resolve(
@@ -214,7 +343,7 @@ export async function getShopDashboard(
     CustomerModel.find({ shopId })
       .select('_id status assignedEmployeeId')
       .lean(),
-    EmployeeProfileModel.find({ shopId }).select('status').lean(),
+    EmployeeProfileModel.find({ shopId }).select('status permissions').lean(),
     DeliveryRouteModel.countDocuments({
       shopId,
       status: ROUTE_STATUS.ACTIVE,
@@ -226,6 +355,12 @@ export async function getShopDashboard(
     getDailyRequirementsForecast(shopId, todayIst, { includePricing: false }),
     getShopDeliverySummary({ shopId, date: todayIst, shift: 'ALL' }),
     getFinanceDashboard(shopId, todayIst.slice(0, 7)),
+    env.enableCustomerPortal
+      ? CustomerMilkRequestModel.countDocuments({
+          shopId,
+          status: CUSTOMER_MILK_REQUEST_STATUS.PENDING,
+        })
+      : Promise.resolve(0),
   ]);
 
   if (!shop) {
@@ -254,9 +389,13 @@ export async function getShopDashboard(
 
   let activeEmployeeProfiles = 0;
   let inactiveEmployeeProfiles = 0;
+  let posEnabledEmployeesCount = 0;
   for (const emp of employeeRows) {
     if (emp.status === EMPLOYEE_PROFILE_STATUS.ACTIVE) {
       activeEmployeeProfiles += 1;
+      if (normalizeEmployeePermissions(emp.permissions).canHandlePosSales) {
+        posEnabledEmployeesCount += 1;
+      }
     } else if (emp.status === EMPLOYEE_PROFILE_STATUS.INACTIVE) {
       inactiveEmployeeProfiles += 1;
     }
@@ -299,10 +438,20 @@ export async function getShopDashboard(
   const totalEmployees = activeEmployees + inactiveEmployeeProfiles;
   const totalRegisteredCustomers = countedCustomers + inactiveCustomers;
 
+  const moduleEntitlements = resolveShopModuleEntitlements({
+    shop: shop as {
+      storePickupSettings?: { enabled?: boolean | null } | null;
+      posSettings?: { enabled?: boolean | null } | null;
+    },
+    subscription: subscription ?? req.subscriptionRecord,
+    subscriptionState: req.subscriptionState,
+  });
+
   sendSuccess(res, {
     shop,
     subscription,
     subscriptionState: req.subscriptionState,
+    moduleEntitlements,
     usage: {
       ...usage,
       activeEmployees,
@@ -335,10 +484,12 @@ export async function getShopDashboard(
     },
     phase4Summary: {
       todayDate: todayIst,
-      pickupEnabled: Boolean(
-        (shop as { storePickupSettings?: { enabled?: boolean } }).storePickupSettings
-          ?.enabled
-      ),
+      pickupEnabled:
+        moduleEntitlements.canUseStorePickup &&
+        Boolean(
+          (shop as { storePickupSettings?: { enabled?: boolean } })
+            .storePickupSettings?.enabled
+        ),
       hasPickupActivity:
         todayDeliverySummary.pickup.stops.total > 0 ||
         todayDeliverySummary.pickup.items.total > 0,
@@ -361,6 +512,20 @@ export async function getShopDashboard(
     },
     phase5Summary,
     phase6FinanceSummary,
+    posSummary: {
+      featureEnabled: env.enablePosSales,
+      shopPosEnabled: Boolean(
+        (shop as { posSettings?: { enabled?: boolean } }).posSettings?.enabled
+      ),
+      entitled: moduleEntitlements.canUsePos,
+      entitlementStatus: moduleEntitlements.modules.POS.entitlementStatus,
+      blockingLayer: moduleEntitlements.modules.POS.blockingLayer,
+      blockingReason: moduleEntitlements.modules.POS.blockingReason,
+      posEnabled: moduleEntitlements.modules.POS.operationalEnabled,
+      posStaffCount: posEnabledEmployeesCount,
+      foundationOnly: true,
+    },
+    pendingCustomerRequestsCount,
     operationalAlerts,
     supportContact: {
       email: settings?.supportEmail ?? '',

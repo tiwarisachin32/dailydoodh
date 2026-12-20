@@ -12,7 +12,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit",
+    "lint": "npm run typecheck",
+    "typecheck:frontend": "tsc -p tsconfig.frontend.json --noEmit",
+    "typecheck:backend": "tsc -p tsconfig.backend.json --noEmit",
+    "typecheck": "npm run typecheck:frontend && npm run typecheck:backend",
     "init:admin": "tsx server/src/scripts/initSuperAdmin.ts",
     "verify:db": "tsx server/src/scripts/verifyMongoFoundation.ts",
     "test": "vitest run",
@@ -66,7 +69,7 @@
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
+    "typescript": "5.9.3",
     "vite-plugin-pwa": "^2.0.0"
   }
 }

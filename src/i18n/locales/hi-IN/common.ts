@@ -49,6 +49,7 @@ const commonHi = {
     loading: 'लोड हो रहा है...',
     search: 'खोजें',
     clear: 'साफ़ करें',
+    clearSearch: 'खोज साफ़ करें',
     apply: 'लागू करें',
     reset: 'रीसेट करें',
     delete: 'हटाएं',

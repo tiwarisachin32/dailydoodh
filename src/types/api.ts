@@ -1,6 +1,15 @@
 export type SupportedLocale = 'en-IN' | 'hi-IN' | 'te-IN';
-export type UserRole = 'SUPER_ADMIN' | 'SHOP_OWNER' | 'DELIVERY_EMPLOYEE';
+export type UserRole =
+  | 'SUPER_ADMIN'
+  | 'SHOP_OWNER'
+  | 'DELIVERY_EMPLOYEE'
+  | 'CUSTOMER';
 export type UserStatus = 'ACTIVE' | 'INACTIVE';
+export type CustomerPortalAccessStatus =
+  | 'NOT_ENABLED'
+  | 'ACTIVATION_PENDING'
+  | 'ACTIVE'
+  | 'SUSPENDED';
 export type ShopStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
 export type SubscriptionStatus =
   | 'TRIAL'
@@ -16,12 +25,532 @@ export interface AuthUser {
   mobile: string;
   role: UserRole;
   shopId: string | null;
+  customerId?: string;
+  customerCode?: string;
+  portalAccessStatus?: CustomerPortalAccessStatus;
   status: UserStatus;
   preferredLocale?: SupportedLocale;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CustomerPortalAccessSummary {
+  customerId: string;
+  customerCode: string;
+  customerStatus: string;
+  mobile: string;
+  shopCode: string;
+  shopName: string;
+  portalFeatureEnabled: boolean;
+  portalEligibleByModule: boolean;
+  portalAccessStatus: CustomerPortalAccessStatus;
+  mustChangePassword: boolean;
+  enabledAt: string | null;
+  activatedAt: string | null;
+  lastLoginAt: string | null;
+  suspendedAt: string | null;
+  suspendedReason: string | null;
+}
+
+export interface CustomerPortalProfileResponse {
+  customer: {
+    _id: string;
+    customerCode: string;
+    fullName: string;
+    mobile: string;
+    whatsappNumber: string | null;
+    email: string | null;
+    addressLine1: string;
+    addressLine2: string | null;
+    flatNumber: string | null;
+    buildingName: string | null;
+    locality: string | null;
+    landmark: string | null;
+    city: string;
+    state: string;
+    postalCode: string | null;
+    preferredShift: DeliveryShift;
+    customerSince: string;
+    status: CustomerStatus;
+    portalAccessStatus: CustomerPortalAccessStatus;
+    portalActivatedAt: string | null;
+    portalLastLoginAt: string | null;
+    preferredLocale: SupportedLocale;
+  };
+  shop: {
+    _id: string;
+    shopCode: string;
+    shopName: string;
+    mobile: string;
+    whatsappNumber: string | null;
+    email: string;
+    address: string;
+    locality: string | null;
+    city: string;
+    state: string;
+    postalCode: string;
+    businessOpeningTime: string | null;
+    businessClosingTime: string | null;
+    status: ShopStatus;
+  };
+  subscriptionState: {
+    effectiveStatus: SubscriptionStatus;
+    isReadOnly: boolean;
+  };
+  permissions: {
+    canModifyOrders: boolean;
+    canSubmitPayments: boolean;
+    readOnlyHistoricalAccess: boolean;
+  };
+}
+
+export type CustomerCalendarDisplayStatus =
+  | 'DELIVERED'
+  | 'COLLECTED'
+  | 'PARTIALLY_FULFILLED'
+  | 'PENDING'
+  | 'SKIPPED'
+  | 'CANCELLED'
+  | 'VACATION'
+  | 'HOLIDAY'
+  | 'PLANNED_EXTRA'
+  | 'SCHEDULED'
+  | 'UNSCHEDULED';
+
+export interface CustomerPortalCalendarLine {
+  id: string;
+  date: string;
+  recordKind: 'ACTUAL' | 'PROJECTED';
+  sourceType: 'RECURRING_SUBSCRIPTION' | 'EXTRA_ORDER' | 'EXTRA_REQUIREMENT';
+  subscriptionCode: string | null;
+  productId: string;
+  productName: string;
+  baseUnit: ProductBaseUnit;
+  displayUnit: ProductDisplayUnit;
+  deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode: 'HOME_DELIVERY' | 'STORE_PICKUP';
+  status: CustomerCalendarDisplayStatus;
+  rawStatus: string;
+  scheduledQuantityBase: number;
+  actualQuantityBase: number;
+  extraQuantityBase: number;
+  isQuantityOverride: boolean;
+  isPlannedExtra: boolean;
+  pricePaise: number | null;
+  pricingQuantityBase: number | null;
+  rateStatus: 'RESOLVED' | 'RATE_UNAVAILABLE';
+  amountPaise: number | null;
+  isActualAmount: boolean;
+}
+
+export interface CustomerPortalCalendarDay {
+  date: string;
+  weekday: string;
+  isToday: boolean;
+  isPast: boolean;
+  isFuture: boolean;
+  hasActualRecords: boolean;
+  hasProjectedRecords: boolean;
+  dayStatus: CustomerCalendarDisplayStatus;
+  lines: CustomerPortalCalendarLine[];
+}
+
+export interface CustomerPortalFulfilledProductSummary {
+  productId: string;
+  productName: string;
+  baseUnit: ProductBaseUnit;
+  displayUnit: ProductDisplayUnit;
+  deliveredQuantityBase: number;
+  collectedQuantityBase: number;
+  extraQuantityBase: number;
+  totalFulfilledQuantityBase: number;
+  fulfilledLinesCount: number;
+  actualChargesPaise: number;
+  missingRateCount: number;
+}
+
+export interface CustomerPortalUnitBreakdown {
+  baseUnit: ProductBaseUnit;
+  totalFulfilledQuantityBase: number;
+  projectedRemainingQuantityBase: number;
+}
+
+export interface CustomerPortalCalendarSummary {
+  fulfilledByProduct: CustomerPortalFulfilledProductSummary[];
+  breakdownByUnit: CustomerPortalUnitBreakdown[];
+  actualChargesPaise: number;
+  projectedEstimatedPaise: number;
+  deliveredDaysCount: number;
+  collectedDaysCount: number;
+  partiallyFulfilledDaysCount: number;
+  pendingDaysCount: number;
+  scheduledUpcomingDaysCount: number;
+  skippedOrCancelledDaysCount: number;
+  holidayOrVacationDaysCount: number;
+  hasMissingRates: boolean;
+  chargesLabel: 'PROVISIONAL_ACTUAL_NOT_FINAL_INVOICE';
+}
+
+export interface CustomerPortalSubscriptionSummary {
+  _id: string;
+  subscriptionCode: string;
+  productId: string;
+  productName: string;
+  productCategory: string;
+  baseUnit: ProductBaseUnit;
+  displayUnit: ProductDisplayUnit;
+  quantityBase: number;
+  deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode: 'HOME_DELIVERY' | 'STORE_PICKUP' | 'HYBRID';
+  hybridFulfilmentSchedule: {
+    defaultMode: 'HOME_DELIVERY' | 'STORE_PICKUP';
+    shiftDefaults?: Partial<
+      Record<SubscriptionDeliveryShift, 'HOME_DELIVERY' | 'STORE_PICKUP'>
+    >;
+    weekdayModes?: Partial<Record<string, 'HOME_DELIVERY' | 'STORE_PICKUP'>>;
+  } | null;
+  frequency: SubscriptionFrequency;
+  selectedWeekdays: WeekdayName[];
+  intervalDays: number | null;
+  recurrenceAnchorDate: string | null;
+  pricingMode: SubscriptionPricingMode;
+  effectivePricePaise: number | null;
+  effectivePricingQuantityBase: number | null;
+  effectivePriceFromDate: string | null;
+  rateStatus: 'RESOLVED' | 'RATE_UNAVAILABLE';
+  status: CustomerSubscriptionStatus;
+  effectiveFromDate: string | null;
+  effectiveToDateExclusive: string | null;
+}
+
+export interface CustomerPortalSafeHeader {
+  _id: string;
+  customerCode: string;
+  fullName: string;
+  preferredShift: DeliveryShift;
+  customerSince: string;
+  status: CustomerStatus;
+  portalAccessStatus: CustomerPortalAccessStatus;
+}
+
+export interface CustomerPortalDashboardResponse {
+  customer: CustomerPortalSafeHeader;
+  shop: CustomerPortalProfileResponse['shop'];
+  today: {
+    date: string;
+    weekday: string;
+    dayStatus: CustomerCalendarDisplayStatus;
+    lines: CustomerPortalCalendarLine[];
+  };
+  nextScheduledOccurrence: {
+    date: string;
+    weekday: string;
+    lines: CustomerPortalCalendarLine[];
+  } | null;
+  currentMonth: {
+    month: string;
+    summary: CustomerPortalCalendarSummary;
+  };
+  activeSubscriptions: CustomerPortalSubscriptionSummary[];
+  subscriptionCounts: {
+    active: number;
+    paused: number;
+    stopped: number;
+    total: number;
+  };
+  subscriptionState: CustomerPortalProfileResponse['subscriptionState'];
+  permissions: CustomerPortalProfileResponse['permissions'];
+}
+
+export interface CustomerPortalSubscriptionsResponse {
+  customer: CustomerPortalSafeHeader;
+  shop: {
+    _id: string;
+    shopCode: string;
+    shopName: string;
+  };
+  asOfDate: string;
+  subscriptions: CustomerPortalSubscriptionSummary[];
+  counts: {
+    active: number;
+    paused: number;
+    stopped: number;
+    total: number;
+  };
+  subscriptionState: CustomerPortalProfileResponse['subscriptionState'];
+  permissions: CustomerPortalProfileResponse['permissions'];
+}
+
+export interface CustomerPortalCalendarResponse {
+  customer: CustomerPortalSafeHeader;
+  shop: {
+    _id: string;
+    shopCode: string;
+    shopName: string;
+  };
+  month: string;
+  daysInMonth: number;
+  todayIst: string;
+  minMonth: string;
+  maxMonth: string;
+  days: CustomerPortalCalendarDay[];
+  summary: CustomerPortalCalendarSummary;
+  subscriptionState: CustomerPortalProfileResponse['subscriptionState'];
+  permissions: CustomerPortalProfileResponse['permissions'];
+}
+
+export type CustomerMilkRequestType =
+  | 'SKIP_DELIVERY'
+  | 'QUANTITY_OVERRIDE'
+  | 'EXTRA_MILK'
+  | 'VACATION'
+  | 'VACATION_RESUME'
+  | 'SUBSCRIPTION_CHANGE';
+
+export type CustomerMilkRequestStatus =
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'APPLIED';
+
+export interface CustomerRequestedSubscriptionChanges {
+  quantityBase?: number | null;
+  deliveryShift?: SubscriptionDeliveryShift | null;
+  frequency?: SubscriptionFrequency | null;
+  selectedWeekdays?: WeekdayName[];
+  intervalDays?: number | null;
+  status?: CustomerSubscriptionStatus | null;
+}
+
+export interface CustomerMilkRequestDto {
+  _id: string;
+  requestCode: string;
+  requestType: CustomerMilkRequestType;
+  status: CustomerMilkRequestStatus;
+  customerSubscriptionId: string | null;
+  productId: string | null;
+  productName: string | null;
+  baseUnit: ProductBaseUnit | null;
+  displayUnit: ProductDisplayUnit | null;
+  targetExceptionId: string | null;
+  startDate: string;
+  endDateInclusive: string;
+  applicableShift: 'ALL_SHIFTS' | 'MORNING' | 'EVENING';
+  currentQuantityBase: number | null;
+  requestedQuantityBase: number | null;
+  extraQuantityBase: number | null;
+  requestedSubscriptionChanges: CustomerRequestedSubscriptionChanges | null;
+  estimatedUnitPricePaise: number | null;
+  estimatedPricingQuantityBase: number | null;
+  estimatedAmountPaise: number | null;
+  estimatedDeltaAmountPaise: number | null;
+  reason: string | null;
+  rejectionReason: string | null;
+  approvalSource?: CustomerRequestApprovalSource | null;
+  policyRuleKey?: CustomerRequestPolicyRuleKey | null;
+  cutoffDeadlineAt?: string | null;
+  isLateRequest?: boolean;
+  ownerOverrideLate?: boolean;
+  appliedEntityType?: 'CustomerDeliveryException' | 'CustomerSubscription' | null;
+  applicationError?: string | null;
+  submittedAt: string;
+  cancelledAt: string | null;
+  reviewedAt: string | null;
+  appliedAt: string | null;
+}
+
+export type CustomerRequestApprovalMode = 'AUTO_BEFORE_CUTOFF' | 'MANUAL';
+export type CustomerRequestApprovalSource = 'MANUAL' | 'AUTO_POLICY';
+export type CustomerRequestPolicyRuleKey =
+  | 'SKIP_DELIVERY'
+  | 'TEMP_QTY_DECREASE'
+  | 'TEMP_QTY_INCREASE'
+  | 'EXTRA_MILK'
+  | 'VACATION'
+  | 'VACATION_RESUME'
+  | 'SUBSCRIPTION_CHANGE'
+  | 'FULFILMENT_CHANGE';
+
+export interface ShopShiftCutoffRule {
+  daysBefore: number;
+  timeHhMm: string;
+}
+
+export interface ShopCustomerRequestPolicy {
+  policyEnabled: boolean;
+  approvalModes: Record<CustomerRequestPolicyRuleKey, CustomerRequestApprovalMode>;
+  morningCutoff: ShopShiftCutoffRule;
+  eveningCutoff: ShopShiftCutoffRule;
+  applyToPickupSchedules: boolean;
+  allowOwnerLateApproval: boolean;
+  activatedAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface UpdateShopCustomerRequestPolicyPayload {
+  policyEnabled: boolean;
+  approvalModes: Record<CustomerRequestPolicyRuleKey, CustomerRequestApprovalMode>;
+  morningCutoff: ShopShiftCutoffRule;
+  eveningCutoff: ShopShiftCutoffRule;
+  applyToPickupSchedules: boolean;
+  allowOwnerLateApproval: boolean;
+}
+
+export interface ShopCustomerRequestItem extends CustomerMilkRequestDto {
+  customerId: string;
+  customerName: string;
+  customerCode: string;
+  customerMobile: string;
+  customerStatus: string;
+  appliedEntityId: string | null;
+  applicationAttempts: number;
+}
+
+export interface ShopCustomerRequestsListResponse {
+  items: ShopCustomerRequestItem[];
+  counts: {
+    pending: number;
+    approved: number;
+    rejected: number;
+    cancelled: number;
+    applied: number;
+    total: number;
+  };
+  policy: ShopCustomerRequestPolicy;
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface ShopCustomerRequestPolicyResponse {
+  policy: ShopCustomerRequestPolicy;
+  recommendedDefaults: {
+    approvalModes: Record<CustomerRequestPolicyRuleKey, CustomerRequestApprovalMode>;
+    morningCutoff: ShopShiftCutoffRule;
+    eveningCutoff: ShopShiftCutoffRule;
+    applyToPickupSchedules: boolean;
+    allowOwnerLateApproval: boolean;
+  };
+}
+
+export interface CustomerMilkRequestListResponse {
+  requests: CustomerMilkRequestDto[];
+  counts: {
+    pending: number;
+    approved: number;
+    rejected: number;
+    cancelled: number;
+    applied: number;
+    total: number;
+  };
+  canSubmitRequests: boolean;
+  subscriptionState: {
+    effectiveStatus: string;
+    isReadOnly: boolean;
+  };
+}
+
+export interface CustomerMilkRequestSubscriptionOption {
+  _id: string;
+  subscriptionCode: string;
+  productId: string;
+  productName: string;
+  baseUnit: ProductBaseUnit;
+  displayUnit: ProductDisplayUnit;
+  minimumQuantityBase: number;
+  quantityStepBase: number;
+  quantityBase: number;
+  deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode: 'HOME_DELIVERY' | 'STORE_PICKUP' | 'HYBRID';
+  frequency: SubscriptionFrequency;
+  selectedWeekdays: WeekdayName[];
+  intervalDays: number | null;
+  status: CustomerSubscriptionStatus;
+  effectivePricePaise: number | null;
+  effectivePricingQuantityBase: number | null;
+}
+
+export interface CustomerMilkRequestExtraProductOption {
+  _id: string;
+  name: string;
+  category: ProductCategory;
+  baseUnit: ProductBaseUnit;
+  displayUnit: ProductDisplayUnit;
+  minimumQuantityBase: number;
+  quantityStepBase: number;
+  effectivePricePaise: number | null;
+  effectivePricingQuantityBase: number | null;
+}
+
+export interface CustomerMilkRequestActiveVacation {
+  _id: string;
+  startDate: string;
+  endDateInclusive: string;
+  applicableShift: 'ALL_SHIFTS' | 'MORNING' | 'EVENING';
+}
+
+export interface CustomerMilkRequestOptionsResponse {
+  todayIst: string;
+  maxDateIst: string;
+  canSubmitRequests: boolean;
+  customerStatus: CustomerStatus;
+  subscriptionState: {
+    effectiveStatus: string;
+    isReadOnly: boolean;
+  };
+  subscriptions: CustomerMilkRequestSubscriptionOption[];
+  extraProducts: CustomerMilkRequestExtraProductOption[];
+  activeVacations: CustomerMilkRequestActiveVacation[];
+}
+
+export interface CustomerMilkRequestSubmitPayload {
+  requestType: CustomerMilkRequestType;
+  customerSubscriptionId?: string | null;
+  productId?: string | null;
+  targetExceptionId?: string | null;
+  startDate: string;
+  endDateInclusive?: string | null;
+  applicableShift?: 'ALL_SHIFTS' | 'MORNING' | 'EVENING';
+  requestedQuantityBase?: number | null;
+  extraQuantityBase?: number | null;
+  requestedSubscriptionChanges?: CustomerRequestedSubscriptionChanges | null;
+  reason?: string | null;
+  idempotencyKey?: string | null;
+}
+
+export interface CustomerMilkRequestPreviewResponse {
+  preview: {
+    requestType: CustomerMilkRequestType;
+    customerSubscriptionId: string | null;
+    productId: string | null;
+    productName: string | null;
+    baseUnit: ProductBaseUnit | null;
+    displayUnit: ProductDisplayUnit | null;
+    startDate: string;
+    endDateInclusive: string;
+    applicableShift: 'ALL_SHIFTS' | 'MORNING' | 'EVENING';
+    currentQuantityBase: number | null;
+    requestedQuantityBase: number | null;
+    extraQuantityBase: number | null;
+    requestedSubscriptionChanges: CustomerRequestedSubscriptionChanges | null;
+    estimatedUnitPricePaise: number | null;
+    estimatedPricingQuantityBase: number | null;
+    estimatedAmountPaise: number | null;
+    estimatedDeltaAmountPaise: number | null;
+    reason: string | null;
+    requiresShopApproval: boolean;
+    policyRuleKey?: CustomerRequestPolicyRuleKey;
+    approvalMode?: CustomerRequestApprovalMode;
+    cutoffDeadlineAt?: string;
+    isLateRequest?: boolean;
+    willAutoApprove?: boolean;
+  };
 }
 
 export interface ShopSummary {
@@ -94,9 +623,20 @@ export interface ShopRecord {
     lastSavedAt?: string | null;
   };
   status: ShopStatus;
+  posSettings?: ShopPosSettings;
   activatedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ShopPosSettings {
+  enabled: boolean;
+  allowDiscounts: boolean;
+  maxDiscountPercent: number;
+  allowRegisteredCustomerAssociation: boolean;
+  allowWalkInCredit: boolean;
+  defaultReceiptPrefix: string;
+  posNotes?: string | null;
 }
 
 export interface DocumentSettingsRecord {
@@ -213,6 +753,256 @@ export type SaasPaymentRequestType =
   | 'UPGRADE'
   | 'DOWNGRADE';
 
+export type PlatformModule = 'DELIVERY' | 'PICKUP' | 'POS';
+
+export type ModuleEntitlementStatus = 'ACTIVE' | 'REVOKED';
+
+export type ModuleEntitlementSource =
+  | 'PLAN_INCLUDED'
+  | 'PLATFORM_GRANTED'
+  | 'COMPLIMENTARY'
+  | 'LEGACY_DEFAULT';
+
+export type StoredModuleEntitlementSource = Exclude<
+  ModuleEntitlementSource,
+  'LEGACY_DEFAULT'
+>;
+
+export type ModuleRuntimeStatus =
+  | 'ACTIVE'
+  | 'UPCOMING'
+  | 'EXPIRED'
+  | 'REVOKED'
+  | 'NOT_ENTITLED';
+
+export type ModuleBlockingLayer =
+  | 'NONE'
+  | 'PLATFORM_NOT_ENTITLED'
+  | 'MODULE_EXPIRED'
+  | 'MODULE_UPCOMING'
+  | 'MODULE_REVOKED'
+  | 'GLOBAL_ROLLOUT_DISABLED'
+  | 'SUBSCRIPTION_READ_ONLY'
+  | 'SHOP_SETTING_DISABLED';
+
+export interface ShopModuleGrantInput {
+  module: PlatformModule;
+  status?: ModuleEntitlementStatus;
+  source?: StoredModuleEntitlementSource;
+  effectiveFrom?: string;
+  expiresAt?: string | null;
+  isComplimentary?: boolean;
+  reason?: string | null;
+}
+
+export interface SerializedModuleEntitlementRecord {
+  module: PlatformModule;
+  status: ModuleEntitlementStatus;
+  source: ModuleEntitlementSource;
+  effectiveFrom: string;
+  expiresAt: string | null;
+  isComplimentary: boolean;
+  reason: string | null;
+  grantedAt: string | null;
+  revokedAt: string | null;
+  revocationReason: string | null;
+}
+
+export interface ResolvedSingleModuleState {
+  module: PlatformModule;
+  entitled: boolean;
+  entitlementStatus: ModuleRuntimeStatus;
+  source: ModuleEntitlementSource | null;
+  isComplimentary: boolean;
+  effectiveFrom: string | null;
+  expiresAt: string | null;
+  reason: string | null;
+  upcomingEntitlement: {
+    source: ModuleEntitlementSource;
+    effectiveFrom: string;
+    expiresAt: string | null;
+    isComplimentary: boolean;
+    reason: string | null;
+  } | null;
+  globalFlagEnabled: boolean;
+  subscriptionWritable: boolean;
+  shopEnabled: boolean;
+  operationalEnabled: boolean;
+  activeForOperations: boolean;
+  blockingLayer: ModuleBlockingLayer;
+  blockingReason: string | null;
+  hasHistoricalAccess: boolean;
+}
+
+export interface ResolvedShopModuleEntitlements {
+  isLegacyDefault: boolean;
+  evaluatedAt: string;
+  activeModules: PlatformModule[];
+  upcomingModules: PlatformModule[];
+  expiredModules: PlatformModule[];
+  revokedModules: PlatformModule[];
+  canUseHomeDelivery: boolean;
+  canUseStorePickup: boolean;
+  canUseHybrid: boolean;
+  canUsePos: boolean;
+  canMutateDelivery: boolean;
+  canMutatePickup: boolean;
+  canMutatePos: boolean;
+  modules: Record<PlatformModule, ResolvedSingleModuleState>;
+  rawEntitlements: SerializedModuleEntitlementRecord[];
+}
+
+export interface ModuleObligationsReport {
+  checkedModules: PlatformModule[];
+  hasBlockingObligations: boolean;
+  requiresConfirmation: boolean;
+  delivery: {
+    activeOrPausedSubscriptionsCount: number;
+    hybridSubscriptionsCount: number;
+    pendingDeliveryItemsCount: number;
+    scheduledOverridesCount: number;
+  };
+  pickup: {
+    activeOrPausedSubscriptionsCount: number;
+    hybridSubscriptionsCount: number;
+    pendingPickupItemsCount: number;
+    scheduledOverridesCount: number;
+  };
+  pos: {
+    shopPosEnabled: boolean;
+    activePosOnlyProductsCount: number;
+    activePosEmployeesCount: number;
+  };
+  sampleCustomers: Array<{
+    customerId: string;
+    subscriptionId?: string;
+    subscriptionCode?: string;
+    fulfilmentMode?: string;
+    obligationType: string;
+  }>;
+  warnings: string[];
+  financeContinuityNotice: string;
+}
+
+export type SubscriptionDiscountType = 'NONE' | 'FIXED_PAISE' | 'PERCENT';
+
+export interface PlanModulePricing {
+  DELIVERY: number | null;
+  PICKUP: number | null;
+  POS: number | null;
+}
+
+export interface PlanBundleDiscount {
+  combinationKey: string;
+  modules: PlatformModule[];
+  discountType: Exclude<SubscriptionDiscountType, 'NONE'>;
+  discountValue: number;
+  label?: string | null;
+  isActive: boolean;
+}
+
+export interface PlanPricingRevision {
+  version: number;
+  effectiveFrom: string;
+  monthlyPricePaise: number;
+  modulePricing?: PlanModulePricing;
+  bundleDiscounts?: PlanBundleDiscount[];
+  notes?: string | null;
+  updatedAt: string;
+}
+
+export interface ResolvedPlanPricingSchedule {
+  pricingVersion: number;
+  effectiveFrom: string | null;
+  monthlyPricePaise: number;
+  modulePricing: PlanModulePricing;
+  bundleDiscounts: PlanBundleDiscount[];
+  upcomingRevision: {
+    version: number;
+    effectiveFrom: string;
+    monthlyPricePaise: number;
+    modulePricing: PlanModulePricing;
+    bundleDiscounts: PlanBundleDiscount[];
+    notes: string | null;
+  } | null;
+}
+
+export interface ModuleChargeLine {
+  module: PlatformModule;
+  basePricePaise: number;
+  chargedPaise: number;
+  isComplimentary: boolean;
+  reason: string | null;
+  isPlanIncluded?: boolean;
+  configured?: boolean;
+  rateSource?:
+    | 'MODULE_CONFIGURED'
+    | 'PLAN_BASE_FALLBACK'
+    | 'PLAN_INCLUDED'
+    | 'UNCONFIGURED';
+}
+
+export interface MidCycleUpgradeInfo {
+  isMidCycle: boolean;
+  currentPeriodEnd: string | null;
+  prorationSupportedInCurrentPhase: false;
+  prorationDeferredToPhase8142C: true;
+  creditPaise: 0;
+  note: string;
+}
+
+export interface SubscriptionQuotation {
+  planId: string;
+  planCode: string;
+  planName: string;
+  maxCustomers: number;
+  maxEmployees: number;
+  pricingVersion: number;
+  pricingEffectiveFrom: string | null;
+  selectedModules: PlatformModule[];
+  combinationKey: string;
+  complimentaryModules: PlatformModule[];
+  unconfiguredModules: PlatformModule[];
+  isSelfServePurchasable: boolean;
+  moduleCharges: ModuleChargeLine[];
+  grossMonthlyPaise: number;
+  discountType: SubscriptionDiscountType;
+  discountValue: number;
+  discountPaise: number;
+  discountLabel: string | null;
+  listMonthlyPaise: number;
+  netMonthlyPaise: number;
+  contractedMonthlyPaise: number | null;
+  isLegacyRatePreserved: boolean;
+  billingMonths: number;
+  totalPayablePaise: number;
+  requestType: SaasPaymentRequestType;
+  effectiveDate: string;
+  nextRenewalDate: string;
+  quotedAt: string;
+  quoteExpiresAt: string;
+  quotationSignature: string;
+  quotationToken: string;
+  midCycleUpgrade: MidCycleUpgradeInfo;
+  upcomingRevision: ResolvedPlanPricingSchedule['upcomingRevision'];
+}
+
+export interface ShopSubscriptionPricingSnapshot {
+  pricingVersion: number;
+  pricingEffectiveFrom: string | null;
+  selectedModules: PlatformModule[];
+  complimentaryModules: PlatformModule[];
+  moduleCharges: ModuleChargeLine[];
+  grossMonthlyPaise: number;
+  discountType: SubscriptionDiscountType;
+  discountValue: number;
+  discountPaise: number;
+  discountLabel: string | null;
+  netMonthlyPaise: number;
+  isLegacyRatePreserved: boolean;
+  contractedAt: string;
+}
+
 export interface PlanRecord {
   _id: string;
   planCode: string;
@@ -222,6 +1012,14 @@ export interface PlanRecord {
   maxCustomers: number;
   maxEmployees: number;
   features: string[];
+  includedModules?: PlatformModule[];
+  availableModules?: PlatformModule[];
+  modulePricing?: PlanModulePricing;
+  bundleDiscounts?: PlanBundleDiscount[];
+  pricingEffectiveFrom?: string | null;
+  pricingVersion?: number;
+  pricingRevisions?: PlanPricingRevision[];
+  pricingSchedule?: ResolvedPlanPricingSchedule;
   isActive: boolean;
   sortOrder: number;
   subscriberCount?: number;
@@ -231,6 +1029,7 @@ export interface PlanRecord {
 
 export interface ShopPlanOption extends PlanRecord {
   effectiveMonthlyPricePaise: number;
+  isLegacyRatePreserved?: boolean;
   requestType: SaasPaymentRequestType;
   isCurrentPlan: boolean;
   wouldExceedCustomers: boolean;
@@ -274,6 +1073,26 @@ export interface SaaSSubscriptionPaymentRecord {
   appliedPeriodStart?: string | null;
   appliedPeriodEnd?: string | null;
   platformUpiIdSnapshot?: string | null;
+  selectedModules?: PlatformModule[];
+  pricingQuoteSnapshot?: {
+    quotationSignature: string;
+    pricingVersion: number;
+    quotedAt: string;
+    quoteExpiresAt: string;
+    effectiveDate: string;
+    nextRenewalDate: string;
+    isLegacyRatePreserved: boolean;
+    complimentaryModules: PlatformModule[];
+    moduleCharges: ModuleChargeLine[];
+    grossMonthlyPaise: number;
+    discountType: SubscriptionDiscountType;
+    discountValue: number;
+    discountPaise: number;
+    discountLabel: string | null;
+    listMonthlyPaise: number;
+    netMonthlyPaise: number;
+    totalPayablePaise: number;
+  } | null;
   createdAt: string;
 }
 
@@ -299,6 +1118,25 @@ export interface ShopSubscriptionHistoryRecord {
   paymentId?: string | null;
   amountPaise?: number | null;
   reason?: string | null;
+  affectedModules?: PlatformModule[];
+  moduleChangesSummary?: {
+    previousActiveModules?: PlatformModule[];
+    newActiveModules?: PlatformModule[];
+    upcomingModules?: PlatformModule[];
+    restrictedModules?: PlatformModule[];
+    confirmedUnresolvedObligations?: boolean;
+    obligationsDetected?: boolean;
+  } | null;
+  pricingSnapshotSummary?: {
+    pricingVersion: number;
+    selectedModules: PlatformModule[];
+    complimentaryModules: PlatformModule[];
+    grossMonthlyPaise: number;
+    discountPaise: number;
+    netMonthlyPaise: number;
+    discountLabel?: string | null;
+    isLegacyRatePreserved: boolean;
+  } | null;
   createdAt: string;
 }
 
@@ -340,6 +1178,8 @@ export interface ShopSubscriptionRecord {
   customerLimitSnapshot: number;
   employeeLimitSnapshot: number;
   monthlyPriceSnapshotPaise: number;
+  moduleEntitlements?: SerializedModuleEntitlementRecord[];
+  pricingSnapshot?: ShopSubscriptionPricingSnapshot | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -394,6 +1234,9 @@ export interface HealthResponse {
     dbName: string;
     transactionsSupported?: boolean;
   };
+  features?: {
+    customerPortalEnabled?: boolean;
+  };
 }
 
 // Phase 2 Types
@@ -405,7 +1248,11 @@ export type EmployeeProfileStatus = 'ACTIVE' | 'INACTIVE';
 export type EmployeeResponsibilityMode =
   | 'HOME_DELIVERY_ONLY'
   | 'STORE_PICKUP_ONLY'
-  | 'HOME_DELIVERY_AND_STORE_PICKUP';
+  | 'POS_ONLY'
+  | 'HOME_DELIVERY_AND_STORE_PICKUP'
+  | 'HOME_DELIVERY_AND_POS'
+  | 'STORE_PICKUP_AND_POS'
+  | 'ALL_OPERATIONS';
 
 export interface EmployeePermissions {
   canHandleHomeDelivery: boolean;
@@ -424,6 +1271,13 @@ export interface EmployeePermissions {
   canAdjustPickupQuantity: boolean;
   canAddExtraPickupItems: boolean;
   canMarkPickupNotCollected: boolean;
+  canHandlePosSales: boolean;
+  canViewPosCatalog: boolean;
+  canCreatePosSale: boolean;
+  canApplyPosDiscount: boolean;
+  canCancelPosSale: boolean;
+  canRefundPosSale: boolean;
+  canAccessPosReceipts: boolean;
 }
 
 export interface StorePickupPermissions {
@@ -591,6 +1445,97 @@ export interface OpeningBalanceHistoryRecord {
   createdAt: string;
 }
 
+export type OnboardingShiftSelection = 'MORNING' | 'EVENING' | 'BOTH';
+
+export interface OnboardingSubscriptionItemPayload {
+  productId: string;
+  quantityBase: number;
+  frequency?: SubscriptionFrequency;
+  selectedWeekdays?: WeekdayName[];
+  intervalDays?: number | null;
+  recurrenceAnchorDate?: string;
+  shift?: OnboardingShiftSelection;
+  deliveryShift?: SubscriptionDeliveryShift;
+  fulfilmentMode?: SubscriptionFulfilmentMode;
+  hybridFulfilmentSchedule?: HybridFulfilmentSchedule | null;
+  pricingMode?: SubscriptionPricingMode;
+  fixedPricePaise?: number | null;
+  startDate?: string;
+  endDateExclusive?: string | null;
+  notes?: string | null;
+  changeReason?: string;
+}
+
+export interface OnboardCustomerPayload {
+  idempotencyKey?: string;
+  fullName: string;
+  mobile: string;
+  whatsappNumber?: string | null;
+  alternateMobile?: string | null;
+  email?: string | null;
+  addressLine1: string;
+  addressLine2?: string | null;
+  flatNumber?: string | null;
+  buildingName?: string | null;
+  locality?: string | null;
+  landmark?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+  assignedEmployeeId?: string | null;
+  routeId?: string | null;
+  deliverySequence?: number | null;
+  preferredShift?: DeliveryShift;
+  deliveryInstructions?: string | null;
+  customerSince?: string;
+  openingBalancePaise?: number;
+  openingBalanceType?: OpeningBalanceType;
+  openingBalanceAsOfDate?: string | null;
+  openingBalanceNotes?: string | null;
+  notes?: string | null;
+  allowSharedMobile?: boolean;
+  subscription?: OnboardingSubscriptionItemPayload | null;
+  additionalSubscriptions?: OnboardingSubscriptionItemPayload[];
+  subscriptions?: OnboardingSubscriptionItemPayload[];
+}
+
+export interface OnboardedSubscriptionLineSummary {
+  subscriptionId: string;
+  subscriptionCode: string;
+  productId: string;
+  productName: string;
+  displayUnit: ProductDisplayUnit;
+  baseUnit: ProductBaseUnit;
+  pricingQuantityBase: number;
+  deliveryShift: SubscriptionDeliveryShift;
+  fulfilmentMode: SubscriptionFulfilmentMode;
+  quantityBasePerShift: number;
+  effectiveRate: {
+    pricePaise: number;
+    pricingQuantityBase: number;
+    source: SubscriptionPricingMode;
+  } | null;
+  perShiftChargePaise: number | null;
+  rateWarning: string | null;
+}
+
+export interface OnboardCustomerResponse {
+  idempotentReplay: boolean;
+  customer: CustomerRecord;
+  subscriptions: CustomerSubscriptionRecord[];
+  revisions: CustomerSubscriptionRevisionRecord[];
+  rateWarnings: string[];
+  summary: {
+    customerCode: string;
+    subscriptionsCreatedCount: number;
+    shiftsCreated: SubscriptionDeliveryShift[];
+    totalDailyQuantityBase: number;
+    estimatedDailyChargePaise: number | null;
+    hasMissingRates: boolean;
+    lines: OnboardedSubscriptionLineSummary[];
+  };
+}
+
 export interface CsvImportPreviewRow {
   rowNumber: number;
   category:
@@ -672,6 +1617,8 @@ export type ProductDisplayUnit =
   | 'PACKET';
 export type ProductStatus = 'ACTIVE' | 'INACTIVE';
 export type ProductPriceStatus = 'ACTIVE' | 'CANCELLED';
+export type ProductSalesChannel = 'SHARED' | 'SUBSCRIPTION_ONLY' | 'POS_ONLY';
+export type PosDiscountMode = 'NONE' | 'FIXED_PAISE' | 'PERCENT';
 
 export type SubscriptionDeliveryShift = 'MORNING' | 'EVENING';
 export type SubscriptionFrequency =
@@ -724,6 +1671,9 @@ export interface ProductRecord {
   minimumQuantityBase: number;
   quantityStepBase: number;
   status: ProductStatus;
+  availableForSubscriptions?: boolean;
+  availableForPos?: boolean;
+  salesChannel?: ProductSalesChannel;
   version: number;
   deactivatedAt?: string | null;
   deactivationReason?: string | null;
@@ -2541,6 +3491,8 @@ export interface FinanceDashboardResponse {
     monthPostedInvoicesCount: number;
     monthCollectedAmountPaise: number;
     monthPaymentsCount: number;
+    todayCollectedAmountPaise?: number;
+    todayPaymentsCount?: number;
     monthExpensesTotalPaise: number;
     monthExpensesCount: number;
     monthRefundsTotalPaise: number;
@@ -3086,6 +4038,7 @@ export interface ShopOnboardingState {
     morningDeliveryEnabled: boolean;
     eveningDeliveryEnabled: boolean;
   };
+  moduleEntitlements?: ResolvedShopModuleEntitlements;
   steps: OnboardingStepState[];
   recentProducts: Array<{
     _id: string;
@@ -3570,5 +4523,426 @@ export interface PickupItemHistoryResponse {
   events: PickupEventRecord[];
 }
 
+export interface PosPermissions {
+  canHandlePosSales: boolean;
+  canViewPosCatalog: boolean;
+  canCreatePosSale: boolean;
+  canApplyPosDiscount: boolean;
+  canCancelPosSale: boolean;
+  canRefundPosSale: boolean;
+  canAccessPosReceipts: boolean;
+}
 
+export interface ShopPosFoundationResponse {
+  featureEnabled: boolean;
+  shopPosEnabled: boolean;
+  posEnabled: boolean;
+  entitled?: boolean;
+  entitlementStatus?: ModuleRuntimeStatus;
+  blockingLayer?: ModuleBlockingLayer;
+  blockingReason?: string | null;
+  upcomingEntitlement?: ResolvedSingleModuleState['upcomingEntitlement'];
+  expiresAt?: string | null;
+  moduleEntitlements?: ResolvedSingleModuleState;
+  foundationOnly: boolean;
+  posSettings: ShopPosSettings;
+  catalogReadiness: {
+    todayDate: string;
+    activeProductsCount: number;
+    pricedTodayCount: number;
+    unpricedTodayCount: number;
+  };
+  teamReadiness: {
+    totalActiveEmployees: number;
+    posEnabledEmployeesCount: number;
+  };
+  lifecycle: {
+    saleStatuses: string[];
+    paymentMethods: string[];
+    customerModes: string[];
+    auditActions: string[];
+  };
+  financialIsolation: {
+    isolatedFromSubscriptions: boolean;
+    isolatedFromMonthlyInvoices: boolean;
+    isolatedFromCustomerLedger: boolean;
+    isolatedFromDeliveryItems: boolean;
+  };
+}
 
+export interface EmployeePosFoundationResponse {
+  shopId: string;
+  employeeProfileId: string;
+  employeeCode: string;
+  employeeName: string;
+  operationalResponsibility: EmployeeResponsibilityMode;
+  permissions: PosPermissions;
+  featureEnabled: boolean;
+  shopPosEnabled: boolean;
+  posEnabled: boolean;
+  entitled?: boolean;
+  entitlementStatus?: ModuleRuntimeStatus;
+  blockingLayer?: ModuleBlockingLayer;
+  blockingReason?: string | null;
+  moduleEntitlements?: ResolvedSingleModuleState;
+  operationsAvailable: boolean;
+  posModuleStatus: string;
+  counterRules: {
+    allowDiscounts: boolean;
+    maxDiscountPercent: number;
+    allowRegisteredCustomerAssociation: boolean;
+    allowWalkInCredit: boolean;
+    defaultReceiptPrefix: string;
+  };
+  invoiceAndLedgerIsolated: boolean;
+  foundationOnly: boolean;
+  auditActions: string[];
+}
+
+export interface EmployeePosCatalogItem {
+  _id: string;
+  productCode: string;
+  name: string;
+  category: ProductCategory;
+  baseUnit: ProductBaseUnit;
+  displayUnit: ProductDisplayUnit;
+  pricingQuantityBase: number;
+  minimumQuantityBase: number;
+  quantityStepBase: number;
+  availableForSubscriptions?: boolean;
+  availableForPos?: boolean;
+  hasValidEffectivePrice?: boolean;
+  isSelectableForPos?: boolean;
+  priceRecordId?: string | null;
+  sellingPricePaise: number | null;
+  priceEffectiveFromDate: string | null;
+}
+
+export type PosCatalogItem = EmployeePosCatalogItem;
+
+export interface PosCounterRules {
+  allowDiscounts: boolean;
+  maxDiscountPercent: number;
+  allowRegisteredCustomerAssociation: boolean;
+  allowWalkInCredit: boolean;
+  defaultReceiptPrefix: string;
+}
+
+export interface EmployeePosCatalogResponse {
+  todayDate: string;
+  foundationOnly: boolean;
+  counterRules?: PosCounterRules;
+  items: EmployeePosCatalogItem[];
+}
+
+export type PosCatalogResponse = EmployeePosCatalogResponse;
+
+export interface PosCustomerOption {
+  _id: string;
+  customerCode: string;
+  fullName: string;
+  mobile: string;
+  status: CustomerStatus;
+}
+
+export interface PosCustomerSearchResponse {
+  allowed: boolean;
+  items: PosCustomerOption[];
+}
+
+export interface PosBillingPreviewRequestItem {
+  productId: string;
+  quantityBase: number;
+  expectedUnitPricePaise?: number;
+  expectedPriceRecordId?: string;
+}
+
+export interface PosBillingPreviewRequest {
+  items: PosBillingPreviewRequestItem[];
+  customerMode: 'WALK_IN' | 'REGISTERED';
+  customerId?: string | null;
+  walkInLabel?: string | null;
+  discount?: {
+    mode: PosDiscountMode;
+    value?: number;
+  };
+}
+
+export interface PosBillingPreviewLine {
+  productId: string;
+  productCodeSnapshot: string;
+  productNameSnapshot: string;
+  categorySnapshot: ProductCategory;
+  baseUnitSnapshot: ProductBaseUnit;
+  displayUnitSnapshot: ProductDisplayUnit;
+  pricingQuantityBaseSnapshot: number;
+  priceRecordIdSnapshot: string | null;
+  unitPricePaiseSnapshot: number;
+  priceEffectiveFromDate: string;
+  quantityBase: number;
+  grossLineAmountPaise: number;
+  priceChanged: boolean;
+  previousUnitPricePaise: number | null;
+}
+
+export interface PosPriceChangeNotice {
+  productId: string;
+  productName: string;
+  previousUnitPricePaise: number | null;
+  currentUnitPricePaise: number;
+  pricingQuantityBase: number;
+}
+
+export interface PosBillingPreviewResponse {
+  previewOnly: boolean;
+  persisted: boolean;
+  previewDate: string;
+  previewGeneratedAt: string;
+  customerMode: 'WALK_IN' | 'REGISTERED';
+  customer: PosCustomerOption | null;
+  walkInLabel: string | null;
+  items: PosBillingPreviewLine[];
+  itemCount: number;
+  subtotalPaise: number;
+  discount: {
+    mode: PosDiscountMode;
+    requestedValue: number;
+    appliedDiscountPaise: number;
+    effectiveDiscountPercent: number;
+    maxAllowedPercent: number;
+    maxAllowedDiscountPaise: number;
+    discountsAllowed: boolean;
+  };
+  totalPayablePaise: number;
+  hasPriceChanges: boolean;
+  priceChangeNotices: PosPriceChangeNotice[];
+}
+
+// Phase 8.15.5: Customer Portal Bills, Invoices, Payments, Refunds & Statements
+export type CustomerBillPaymentStatus =
+  | 'UNPAID'
+  | 'PARTIALLY_PAID'
+  | 'PAID'
+  | 'VOIDED';
+
+export type CustomerBalanceLabel = 'DUE' | 'ADVANCE' | 'SETTLED';
+
+export interface CustomerBillInvoiceSummary {
+  _id: string;
+  invoiceNumber: string | null;
+  billingMonth: string;
+  invoiceType: InvoiceType;
+  invoiceStatus: InvoiceStatus;
+  issueDate: string;
+  dueDate: string;
+  periodStartDate: string;
+  periodEndDateExclusive: string;
+  currency: string;
+  deliverySubtotalPaise: number;
+  additionalChargePaise: number;
+  discountPaise: number;
+  invoiceTotalPaise: number;
+  previousOutstandingSnapshotPaise: number;
+  availableAdvanceSnapshotPaise: number;
+  advanceAppliedPaiseAtIssue: number;
+  allocatedAmountPaise: number;
+  remainingPayablePaise: number;
+  paymentStatus: CustomerBillPaymentStatus;
+  isOverdue: boolean;
+  daysOverdue: number;
+  deliveredCalendarDaysCount: number;
+  deliveredVisitsCount: number;
+  sourceDeliveryItemCount: number;
+  homeDeliveryItemCount: number | null;
+  storePickupItemCount: number | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+}
+
+export interface CustomerBillInvoiceLine {
+  _id: string;
+  lineType: 'DELIVERY' | 'ADDITIONAL_CHARGE' | 'DISCOUNT';
+  fulfilmentMode: FulfilmentMode | null;
+  productName: string | null;
+  baseUnit: ProductBaseUnit | null;
+  displayUnit: ProductDisplayUnit | null;
+  quantityBase: number | null;
+  ratePaise: number | null;
+  pricingQuantityBase: number | null;
+  pricingMode: 'STANDARD_RATE' | 'FIXED_RATE' | null;
+  lineAmountPaise: number;
+  deliveredOccurrenceCount: number;
+  description: string;
+}
+
+export interface CustomerBillInvoiceAllocation {
+  _id: string;
+  allocationDate: string;
+  allocatedAmountPaise: number;
+  sourceLabel: string;
+  sourceType: string;
+}
+
+export interface CustomerBillInvoiceDetailResponse {
+  invoice: CustomerBillInvoiceSummary & {
+    homeDeliverySubtotalPaise: number | null;
+    storePickupSubtotalPaise: number | null;
+    postedAt: string | null;
+    customerSnapshot: {
+      customerCode: string;
+      fullName: string;
+      mobile: string;
+      addressLine1: string;
+      locality: string | null;
+      city: string;
+      state: string;
+      postalCode: string | null;
+    } | null;
+  };
+  lines: CustomerBillInvoiceLine[];
+  allocations: CustomerBillInvoiceAllocation[];
+}
+
+export interface CustomerBillsUpiInfo {
+  available: boolean;
+  payeeName: string | null;
+  upiId: string | null;
+  upiPaymentUri: string | null;
+  qrDataUrl: string | null;
+  bankPaymentInstructions: string | null;
+  confirmationDisclaimer: string;
+  ownershipDisclaimer: string | null;
+}
+
+export interface CustomerBillsOverviewResponse {
+  customer: {
+    _id: string;
+    customerCode: string;
+    fullName: string;
+    status: string;
+  };
+  shop: {
+    _id: string;
+    shopCode: string;
+    shopName: string;
+    currency: string;
+    status: string;
+    mobile: string;
+    whatsappNumber: string | null;
+  };
+  subscriptionState: {
+    isReadOnly: boolean;
+    status: string;
+  };
+  account: {
+    netBalancePaise: number;
+    balanceLabel: CustomerBalanceLabel;
+    outstandingInvoicesPaise: number;
+    outstandingDebitAdjustmentsPaise: number;
+    openingDuesRemainingPaise: number;
+    outstandingObligationsPaise: number;
+    unappliedAdvancePaise: number;
+    refundableAdvancePaise: number;
+    nonRefundableCreditPaise: number;
+    totalPostedInvoiceChargesPaise: number;
+    totalValidPaymentsPaise: number;
+    totalRefundsPaise: number;
+  };
+  latestInvoice: CustomerBillInvoiceSummary | null;
+  counts: {
+    issuedInvoicesCount: number;
+    postedInvoicesCount: number;
+    voidedInvoicesCount: number;
+    paymentsCount: number;
+    refundsCount: number;
+  };
+  upi: CustomerBillsUpiInfo;
+}
+
+export interface CustomerBillsPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface CustomerBillInvoicesListResponse {
+  items: CustomerBillInvoiceSummary[];
+  pagination: CustomerBillsPagination;
+}
+
+export interface CustomerBillPaymentItem {
+  _id: string;
+  paymentNumber: string;
+  amountPaise: number;
+  currency: string;
+  paymentDate: string;
+  paymentMethod: PaymentMethod;
+  referenceNumber: string | null;
+  paymentStatus: PaymentStatus;
+  reversedAt: string | null;
+  reversalReason: string | null;
+}
+
+export interface CustomerBillPaymentsListResponse {
+  items: CustomerBillPaymentItem[];
+  pagination: CustomerBillsPagination;
+}
+
+export interface CustomerBillRefundItem {
+  _id: string;
+  refundNumber: string;
+  amountPaise: number;
+  currency: string;
+  refundDate: string;
+  refundMethod: PaymentMethod;
+  referenceNumber: string | null;
+  reason: string;
+  refundStatus: 'POSTED';
+}
+
+export interface CustomerBillRefundsListResponse {
+  items: CustomerBillRefundItem[];
+  pagination: CustomerBillsPagination;
+}
+
+export interface CustomerBillStatementTransactionRow {
+  _id: string;
+  businessDate: string;
+  referenceNumber: string;
+  entryType: string;
+  description: string;
+  debitPaise: number;
+  creditPaise: number;
+  runningBalancePaise: number;
+  runningBalanceLabel: CustomerBalanceLabel;
+}
+
+export interface CustomerBillStatementResponse {
+  period: {
+    fromDate: string;
+    toDate: string;
+    timeZone: 'Asia/Kolkata';
+  };
+  generatedAt: string;
+  summary: {
+    openingBalanceBeforeRangePaise: number;
+    openingBalanceBeforeRangeLabel: CustomerBalanceLabel;
+    totalBilledPaise: number;
+    totalPaymentsPaise: number;
+    totalAdjustmentsNetPaise: number;
+    totalRefundsPaise: number;
+    periodDebitsPaise: number;
+    periodCreditsPaise: number;
+    closingBalanceAtEndDatePaise: number;
+    closingBalanceAtEndDateLabel: CustomerBalanceLabel;
+    currentAccountBalancePaise: number;
+    currentAccountBalanceLabel: CustomerBalanceLabel;
+    currentOutstandingObligationsPaise: number;
+    currentUnappliedAdvancePaise: number;
+    hasActivityAfterEndDate: boolean;
+    transactionsCount: number;
+  };
+  transactions: CustomerBillStatementTransactionRow[];
+  reconciliationVerified: boolean;
+}

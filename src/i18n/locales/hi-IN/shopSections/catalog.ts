@@ -8,8 +8,23 @@ const catalogHi = {
     searchPlaceholder: 'नाम या कोड खोजें (PRD-0001)...',
     filterCategoryAria: 'श्रेणी के अनुसार फ़िल्टर करें',
     allCategories: 'सभी श्रेणियां',
+    filterSalesChannelAria: 'बिक्री चैनल के अनुसार फ़िल्टर करें',
+    allSalesChannels: 'सभी बिक्री चैनल',
     filterStatusAria: 'स्थिति के अनुसार फ़िल्टर करें',
     allStatuses: 'सभी स्थितियां',
+    salesChannels: {
+      SHARED: 'सदस्यता व POS दोनों',
+      SUBSCRIPTION_ONLY: 'केवल सदस्यता',
+      POS_ONLY: 'केवल वॉक-इन POS',
+    },
+    salesChannelHints: {
+      SHARED:
+        'आवर्ती ग्राहक सदस्यताओं और वॉक-इन POS काउंटर बिलिंग दोनों के लिए उपलब्ध।',
+      SUBSCRIPTION_ONLY:
+        'केवल आवर्ती ग्राहक सदस्यताओं के लिए उपयोग किया जाएगा; POS काउंटर कैटलॉग से बाहर रखा जाएगा।',
+      POS_ONLY:
+        'केवल वॉक-इन POS काउंटर बिलिंग के लिए उपलब्ध; नई सदस्यताओं से बाहर रखा जाएगा।',
+    },
     categories: {
       MILK: 'दूध',
       CURD: 'दही',
@@ -49,6 +64,7 @@ const catalogHi = {
     table: {
       product: 'उत्पाद',
       category: 'श्रेणी',
+      salesChannel: 'बिक्री चैनल',
       currentRate: 'वर्तमान दर',
       pricingUnit: 'मूल्य इकाई',
       minStep: 'न्यूनतम / वृद्धि',
@@ -85,6 +101,9 @@ const catalogHi = {
       placeholderOther: 'उदा., 250',
       descriptionLabel: 'विवरण (वैकल्पिक)',
       descriptionPlaceholder: 'उदा., ठंडा करके पहुंचाया गया शुद्ध गाय का दूध',
+      salesChannelLabel: 'उत्पाद उपलब्धता चैनल *',
+      existingSubscriptionsSafeNote:
+        'इस उत्पाद पर चल रही मौजूदा आवर्ती सदस्यताएं बिना रुकावट जारी रहेंगी; केवल नई सदस्यताएं प्रतिबंधित होंगी।',
       initialRateTitle: 'वैकल्पिक प्रारंभिक मानक दर (₹ प्रति {{unit}})',
       rateInrLabel: 'दर (₹)',
       rateInrPlaceholder: 'उदा., 60',
@@ -96,6 +115,7 @@ const catalogHi = {
       minQtyErrorPrefix: 'न्यूनतम मात्रा: {{error}}',
       stepQtyErrorPrefix: 'मात्रा वृद्धि: {{error}}',
       initialRateErrorPrefix: 'प्रारंभिक दर: {{error}}',
+      advancedOptionsToggle: 'उन्नत इकाई नियम, चैनल और नोट्स ({{unit}} · न्यूनतम {{min}} · कदम {{step}})',
       saveError: 'उत्पाद सहेजा नहीं जा सका।',
       saveChanges: 'बदलाव सहेजें',
       createProduct: 'उत्पाद बनाएं',

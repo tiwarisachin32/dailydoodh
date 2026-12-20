@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Lock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { LoadingState } from '../../components/LoadingState';
 import { useAuth } from '../../hooks/useAuth';
@@ -10,11 +10,13 @@ import { AppShell } from '../../layouts/AppShell';
 import { ApiClientError } from '../../services/apiClient';
 import { shopApi } from '../../services/shopApi';
 import type { PaymentAllocationStrategy } from '../../types/api';
+import { formatIstDate } from '../../utils/formatters';
+import { getShopModuleState } from '../../utils/moduleEntitlements';
 import { DocumentBrandingSection } from './DocumentBrandingSection';
 
 export function ShopSettingsPage() {
   const { t } = useTranslation(['shop', 'common']);
-  const { subscriptionState, refreshSession } = useAuth();
+  const { subscriptionState, moduleEntitlements, refreshSession } = useAuth();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
@@ -24,6 +26,12 @@ export function ShopSettingsPage() {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['shop-profile'],
     queryFn: () => shopApi.getProfile(),
+  });
+
+  const posFoundationQuery = useQuery({
+    queryKey: ['shop-pos-foundation'],
+    queryFn: () => shopApi.getPosFoundation(),
+    enabled: activeTab === 'general',
   });
 
   const [form, setForm] = useState({
@@ -57,6 +65,13 @@ export function ShopSettingsPage() {
     showPaymentInstructionsOnInvoice: true,
     bankPaymentInstructions: '',
     invoiceFooterNote: '',
+    posEnabled: false,
+    posAllowDiscounts: false,
+    posMaxDiscountPercent: '0',
+    posAllowRegisteredCustomerAssociation: true,
+    posAllowWalkInCredit: false,
+    posDefaultReceiptPrefix: 'POS',
+    posNotes: '',
   });
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -100,6 +115,18 @@ export function ShopSettingsPage() {
           data.shop.showPaymentInstructionsOnInvoice ?? true,
         bankPaymentInstructions: data.shop.bankPaymentInstructions ?? '',
         invoiceFooterNote: data.shop.invoiceFooterNote ?? '',
+        posEnabled: data.shop.posSettings?.enabled ?? false,
+        posAllowDiscounts: data.shop.posSettings?.allowDiscounts ?? false,
+        posMaxDiscountPercent: String(
+          data.shop.posSettings?.maxDiscountPercent ?? 0
+        ),
+        posAllowRegisteredCustomerAssociation:
+          data.shop.posSettings?.allowRegisteredCustomerAssociation ?? true,
+        posAllowWalkInCredit:
+          data.shop.posSettings?.allowWalkInCredit ?? false,
+        posDefaultReceiptPrefix:
+          data.shop.posSettings?.defaultReceiptPrefix ?? 'POS',
+        posNotes: data.shop.posSettings?.posNotes ?? '',
       });
     }
   }, [data?.shop]);
@@ -143,12 +170,27 @@ export function ShopSettingsPage() {
         showPaymentInstructionsOnInvoice: form.showPaymentInstructionsOnInvoice,
         bankPaymentInstructions: form.bankPaymentInstructions.trim() || null,
         invoiceFooterNote: form.invoiceFooterNote.trim() || null,
+        posSettings: {
+          enabled: form.posEnabled,
+          allowDiscounts: form.posAllowDiscounts,
+          maxDiscountPercent: Math.max(
+            0,
+            Math.min(100, Math.round(Number(form.posMaxDiscountPercent) || 0))
+          ),
+          allowRegisteredCustomerAssociation:
+            form.posAllowRegisteredCustomerAssociation,
+          allowWalkInCredit: form.posAllowWalkInCredit,
+          defaultReceiptPrefix:
+            form.posDefaultReceiptPrefix.trim().toUpperCase() || 'POS',
+          posNotes: form.posNotes.trim() || null,
+        },
       });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['shop-profile'] });
       void queryClient.invalidateQueries({ queryKey: ['shop-document-settings'] });
       void queryClient.invalidateQueries({ queryKey: ['shop-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['shop-pos-foundation'] });
       void refreshSession();
       setFeedback({
         type: 'success',
@@ -170,6 +212,29 @@ export function ShopSettingsPage() {
     e.preventDefault();
     if (isReadOnly) return;
     setFeedback(null);
+    const trimmedPrefix = form.posDefaultReceiptPrefix.trim();
+    if (!/^[A-Za-z0-9_-]{2,12}$/.test(trimmedPrefix)) {
+      setFeedback({
+        type: 'error',
+        message: t('shop:settings.posValidation.invalidPrefix'),
+      });
+      return;
+    }
+    const maxDisc = Number(form.posMaxDiscountPercent);
+    if (!Number.isFinite(maxDisc) || maxDisc < 0 || maxDisc > 100) {
+      setFeedback({
+        type: 'error',
+        message: t('shop:settings.posValidation.invalidMaxDiscount'),
+      });
+      return;
+    }
+    if (/[<>]/.test(form.posNotes)) {
+      setFeedback({
+        type: 'error',
+        message: t('shop:settings.posValidation.unsafeNotes'),
+      });
+      return;
+    }
     mutation.mutate();
   }
 
@@ -852,6 +917,223 @@ export function ShopSettingsPage() {
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm disabled:bg-slate-50"
                   />
                 </div>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {t('shop:settings.sections.posSettings')}
+                </h2>
+                <Link
+                  to="/shop/pos"
+                  className="text-xs font-semibold text-teal-700 hover:underline"
+                >
+                  {t('shop:settings.fields.openPosOverview')}
+                </Link>
+              </div>
+
+              {(() => {
+                const effectiveEntitlements =
+                  data.moduleEntitlements ?? moduleEntitlements;
+                const posEntitlement = getShopModuleState(
+                  effectiveEntitlements,
+                  'POS'
+                );
+                const posPlatformEntitled = posEntitlement
+                  ? posEntitlement.entitled
+                  : Boolean(posFoundationQuery.data?.entitled);
+                const posBlockedByPlatform = Boolean(
+                  (effectiveEntitlements || posFoundationQuery.data) &&
+                    !posPlatformEntitled
+                );
+                const disableTurnOnPos =
+                  isReadOnly || (posBlockedByPlatform && !form.posEnabled);
+
+                return (
+                  <>
+                    {posBlockedByPlatform && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 space-y-1">
+                        <p className="font-semibold">
+                          {t('shop:settings.modules.posNotEntitledTitle', {
+                            status: t(
+                              `shop:modules.statuses.${
+                                posEntitlement?.entitlementStatus ??
+                                posFoundationQuery.data?.entitlementStatus ??
+                                'NOT_ENTITLED'
+                              }`
+                            ),
+                          })}
+                        </p>
+                        <p>
+                          {posEntitlement?.blockingReason ||
+                            posFoundationQuery.data?.blockingReason ||
+                            t('shop:settings.modules.posNotEntitledBody')}
+                        </p>
+                        {posEntitlement?.upcomingEntitlement && (
+                          <p>
+                            {t('shop:subscription.modules.upcomingNotice', {
+                              date: formatIstDate(
+                                posEntitlement.upcomingEntitlement.effectiveFrom
+                              ),
+                            })}
+                          </p>
+                        )}
+                        <Link
+                          to="/shop/subscription"
+                          className="inline-block font-semibold underline"
+                        >
+                          {t('shop:settings.modules.viewModuleAccessLink')}
+                        </Link>
+                      </div>
+                    )}
+
+                    {!posBlockedByPlatform &&
+                      posFoundationQuery.data &&
+                      !posFoundationQuery.data.featureEnabled && (
+                        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+                          {t('shop:settings.fields.posGatePausedNote')}
+                        </p>
+                      )}
+
+                    <div className="space-y-2.5 rounded-xl border border-slate-200 p-4 text-sm">
+                      <label className="flex items-center justify-between gap-3 cursor-pointer">
+                        <span className="text-slate-800 font-medium">
+                          {t('shop:settings.fields.posEnabled')}
+                        </span>
+                        <input
+                          type="checkbox"
+                          disabled={disableTurnOnPos}
+                          checked={form.posEnabled}
+                          onChange={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              posEnabled: e.target.checked,
+                            }))
+                          }
+                          className="h-4 w-4 accent-teal-700 disabled:opacity-50"
+                        />
+                      </label>
+
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="text-slate-800 font-medium">
+                    {t('shop:settings.fields.posAllowDiscounts')}
+                  </span>
+                  <input
+                    type="checkbox"
+                    disabled={isReadOnly}
+                    checked={form.posAllowDiscounts}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        posAllowDiscounts: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 accent-teal-700"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="text-slate-800 font-medium">
+                    {t('shop:settings.fields.posAllowCustomerAssociation')}
+                  </span>
+                  <input
+                    type="checkbox"
+                    disabled={isReadOnly}
+                    checked={form.posAllowRegisteredCustomerAssociation}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        posAllowRegisteredCustomerAssociation:
+                          e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 accent-teal-700"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="text-slate-800 font-medium">
+                    {t('shop:settings.fields.posAllowWalkInCredit')}
+                  </span>
+                  <input
+                    type="checkbox"
+                    disabled={isReadOnly}
+                    checked={form.posAllowWalkInCredit}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        posAllowWalkInCredit: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 accent-teal-700"
+                  />
+                </label>
+                    </div>
+                  </>
+                );
+              })()}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    {t('shop:settings.fields.posReceiptPrefix')}
+                  </label>
+                  <input
+                    type="text"
+                    disabled={isReadOnly}
+                    minLength={2}
+                    maxLength={12}
+                    pattern="^[A-Za-z0-9_-]+$"
+                    value={form.posDefaultReceiptPrefix}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        posDefaultReceiptPrefix: e.target.value,
+                      }))
+                    }
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 font-mono text-sm disabled:bg-slate-50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    {t('shop:settings.fields.posMaxDiscountPercent')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    disabled={isReadOnly || !form.posAllowDiscounts}
+                    value={form.posMaxDiscountPercent}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        posMaxDiscountPercent: e.target.value,
+                      }))
+                    }
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 font-mono text-sm disabled:bg-slate-50"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  {t('shop:settings.fields.posNotes')}
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={300}
+                  disabled={isReadOnly}
+                  value={form.posNotes}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      posNotes: e.target.value,
+                    }))
+                  }
+                  placeholder={t('shop:settings.fields.posNotesPlaceholder')}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm disabled:bg-slate-50"
+                />
               </div>
             </div>
 

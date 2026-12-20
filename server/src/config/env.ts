@@ -22,6 +22,26 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function parseCliPort(argv: readonly string[]): number | undefined {
+  for (let i = 2; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--port' || arg === '-p') {
+      const next = argv[i + 1];
+      if (next && /^\d+$/.test(next)) {
+        const parsed = Number.parseInt(next, 10);
+        if (parsed > 0 && parsed <= 65535) return parsed;
+      }
+    } else if (arg.startsWith('--port=')) {
+      const val = arg.slice('--port='.length);
+      if (/^\d+$/.test(val)) {
+        const parsed = Number.parseInt(val, 10);
+        if (parsed > 0 && parsed <= 65535) return parsed;
+      }
+    }
+  }
+  return undefined;
+}
+
 function normalizeOrigin(rawUrl: string): string | null {
   try {
     return new URL(rawUrl.trim()).origin;
@@ -110,7 +130,7 @@ export const env = {
   nodeEnv,
   isProduction,
   isTest,
-  port: parsePositiveInt(process.env.PORT, 3000),
+  port: parseCliPort(process.argv) ?? parsePositiveInt(process.env.PORT, 3000),
   mongodbUri: (process.env.MONGODB_URI ?? '').trim(),
   mongodbDbName: (process.env.MONGODB_DB_NAME ?? 'dailydoodh').trim() || 'dailydoodh',
   jwtSecret:
@@ -127,6 +147,8 @@ export const env = {
   enableStorePickupSubscriptions: parseBooleanFlag(
     process.env.ENABLE_STORE_PICKUP_SUBSCRIPTIONS
   ),
+  enablePosSales: parseBooleanFlag(process.env.ENABLE_POS_SALES),
+  enableCustomerPortal: parseBooleanFlag(process.env.ENABLE_CUSTOMER_PORTAL),
   storageQuotaMb: parsePositiveInt(process.env.STORAGE_QUOTA_MB, 512),
   bulkInvoiceMaxBatch: Math.min(
     50,

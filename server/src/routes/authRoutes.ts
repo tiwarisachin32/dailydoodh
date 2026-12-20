@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   changePassword,
+  customerLogin,
   getCurrentUser,
   login,
   logout,
@@ -13,6 +14,7 @@ import { validateRequest } from '../middleware/validate.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
 import {
   changePasswordSchema,
+  customerLoginSchema,
   loginSchema,
   updateUserPreferencesSchema,
 } from '../validators/schemas.ts';
@@ -25,6 +27,14 @@ authRouter.post(
   requireDatabase,
   validateRequest({ body: loginSchema }),
   asyncHandler(login)
+);
+
+authRouter.post(
+  '/customer/login',
+  authRateLimiter,
+  requireDatabase,
+  validateRequest({ body: customerLoginSchema }),
+  asyncHandler(customerLogin)
 );
 
 authRouter.post('/logout', asyncHandler(logout));

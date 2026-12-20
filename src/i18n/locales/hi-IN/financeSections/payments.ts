@@ -99,6 +99,18 @@ const paymentsHi = {
     },
     saving: 'भुगतान सहेजा जा रहा है...',
     save: 'भुगतान सहेजें',
+    fillFullDue: 'पूरा बकाया भरें ({{amount}})',
+    otherMethodAria: 'अन्य भुगतान माध्यम',
+    otherMethodOption: 'अन्य (बैंक / चेक)...',
+    advancedOptionsToggle: 'तिथि, संदर्भ, मैनुअल आवंटन और टिप्पणियां',
+    receiptStep: {
+      title: 'भुगतान दर्ज — रसीद तैयार',
+      subtitle: 'रसीद {{number}}',
+      customer: 'ग्राहक',
+      method: 'भुगतान का तरीका',
+      openFullReceipt: 'रसीद खोलें',
+      recordAnother: 'एक और दर्ज करें',
+    },
   },
   page: {
     pageTitle: 'ग्राहक भुगतान',
@@ -107,6 +119,10 @@ const paymentsHi = {
       'नकद, UPI, बैंक ट्रांसफर और चेक भुगतान, आवंटन और एडवांस क्रेडिट ट्रैक करें।',
     exportCsv: 'CSV निर्यात करें',
     recordPayment: 'भुगतान दर्ज करें',
+    simplified: {
+      filtersAndExport: 'फ़िल्टर और CSV निर्यात',
+      openReceipt: 'रसीद खोलें',
+    },
     pdfError: 'भुगतान रसीद PDF डाउनलोड नहीं हो सकी।',
     loadError: 'भुगतान लोड नहीं हो सके।',
     loading: 'भुगतान लोड हो रहे हैं',
@@ -157,6 +173,7 @@ const paymentsHi = {
     backLink: 'ग्राहक भुगतान पर वापस जाएं',
     loading: 'भुगतान रसीद लोड हो रही है',
     loadError: 'भुगतान रसीद लोड नहीं हो सकी।',
+    advancedControlsToggle: 'उन्नत लेखांकन नियंत्रण (आवंटन हटाएं / पलटें)',
     feedback: {
       allocated:
         '{{allocated}} आवंटित किया गया ({{remaining}} गैर-आवंटित शेष)।',

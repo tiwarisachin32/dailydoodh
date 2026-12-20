@@ -4,6 +4,7 @@ import type {
   EmployeePermissions,
   EmployeeResponsibilityMode,
   HealthResponse,
+  ResolvedShopModuleEntitlements,
   ShopSummary,
   SupportedLocale,
 } from '../types/api';
@@ -13,8 +14,10 @@ export interface AuthSessionPayload {
   user: AuthUser;
   shop: ShopSummary | null;
   subscriptionState?: DerivedSubscriptionState | null;
+  moduleEntitlements?: ResolvedShopModuleEntitlements | null;
   employeePermissions?: EmployeePermissions | null;
   employeeResponsibility?: EmployeeResponsibilityMode | null;
+  customerPortalEnabled?: boolean;
 }
 
 export const authApi = {
@@ -27,6 +30,18 @@ export const authApi = {
     const res = await apiRequest<AuthSessionPayload>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
+    });
+    return res.data;
+  },
+
+  async customerLogin(
+    shopCode: string,
+    mobile: string,
+    password: string
+  ): Promise<AuthSessionPayload> {
+    const res = await apiRequest<AuthSessionPayload>('/api/auth/customer/login', {
+      method: 'POST',
+      body: JSON.stringify({ shopCode, mobile, password }),
     });
     return res.data;
   },

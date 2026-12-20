@@ -1,5 +1,6 @@
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import {
+  CUSTOMER_PORTAL_ACCESS_STATUS,
   CUSTOMER_STATUS,
   CUSTOMER_SUBSCRIPTION_STATUS,
   DELIVERY_SHIFTS,
@@ -372,11 +373,24 @@ export interface CreateCustomerInput {
   allowSharedMobile?: boolean;
 }
 
-export async function createCustomer(
+export interface PreparedCustomerCreationData {
+  mobile: string;
+  whatsappNumber: string;
+  alternateMobile: string | null;
+  openingBalance: {
+    type: OpeningBalanceType;
+    paise: number;
+    effectiveDate: string | null;
+  };
+  customerSince: string;
+  shop: { city: string; state: string };
+  input: CreateCustomerInput;
+}
+
+export async function prepareCustomerCreationData(
   shopId: Types.ObjectId | string,
-  actorUserId: Types.ObjectId | string,
   input: CreateCustomerInput
-) {
+): Promise<PreparedCustomerCreationData> {
   const mobile = normalizeMobile(input.mobile);
   if (!isValidIndianMobile(mobile)) {
     throw new AppError(
@@ -464,146 +478,198 @@ export async function createCustomer(
     throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found.');
   }
 
-  return runCapacityTransaction(async (session) => {
-    const { employeeObjId, routeObjId } =
-      await validateActiveAssignmentTargets(
-        shopId,
-        input.assignedEmployeeId,
-        input.routeId,
-        session
-      );
+  return {
+    mobile,
+    whatsappNumber,
+    alternateMobile,
+    openingBalance,
+    customerSince,
+    shop: { city: shop.city, state: shop.state },
+    input,
+  };
+}
 
-    const { customerCodes } = await reserveCustomerCapacityAndCodes(
+export async function createCustomerWithinSession(params: {
+  shopId: Types.ObjectId | string;
+  actorUserId: Types.ObjectId | string;
+  prepared: PreparedCustomerCreationData;
+  session?: ClientSession;
+  auditAction?: string;
+  extraAuditMetadata?: Record<string, unknown>;
+  /**
+   * When true, caller handles capacity release and compensating rollback if !session.
+   */
+  deferCompensationToCaller?: boolean;
+}) {
+  const {
+    shopId,
+    actorUserId,
+    prepared,
+    session,
+    auditAction = 'CUSTOMER_CREATED',
+    extraAuditMetadata,
+    deferCompensationToCaller = false,
+  } = params;
+  const { input, mobile, whatsappNumber, alternateMobile, openingBalance, customerSince, shop } =
+    prepared;
+
+  const { employeeObjId, routeObjId } =
+    await validateActiveAssignmentTargets(
       shopId,
-      1,
-      1,
+      input.assignedEmployeeId,
+      input.routeId,
       session
     );
-    const customerCode = customerCodes[0];
-    const effectiveDate = getIstBusinessDateString();
 
-    try {
-      const created = await CustomerModel.create(
-        [
-          {
-            shopId,
-            customerCode,
-            fullName: input.fullName.trim(),
-            mobile,
-            whatsappNumber,
-            alternateMobile,
-            email: input.email?.trim() ? input.email.trim().toLowerCase() : null,
-            addressLine1: input.addressLine1.trim(),
-            addressLine2: input.addressLine2?.trim() || null,
-            flatNumber: input.flatNumber?.trim() || null,
-            buildingName: input.buildingName?.trim() || null,
-            locality: input.locality?.trim() || null,
-            landmark: input.landmark?.trim() || null,
-            city: input.city?.trim() || shop.city,
-            state: input.state?.trim() || shop.state,
-            postalCode: input.postalCode?.trim() || null,
-            latitude: input.latitude ?? null,
-            longitude: input.longitude ?? null,
-            assignedEmployeeId: employeeObjId,
-            routeId: routeObjId,
-            deliverySequence: input.deliverySequence ?? null,
-            preferredShift: input.preferredShift ?? DELIVERY_SHIFTS.MORNING,
-            deliveryInstructions: input.deliveryInstructions?.trim() || null,
-            customerSince,
-            openingBalancePaise: openingBalance.paise,
-            openingBalanceType: openingBalance.type,
-            openingBalanceAsOfDate: openingBalance.effectiveDate,
-            openingBalanceNotes: input.openingBalanceNotes?.trim() || null,
-            openingBalanceConsumed: false,
-            status: CUSTOMER_STATUS.ACTIVE,
-            notes: input.notes?.trim() || null,
-            createdBy: actorUserId,
-            updatedBy: actorUserId,
-          },
-        ],
-        session ? { session } : undefined
-      );
-      const customer = Array.isArray(created) ? created[0] : created;
+  const { customerCodes } = await reserveCustomerCapacityAndCodes(
+    shopId,
+    1,
+    1,
+    session
+  );
+  const customerCode = customerCodes[0];
+  const effectiveDate = getIstBusinessDateString();
 
-      await CustomerStatusHistoryModel.create(
+  try {
+    const created = await CustomerModel.create(
+      [
+        {
+          shopId,
+          customerCode,
+          fullName: input.fullName.trim(),
+          mobile,
+          whatsappNumber,
+          alternateMobile,
+          email: input.email?.trim() ? input.email.trim().toLowerCase() : null,
+          addressLine1: input.addressLine1.trim(),
+          addressLine2: input.addressLine2?.trim() || null,
+          flatNumber: input.flatNumber?.trim() || null,
+          buildingName: input.buildingName?.trim() || null,
+          locality: input.locality?.trim() || null,
+          landmark: input.landmark?.trim() || null,
+          city: input.city?.trim() || shop.city,
+          state: input.state?.trim() || shop.state,
+          postalCode: input.postalCode?.trim() || null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
+          assignedEmployeeId: employeeObjId,
+          routeId: routeObjId,
+          deliverySequence: input.deliverySequence ?? null,
+          preferredShift: input.preferredShift ?? DELIVERY_SHIFTS.MORNING,
+          deliveryInstructions: input.deliveryInstructions?.trim() || null,
+          customerSince,
+          openingBalancePaise: openingBalance.paise,
+          openingBalanceType: openingBalance.type,
+          openingBalanceAsOfDate: openingBalance.effectiveDate,
+          openingBalanceNotes: input.openingBalanceNotes?.trim() || null,
+          openingBalanceConsumed: false,
+          status: CUSTOMER_STATUS.ACTIVE,
+          notes: input.notes?.trim() || null,
+          createdBy: actorUserId,
+          updatedBy: actorUserId,
+        },
+      ],
+      session ? { session } : undefined
+    );
+    const customer = Array.isArray(created) ? created[0] : created;
+
+    await CustomerStatusHistoryModel.create(
+      [
+        {
+          shopId,
+          customerId: customer._id,
+          previousStatus: null,
+          newStatus: CUSTOMER_STATUS.ACTIVE,
+          reason: 'Customer registered',
+          effectiveDate,
+          changedBy: actorUserId,
+          changedAt: new Date(),
+          safeMetadata: { customerCode },
+        },
+      ],
+      session ? { session } : undefined
+    );
+
+    if (employeeObjId || routeObjId) {
+      await CustomerAssignmentHistoryModel.create(
         [
           {
             shopId,
             customerId: customer._id,
-            previousStatus: null,
-            newStatus: CUSTOMER_STATUS.ACTIVE,
-            reason: 'Customer registered',
+            previousEmployeeId: null,
+            newEmployeeId: employeeObjId,
+            previousRouteId: null,
+            newRouteId: routeObjId,
+            reason: 'Initial assignment on registration',
             effectiveDate,
             changedBy: actorUserId,
-            changedAt: new Date(),
-            safeMetadata: { customerCode },
           },
         ],
         session ? { session } : undefined
       );
-
-      if (employeeObjId || routeObjId) {
-        await CustomerAssignmentHistoryModel.create(
-          [
-            {
-              shopId,
-              customerId: customer._id,
-              previousEmployeeId: null,
-              newEmployeeId: employeeObjId,
-              previousRouteId: null,
-              newRouteId: routeObjId,
-              reason: 'Initial assignment on registration',
-              effectiveDate,
-              changedBy: actorUserId,
-            },
-          ],
-          session ? { session } : undefined
-        );
-      }
-
-      if (openingBalance.type !== OPENING_BALANCE_TYPES.NONE) {
-        await OpeningBalanceHistoryModel.create(
-          [
-            {
-              shopId,
-              customerId: customer._id,
-              previousType: null,
-              newType: openingBalance.type,
-              previousAmountPaise: 0,
-              newAmountPaise: openingBalance.paise,
-              effectiveDate: openingBalance.effectiveDate ?? effectiveDate,
-              notes: input.openingBalanceNotes?.trim() || 'Initial migration balance',
-              changedBy: actorUserId,
-              changedAt: new Date(),
-            },
-          ],
-          session ? { session } : undefined
-        );
-      }
-
-      await recordAuditLog({
-        shopId,
-        actorUserId,
-        action: 'CUSTOMER_CREATED',
-        entityType: 'Customer',
-        entityId: String(customer._id),
-        metadata: {
-          customerCode,
-          preferredShift: customer.preferredShift,
-          openingBalanceType: openingBalance.type,
-          openingBalancePaise: openingBalance.paise,
-          sharedFamilyMobileConfirmed: Boolean(input.allowSharedMobile),
-        },
-        session,
-      });
-
-      return customer.toJSON();
-    } catch (error) {
-      if (!session) {
-        await releaseCustomerCapacity(shopId, 1).catch(() => {});
-      }
-      throw error;
     }
+
+    if (openingBalance.type !== OPENING_BALANCE_TYPES.NONE) {
+      await OpeningBalanceHistoryModel.create(
+        [
+          {
+            shopId,
+            customerId: customer._id,
+            previousType: null,
+            newType: openingBalance.type,
+            previousAmountPaise: 0,
+            newAmountPaise: openingBalance.paise,
+            effectiveDate: openingBalance.effectiveDate ?? effectiveDate,
+            notes: input.openingBalanceNotes?.trim() || 'Initial migration balance',
+            changedBy: actorUserId,
+            changedAt: new Date(),
+          },
+        ],
+        session ? { session } : undefined
+      );
+    }
+
+    await recordAuditLog({
+      shopId,
+      actorUserId,
+      action: auditAction,
+      entityType: 'Customer',
+      entityId: String(customer._id),
+      metadata: {
+        customerCode,
+        preferredShift: customer.preferredShift,
+        openingBalanceType: openingBalance.type,
+        openingBalancePaise: openingBalance.paise,
+        sharedFamilyMobileConfirmed: Boolean(input.allowSharedMobile),
+        ...(extraAuditMetadata ?? {}),
+      },
+      session,
+    });
+
+    return customer;
+  } catch (error) {
+    if (!session && !deferCompensationToCaller) {
+      await releaseCustomerCapacity(shopId, 1).catch(() => {});
+    }
+    throw error;
+  }
+}
+
+export async function createCustomer(
+  shopId: Types.ObjectId | string,
+  actorUserId: Types.ObjectId | string,
+  input: CreateCustomerInput
+) {
+  const prepared = await prepareCustomerCreationData(shopId, input);
+
+  return runCapacityTransaction(async (session) => {
+    const customer = await createCustomerWithinSession({
+      shopId,
+      actorUserId,
+      prepared,
+      session,
+    });
+    return customer.toJSON();
   });
 }
 
@@ -663,6 +729,35 @@ export async function updateCustomer(
         'INVALID_INDIAN_MOBILE',
         'Please enter a valid 10-digit Indian mobile number.'
       );
+    }
+    const isPortalEnabled =
+      customer.portalAccessStatus ===
+        CUSTOMER_PORTAL_ACCESS_STATUS.ACTIVATION_PENDING ||
+      customer.portalAccessStatus === CUSTOMER_PORTAL_ACCESS_STATUS.ACTIVE ||
+      customer.portalAccessStatus === CUSTOMER_PORTAL_ACCESS_STATUS.SUSPENDED;
+    if (isPortalEnabled && norm !== customer.mobile) {
+      const siblingWithPortal = await CustomerModel.findOne({
+        shopId,
+        _id: { $ne: customer._id },
+        mobile: norm,
+        portalAccessStatus: {
+          $in: [
+            CUSTOMER_PORTAL_ACCESS_STATUS.ACTIVATION_PENDING,
+            CUSTOMER_PORTAL_ACCESS_STATUS.ACTIVE,
+            CUSTOMER_PORTAL_ACCESS_STATUS.SUSPENDED,
+          ],
+        },
+      })
+        .select('_id customerCode')
+        .lean();
+      if (siblingWithPortal) {
+        throw new AppError(
+          409,
+          'PORTAL_MOBILE_ALREADY_LINKED',
+          `Another customer account (${siblingWithPortal.customerCode}) in this shop already uses this mobile number for portal login.`
+        );
+      }
+      customer.portalTokenVersion = (customer.portalTokenVersion ?? 0) + 1;
     }
     customer.mobile = norm;
   }
@@ -1127,6 +1222,14 @@ export async function transitionCustomerStatus(
           customer.deactivationReason = input.reason?.trim() || null;
           customer.pausedAt = null;
           customer.pauseReason = null;
+          if (
+            customer.portalAccessStatus &&
+            customer.portalAccessStatus !==
+              CUSTOMER_PORTAL_ACCESS_STATUS.NOT_ENABLED
+          ) {
+            customer.portalTokenVersion =
+              (customer.portalTokenVersion ?? 0) + 1;
+          }
         } else if (nextStatus === CUSTOMER_STATUS.ACTIVE) {
           if (previousStatus === CUSTOMER_STATUS.INACTIVE) {
             await applyProfileUpdatesOnReactivate(customer, session);

@@ -32,6 +32,7 @@ import { DeliveryStopModel } from '../src/models/DeliveryStop.ts';
 import { EmployeeLeaveModel } from '../src/models/EmployeeLeave.ts';
 import { EmployeeProfileModel } from '../src/models/EmployeeProfile.ts';
 import { ShopModel } from '../src/models/Shop.ts';
+import { ShopSubscriptionModel } from '../src/models/ShopSubscription.ts';
 import { TemporaryDeliveryAssignmentModel } from '../src/models/TemporaryDeliveryAssignment.ts';
 import { createCustomerSubscription } from '../src/services/customerSubscriptionService.ts';
 import {
@@ -66,6 +67,32 @@ function mockLeanQuery<T>(value: T) {
     lean: vi.fn().mockResolvedValue(value),
   };
   return query as never;
+}
+
+function mockEntitlementSubscription() {
+  return mockLeanQuery({
+    status: 'ACTIVE',
+    moduleEntitlements: [
+      {
+        module: 'DELIVERY',
+        status: 'ACTIVE',
+        source: 'PLATFORM_GRANTED',
+        effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+        expiresAt: null,
+        isComplimentary: false,
+        reason: null,
+      },
+      {
+        module: 'PICKUP',
+        status: 'ACTIVE',
+        source: 'PLATFORM_GRANTED',
+        effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+        expiresAt: null,
+        isComplimentary: false,
+        reason: null,
+      },
+    ],
+  });
 }
 
 describe('Phase 8.13.3 — Hybrid Schedules & Temporary Fulfilment Changes', () => {
@@ -122,6 +149,9 @@ describe('Phase 8.13.3 — Hybrid Schedules & Temporary Fulfilment Changes', () 
 
       vi.spyOn(ShopModel, 'findById').mockReturnValue(
         mockLeanQuery({ storePickupSettings: { enabled: true } })
+      );
+      vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+        mockEntitlementSubscription()
       );
 
       await expect(
@@ -636,6 +666,9 @@ describe('Phase 8.13.3 — Hybrid Schedules & Temporary Fulfilment Changes', () 
         inTransaction: () => false,
       } as unknown as mongoose.ClientSession);
       vi.spyOn(BillingPeriodModel, 'findOne').mockReturnValue(mockLeanQuery(null));
+      vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+        mockEntitlementSubscription()
+      );
     }
 
     it('rejects invoice-locked, completed/non-pending, and stale-version items', async () => {

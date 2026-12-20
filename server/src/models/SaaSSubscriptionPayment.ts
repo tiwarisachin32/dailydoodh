@@ -1,11 +1,36 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
+  ALL_PLATFORM_MODULES,
   DEFAULT_CURRENCY,
   SAAS_PAYMENT_REQUEST_TYPE,
   SAAS_PAYMENT_STATUS,
+  SUBSCRIPTION_DISCOUNT_TYPES,
+  type PlatformModule,
   type SaasPaymentRequestType,
   type SaasPaymentStatus,
+  type SubscriptionDiscountType,
 } from '../constants/domain.ts';
+import type { ISubscriptionModuleChargeSnapshot } from './ShopSubscription.ts';
+
+export interface ISaasPaymentPricingQuoteSnapshot {
+  quotationSignature: string | null;
+  pricingVersion: number;
+  quotedAt: Date;
+  quoteExpiresAt: Date;
+  effectiveDate: Date;
+  nextRenewalDate: Date;
+  isLegacyRatePreserved: boolean;
+  complimentaryModules: PlatformModule[];
+  moduleCharges: ISubscriptionModuleChargeSnapshot[];
+  grossMonthlyPaise: number;
+  discountType: SubscriptionDiscountType;
+  discountValue: number;
+  discountPaise: number;
+  discountLabel: string | null;
+  netMonthlyPaise: number;
+  billingMonths: number;
+  totalPayablePaise: number;
+}
 
 export interface ISaaSSubscriptionPayment extends Document {
   _id: Types.ObjectId;
@@ -20,6 +45,8 @@ export interface ISaaSSubscriptionPayment extends Document {
   currency: string;
   customerLimitSnapshot: number;
   employeeLimitSnapshot: number;
+  selectedModules?: PlatformModule[];
+  pricingQuoteSnapshot?: ISaasPaymentPricingQuoteSnapshot;
   requestType: SaasPaymentRequestType;
   paymentMethod: 'UPI';
   utrReference: string;
@@ -40,6 +67,134 @@ export interface ISaaSSubscriptionPayment extends Document {
   createdAt: Date;
   updatedAt: Date;
 }
+
+const paymentModuleChargeSchema = new Schema<ISubscriptionModuleChargeSnapshot>(
+  {
+    module: {
+      type: String,
+      enum: ALL_PLATFORM_MODULES,
+      required: true,
+    },
+    basePricePaise: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    chargedPaise: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    isComplimentary: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    reason: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 300,
+    },
+  },
+  { _id: false }
+);
+
+const paymentPricingQuoteSnapshotSchema =
+  new Schema<ISaasPaymentPricingQuoteSnapshot>(
+    {
+      quotationSignature: {
+        type: String,
+        default: null,
+      },
+      pricingVersion: {
+        type: Number,
+        required: true,
+        min: 1,
+        default: 1,
+      },
+      quotedAt: {
+        type: Date,
+        required: true,
+      },
+      quoteExpiresAt: {
+        type: Date,
+        required: true,
+      },
+      effectiveDate: {
+        type: Date,
+        required: true,
+      },
+      nextRenewalDate: {
+        type: Date,
+        required: true,
+      },
+      isLegacyRatePreserved: {
+        type: Boolean,
+        required: true,
+        default: false,
+      },
+      complimentaryModules: {
+        type: [
+          {
+            type: String,
+            enum: ALL_PLATFORM_MODULES,
+          },
+        ],
+        default: [],
+      },
+      moduleCharges: {
+        type: [paymentModuleChargeSchema],
+        required: true,
+      },
+      grossMonthlyPaise: {
+        type: Number,
+        required: true,
+        min: 0,
+      },
+      discountType: {
+        type: String,
+        enum: Object.values(SUBSCRIPTION_DISCOUNT_TYPES),
+        required: true,
+        default: SUBSCRIPTION_DISCOUNT_TYPES.NONE,
+      },
+      discountValue: {
+        type: Number,
+        required: true,
+        min: 0,
+        default: 0,
+      },
+      discountPaise: {
+        type: Number,
+        required: true,
+        min: 0,
+        default: 0,
+      },
+      discountLabel: {
+        type: String,
+        default: null,
+        trim: true,
+        maxlength: 120,
+      },
+      netMonthlyPaise: {
+        type: Number,
+        required: true,
+        min: 0,
+      },
+      billingMonths: {
+        type: Number,
+        required: true,
+        min: 1,
+        max: 12,
+      },
+      totalPayablePaise: {
+        type: Number,
+        required: true,
+        min: 0,
+      },
+    },
+    { _id: false }
+  );
 
 const saasSubscriptionPaymentSchema = new Schema<ISaaSSubscriptionPayment>(
   {
@@ -114,6 +269,19 @@ const saasSubscriptionPaymentSchema = new Schema<ISaaSSubscriptionPayment>(
       type: Number,
       required: true,
       min: 1,
+    },
+    selectedModules: {
+      type: [
+        {
+          type: String,
+          enum: ALL_PLATFORM_MODULES,
+        },
+      ],
+      default: undefined,
+    },
+    pricingQuoteSnapshot: {
+      type: paymentPricingQuoteSnapshotSchema,
+      default: undefined,
     },
     requestType: {
       type: String,

@@ -98,6 +98,18 @@ const paymentsEn = {
     },
     saving: 'Saving Payment...',
     save: 'Save Payment',
+    fillFullDue: 'Fill Full Due ({{amount}})',
+    otherMethodAria: 'Other payment method',
+    otherMethodOption: 'Other (Bank / Cheque)...',
+    advancedOptionsToggle: 'Date, Reference, Manual Allocation & Notes',
+    receiptStep: {
+      title: 'Payment Recorded — Receipt Ready',
+      subtitle: 'Receipt {{number}}',
+      customer: 'Customer',
+      method: 'Payment Method',
+      openFullReceipt: 'Open Receipt',
+      recordAnother: 'Record Another',
+    },
   },
   page: {
     pageTitle: 'Customer Payments',
@@ -106,6 +118,10 @@ const paymentsEn = {
       'Track Cash, UPI, Bank Transfer & Cheque payments, allocations, and advance credits.',
     exportCsv: 'Export CSV',
     recordPayment: 'Record Payment',
+    simplified: {
+      filtersAndExport: 'Filters & CSV export',
+      openReceipt: 'Open Receipt',
+    },
     pdfError: 'Unable to download payment receipt PDF.',
     loadError: 'Unable to load payments.',
     loading: 'Loading payments',
@@ -156,6 +172,7 @@ const paymentsEn = {
     backLink: 'Back to Customer Payments',
     loading: 'Loading payment receipt',
     loadError: 'Unable to load payment receipt.',
+    advancedControlsToggle: 'Advanced Accounting Controls (Unallocate / Reverse)',
     feedback: {
       allocated:
         'Allocated {{allocated}} ({{remaining}} remaining unapplied).',

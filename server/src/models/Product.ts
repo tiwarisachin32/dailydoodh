@@ -23,6 +23,8 @@ export interface IProduct extends Document {
   pricingQuantityBase: number;
   minimumQuantityBase: number;
   quantityStepBase: number;
+  availableForSubscriptions?: boolean;
+  availableForPos?: boolean;
   status: ProductStatus;
   version: number;
   createdBy: Types.ObjectId;
@@ -108,6 +110,16 @@ const productSchema = new Schema<IProduct>(
         validator: Number.isInteger,
         message: 'quantityStepBase must be an integer.',
       },
+    },
+    availableForSubscriptions: {
+      type: Boolean,
+      default: true,
+      required: false,
+    },
+    availableForPos: {
+      type: Boolean,
+      default: true,
+      required: false,
     },
     status: {
       type: String,

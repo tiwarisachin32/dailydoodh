@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Check,
   CheckCheck,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   History,
   MapPin,
@@ -101,7 +103,9 @@ export function DeliveriesPage() {
   const [shiftFilter, setShiftFilter] = useState<'ALL' | SubscriptionDeliveryShift>('ALL');
   const [employeeFilter, setEmployeeFilter] = useState<string>('ALL');
   const [routeFilter, setRouteFilter] = useState<string>('ALL');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('PENDING');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [showProductTotals, setShowProductTotals] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -745,94 +749,232 @@ export function DeliveriesPage() {
             </div>
           )}
 
-          {/* Filters */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder={t('shop:operations.deliveries.searchPlaceholder')}
-                className="w-full min-h-[42px] rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
-              />
+          {/* Quick Search + Pending / Completed / All Tabs + Collapsible Extra Filters */}
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  enterKeyHint="search"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder={t('shop:operations.deliveries.searchPlaceholder')}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 pl-9 pr-10 py-2 text-sm sm:text-xs focus:border-teal-700 focus:outline-none"
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput('')}
+                    aria-label={t('common:actions.clearSearch', { defaultValue: 'Clear search' })}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                aria-expanded={showAdvancedFilters}
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              >
+                {showAdvancedFilters ? (
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>
+                  {showAdvancedFilters
+                    ? t('shop:operations.deliveries.simplified.hideFilters')
+                    : t('shop:operations.deliveries.simplified.moreFilters')}
+                </span>
+              </button>
             </div>
 
-            <select
-              aria-label={t('shop:operations.deliveries.filterEmployeeAria')}
-              value={employeeFilter}
-              onChange={(e) => {
-                setEmployeeFilter(e.target.value);
-                setPage(1);
-              }}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
-            >
-              <option value="ALL">
-                {t('shop:operations.deliveries.allEmployees')}
-              </option>
-              <option value="UNASSIGNED">
-                {t('shop:operations.deliveries.unassignedStopsOnly')}
-              </option>
-              {allEmployees.map((emp) => (
-                <option key={emp._id} value={emp._id}>
-                  {emp.employeeCode} · {emp.fullName}
-                </option>
-              ))}
-            </select>
+            {/* Quick Pending / Completed / All segmented tabs */}
+            {(() => {
+              const pendingCount = summary
+                ? summary.stops.pending + summary.stops.partiallyCompleted
+                : 0;
+              const completedCount = summary
+                ? summary.stops.delivered +
+                  summary.stops.notDelivered +
+                  summary.stops.cancelled +
+                  summary.stops.completedWithExceptions
+                : 0;
+              const totalCount = summary?.stops.total ?? 0;
+              const isQuickTab =
+                statusFilter === 'PENDING' ||
+                statusFilter === 'COMPLETED' ||
+                statusFilter === 'ALL';
 
-            <select
-              aria-label={t('shop:operations.deliveries.filterRouteAria')}
-              value={routeFilter}
-              onChange={(e) => {
-                setRouteFilter(e.target.value);
-                setPage(1);
-              }}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
-            >
-              <option value="ALL">
-                {t('shop:operations.deliveries.allRoutes')}
-              </option>
-              <option value="UNASSIGNED">
-                {t('shop:operations.deliveries.noRoute')}
-              </option>
-              {routes.map((r) => (
-                <option key={r._id} value={r._id}>
-                  {r.routeCode} · {r.routeName}
-                </option>
-              ))}
-            </select>
+              return (
+                <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1">
+                  {(
+                    [
+                      {
+                        value: 'PENDING',
+                        label: summary
+                          ? t('shop:operations.deliveries.simplified.tabPendingCount', {
+                              count: pendingCount,
+                            })
+                          : t('shop:operations.deliveries.simplified.tabPending'),
+                      },
+                      {
+                        value: 'COMPLETED',
+                        label: summary
+                          ? t('shop:operations.deliveries.simplified.tabCompletedCount', {
+                              count: completedCount,
+                            })
+                          : t('shop:operations.deliveries.simplified.tabCompleted'),
+                      },
+                      {
+                        value: 'ALL',
+                        label: summary
+                          ? t('shop:operations.deliveries.simplified.tabAllCount', {
+                              count: totalCount,
+                            })
+                          : t('shop:operations.deliveries.simplified.tabAll'),
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter(opt.value);
+                        setPage(1);
+                      }}
+                      className={`min-h-[44px] rounded-lg px-2.5 py-1.5 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                        (isQuickTab && statusFilter === opt.value) ||
+                        (!isQuickTab && opt.value === 'ALL')
+                          ? 'bg-white text-teal-800 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
 
-            <select
-              aria-label={t('shop:operations.deliveries.filterStatusAria')}
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
-            >
-              <option value="ALL">
-                {t('shop:operations.deliveries.allStopStatuses')}
-              </option>
-              <option value="PENDING">{t('common:status.PENDING')}</option>
-              <option value="PARTIALLY_COMPLETED">
-                {t('common:status.PARTIALLY_COMPLETED')}
-              </option>
-              <option value="DELIVERED">{t('common:status.DELIVERED')}</option>
-              <option value="NOT_DELIVERED">
-                {t('common:status.NOT_DELIVERED')}
-              </option>
-              <option value="CANCELLED">{t('common:status.CANCELLED')}</option>
-              <option value="COMPLETED_WITH_EXCEPTIONS">
-                {t('common:status.COMPLETED_WITH_EXCEPTIONS')}
-              </option>
-            </select>
+            {showAdvancedFilters && (
+              <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3">
+                <select
+                  aria-label={t('shop:operations.deliveries.filterEmployeeAria')}
+                  value={employeeFilter}
+                  onChange={(e) => {
+                    setEmployeeFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+                >
+                  <option value="ALL">
+                    {t('shop:operations.deliveries.allEmployees')}
+                  </option>
+                  <option value="UNASSIGNED">
+                    {t('shop:operations.deliveries.unassignedStopsOnly')}
+                  </option>
+                  {allEmployees.map((emp) => (
+                    <option key={emp._id} value={emp._id}>
+                      {emp.employeeCode} · {emp.fullName}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label={t('shop:operations.deliveries.filterRouteAria')}
+                  value={routeFilter}
+                  onChange={(e) => {
+                    setRouteFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+                >
+                  <option value="ALL">
+                    {t('shop:operations.deliveries.allRoutes')}
+                  </option>
+                  <option value="UNASSIGNED">
+                    {t('shop:operations.deliveries.noRoute')}
+                  </option>
+                  {routes.map((r) => (
+                    <option key={r._id} value={r._id}>
+                      {r.routeCode} · {r.routeName}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label={t('shop:operations.deliveries.filterStatusAria')}
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white"
+                >
+                  <option value="ALL">
+                    {t('shop:operations.deliveries.allStopStatuses')}
+                  </option>
+                  <option value="PENDING">{t('common:status.PENDING')}</option>
+                  <option value="COMPLETED">
+                    {t('shop:operations.deliveries.simplified.tabCompleted')}
+                  </option>
+                  <option value="PARTIALLY_COMPLETED">
+                    {t('common:status.PARTIALLY_COMPLETED')}
+                  </option>
+                  <option value="DELIVERED">{t('common:status.DELIVERED')}</option>
+                  <option value="NOT_DELIVERED">
+                    {t('common:status.NOT_DELIVERED')}
+                  </option>
+                  <option value="CANCELLED">{t('common:status.CANCELLED')}</option>
+                  <option value="COMPLETED_WITH_EXCEPTIONS">
+                    {t('common:status.COMPLETED_WITH_EXCEPTIONS')}
+                  </option>
+                </select>
+              </div>
+            )}
           </div>
         </section>
 
-        {/* Summary KPI Strip */}
+        {/* Daily Progress + Summary KPI Strip */}
         {summary && (
           <section className="space-y-3">
+            {(() => {
+              const handled =
+                summary.stops.delivered +
+                summary.stops.notDelivered +
+                summary.stops.cancelled +
+                summary.stops.completedWithExceptions;
+              const total = summary.stops.total;
+              const pct =
+                total > 0 ? Math.min(100, Math.round((handled / total) * 100)) : 0;
+              return (
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-900">
+                      {t('shop:operations.deliveries.simplified.progressTitle')}
+                    </span>
+                    <span className="font-mono font-semibold text-teal-800 tabular-nums">
+                      {t('shop:operations.deliveries.simplified.progressSummary', {
+                        handled,
+                        total,
+                        pct,
+                      })}
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="h-full rounded-full bg-teal-700 transition-[width] duration-300"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-2xl border border-slate-200 bg-white p-4">
                 <p className="text-xs text-slate-500">
@@ -932,51 +1074,72 @@ export function DeliveriesPage() {
               )}
 
             {summary.productTotals.length > 0 && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                  <thead className="text-slate-500">
-                    <tr>
-                      <th className="py-1.5 pr-4 font-semibold">
-                        {t('shop:operations.deliveries.productTable.product')}
-                      </th>
-                      <th className="py-1.5 pr-4 font-semibold">
-                        {t('shop:operations.deliveries.productTable.scheduled')}
-                      </th>
-                      <th className="py-1.5 pr-4 font-semibold">
-                        {t('shop:operations.deliveries.productTable.delivered')}
-                      </th>
-                      <th className="py-1.5 text-right font-semibold">
-                        {t('shop:operations.deliveries.productTable.actualValue')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {summary.productTotals.map((pt) => (
-                      <tr key={pt.productId}>
-                        <td className="py-1.5 pr-4 font-medium text-slate-900">
-                          {pt.productName}
-                        </td>
-                        <td className="py-1.5 pr-4 font-mono text-slate-700 tabular-nums">
-                          {formatQuantityWithUnit(
-                            pt.scheduledQuantityBase,
-                            pt.baseUnit,
-                            pt.displayUnit
-                          )}
-                        </td>
-                        <td className="py-1.5 pr-4 font-mono font-semibold text-emerald-700 tabular-nums">
-                          {formatQuantityWithUnit(
-                            pt.deliveredQuantityBase,
-                            pt.baseUnit,
-                            pt.displayUnit
-                          )}
-                        </td>
-                        <td className="py-1.5 font-mono font-semibold text-right text-slate-900 tabular-nums">
-                          {formatPaiseToInr(pt.actualAmountPaise)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={showProductTotals}
+                  onClick={() => setShowProductTotals((prev) => !prev)}
+                  className="flex w-full min-h-[44px] items-center justify-between gap-2 px-4 py-3 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                >
+                  <span>
+                    {t('shop:operations.deliveries.simplified.productTotalsToggle', {
+                      count: summary.productTotals.length,
+                    })}
+                  </span>
+                  {showProductTotals ? (
+                    <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                  )}
+                </button>
+                {showProductTotals && (
+                  <div className="border-t border-slate-100 p-4 overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                      <thead className="text-slate-500">
+                        <tr>
+                          <th className="py-1.5 pr-4 font-semibold">
+                            {t('shop:operations.deliveries.productTable.product')}
+                          </th>
+                          <th className="py-1.5 pr-4 font-semibold">
+                            {t('shop:operations.deliveries.productTable.scheduled')}
+                          </th>
+                          <th className="py-1.5 pr-4 font-semibold">
+                            {t('shop:operations.deliveries.productTable.delivered')}
+                          </th>
+                          <th className="py-1.5 text-right font-semibold">
+                            {t('shop:operations.deliveries.productTable.actualValue')}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {summary.productTotals.map((pt) => (
+                          <tr key={pt.productId}>
+                            <td className="py-1.5 pr-4 font-medium text-slate-900">
+                              {pt.productName}
+                            </td>
+                            <td className="py-1.5 pr-4 font-mono text-slate-700 tabular-nums">
+                              {formatQuantityWithUnit(
+                                pt.scheduledQuantityBase,
+                                pt.baseUnit,
+                                pt.displayUnit
+                              )}
+                            </td>
+                            <td className="py-1.5 pr-4 font-mono font-semibold text-emerald-700 tabular-nums">
+                              {formatQuantityWithUnit(
+                                pt.deliveredQuantityBase,
+                                pt.baseUnit,
+                                pt.displayUnit
+                              )}
+                            </td>
+                            <td className="py-1.5 font-mono font-semibold text-right text-slate-900 tabular-nums">
+                              {formatPaiseToInr(pt.actualAmountPaise)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -1188,9 +1351,9 @@ export function DeliveriesPage() {
                           type="button"
                           disabled={isMutating || stop.hasUnresolvedRate}
                           onClick={() => completeStopMutation.mutate(stop)}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                         >
-                          <Check className="h-3.5 w-3.5" />
+                          <Check className="h-4 w-4" />
                           <span>
                             {t('shop:operations.deliveries.stopCard.markStopDelivered')}
                           </span>
@@ -1201,9 +1364,9 @@ export function DeliveriesPage() {
                           type="button"
                           disabled={isMutating}
                           onClick={() => openExtraModal(stop)}
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
-                          <Plus className="h-3.5 w-3.5" />
+                          <Plus className="h-4 w-4" />
                           <span>{t('shop:operations.deliveries.stopCard.extraItem')}</span>
                         </button>
                       )}
@@ -1221,18 +1384,18 @@ export function DeliveriesPage() {
                               currentEmployeeId: stop.assignedEmployeeId ?? '',
                             });
                           }}
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
-                          <UserCheck className="h-3.5 w-3.5" />
+                          <UserCheck className="h-4 w-4" />
                           <span>{t('shop:operations.deliveries.stopCard.reassign')}</span>
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => setHistoryStopId(stop._id)}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                       >
-                        <History className="h-3.5 w-3.5" />
+                        <History className="h-4 w-4" />
                         <span>{t('shop:operations.deliveries.stopCard.history')}</span>
                       </button>
                     </div>
@@ -1372,17 +1535,19 @@ export function DeliveriesPage() {
                                       expectedVersion: item.version,
                                     })
                                   }
-                                  className="min-h-[36px] rounded-lg bg-teal-700 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
                                 >
-                                  {t('shop:operations.deliveries.itemRow.deliver')}
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>{t('shop:operations.deliveries.itemRow.deliver')}</span>
                                 </button>
                                 <button
                                   type="button"
                                   disabled={isMutating || rateMissing}
                                   onClick={() => openAdjustModal(item)}
-                                  className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                                 >
-                                  {t('shop:operations.deliveries.itemRow.adjustQty')}
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                  <span>{t('shop:operations.deliveries.itemRow.adjustQty')}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1395,7 +1560,7 @@ export function DeliveriesPage() {
                                       item,
                                     });
                                   }}
-                                  className="min-h-[36px] rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 cursor-pointer"
+                                  className="min-h-[44px] rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 cursor-pointer"
                                 >
                                   {t('shop:operations.deliveries.itemRow.notDelivered')}
                                 </button>
@@ -1407,7 +1572,7 @@ export function DeliveriesPage() {
                                     setExceptionReason('');
                                     setExceptionModal({ mode: 'CANCEL', item });
                                   }}
-                                  className="min-h-[36px] rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                                  className="min-h-[44px] rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                                 >
                                   {t('shop:operations.deliveries.itemRow.cancel')}
                                 </button>
@@ -1418,7 +1583,7 @@ export function DeliveriesPage() {
                                 type="button"
                                 disabled={isMutating}
                                 onClick={() => openCorrectModal(item)}
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                               >
                                 <Edit3 className="h-3.5 w-3.5" />
                                 <span>{t('shop:operations.deliveries.itemRow.correct')}</span>

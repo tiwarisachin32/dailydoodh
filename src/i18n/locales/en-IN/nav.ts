@@ -30,6 +30,8 @@ const navEn = {
     deliveriesShort: 'Deliveries',
     pickups: 'Store Pickups',
     pickupsShort: 'Pickups',
+    pos: 'Walk-in POS',
+    posShort: 'POS',
     calendar: 'Operations Calendar',
     calendarShort: 'Calendar',
     holidays: 'Shop Holidays',
@@ -48,6 +50,11 @@ const navEn = {
     settingsShort: 'Settings',
     more: 'More',
     moreShort: 'More',
+    operations: 'Operations',
+    operationsShort: 'Operations',
+    deliverySingle: 'Delivery',
+    pickupSingle: 'Pickup',
+    posSingle: 'POS',
   },
   employee: {
     home: 'My Route & Customers',
@@ -56,8 +63,17 @@ const navEn = {
     deliveriesShort: 'Deliveries',
     pickups: 'Store Pickup',
     pickupsShort: 'Pickups',
+    pos: 'Walk-in POS',
+    posShort: 'POS',
     profile: 'My Profile',
     profileShort: 'Profile',
+  },
+  customer: {
+    home: 'Home',
+    myMilk: 'My Milk',
+    calendar: 'Calendar',
+    bills: 'Bills',
+    profile: 'Profile',
   },
 } as const;
 

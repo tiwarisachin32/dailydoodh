@@ -249,6 +249,8 @@ const adminTe = {
     creatingShop: 'దుకాణం సృష్టించబడుతోంది...',
     createButton: 'దుకాణం సృష్టించి {{planName}} ట్రయల్ ప్రారంభించండి',
     freePlanWord: 'ఉచిత',
+    postTrialQuoteHeading: 'ట్రయల్ తర్వాత నెలవారీ సబ్‌స్క్రిప్షన్ ప్రివ్యూ',
+    freeTrialQuoteNote: 'మొదటి 2 క్యాలెండర్ నెలలు పూర్తిగా ఉచితం; ట్రయల్ ముగిసిన తర్వాత మాత్రమే ఒప్పంద నెలవారీ ధర వర్తిస్తుంది.',
   },
   shopDetail: {
     fallbackTitle: 'దుకాణం వివరాలు',
@@ -292,6 +294,7 @@ const adminTe = {
     selectPlanAria: 'సబ్‌స్క్రిప్షన్ ప్లాన్ ఎంచుకోండి',
     planOptionLabel: '{{name}} ({{price}}/నెల · {{customers}} కస్టమర్లు)',
     applyPlanBtn: 'ఎంచుకున్న ప్లాన్ వర్తింపజేయి',
+    contractedPricingTitle: 'ఒప్పంద ధర స్నాప్‌షాట్ (v{{version}})',
     auditNotePlaceholder: 'మాన్యువల్ మార్పు కోసం ఐచ్ఛిక ఆడిట్ గమనిక...',
     plusOneMonthTrial: '+1 నెల ట్రయల్',
     activateOneMonthPaid: '1 నెల చెల్లింపు యాక్టివేట్ / పొడిగించు',
@@ -330,8 +333,30 @@ const adminTe = {
     updatedSuccess: 'ప్లాన్ విజయవంతంగా అప్‌డేట్ చేయబడింది.',
     updateError: 'ప్లాన్‌ను అప్‌డేట్ చేయలేకపోయాము.',
     validPriceError: 'INRలో సరైన నెలవారీ ధరను నమోదు చేయండి.',
+    validModulePriceError: '{{module}} కోసం INRలో సరైన నెలవారీ ధర నమోదు చేయండి లేదా ఖాళీగా ఉంచండి.',
+    validBundleDiscountError: 'సరైన బండిల్ తగ్గింపు విలువను నమోదు చేయండి.',
+    percentDiscountMaxError: 'శాతం బండిల్ తగ్గింపు 100% మించకూడదు.',
     validCustomerLimitError: 'కస్టమర్ పరిమితి కనీసం 1 ఉండాలి.',
     validEmployeeLimitError: 'ఉద్యోగి పరిమితి కనీసం 1 ఉండాలి.',
+    scheduledSuccess: 'ధర సవరణ {{date}} నుండి అమలులోకి వచ్చేలా షెడ్యూల్ చేయబడింది.',
+    upcomingRevisionBanner: 'షెడ్యూల్ చేసిన v{{version}} అమలు {{date}} (మూల ధర {{price}}/నెల)',
+    modulePricingTitle: 'మాడ్యూల్ నెలవారీ ధర (INR)',
+    modulePricingSubtitle: 'ఈ టైర్‌లో మాడ్యూల్ నెలవారీ ధరలను కాన్ఫిగర్ చేయండి. స్వీయ-సేవకు కాన్ఫిగర్ చేయకుంటే ఖాళీగా ఉంచండి.',
+    unconfiguredPlaceholder: 'కాన్ఫిగర్ చేయబడలేదు',
+    bundleDiscountsTitle: 'మాడ్యూల్ బండిల్ తగ్గింపులు',
+    bundleDiscountsSubtitle: 'నిర్దిష్ట మాడ్యూల్ కలయికలకు స్థిర INR లేదా శాతం తగ్గింపులను వర్తింపజేయండి.',
+    addBundleRule: 'నియమం జోడించు',
+    discountFixedInr: 'స్థిర INR తగ్గింపు',
+    discountPercent: 'శాతం (%) తగ్గింపు',
+    bundleLabelPlaceholder: 'ఐచ్ఛిక లేబుల్ (ఉదా. ఫుల్ సూట్ బండిల్)',
+    ruleActive: 'యాక్టివ్',
+    effectiveFromDateLabel: 'ధర అమలు తేదీ (ఐచ్ఛికం)',
+    pricingChangeNoteLabel: 'ధర సవరణ గమనిక (ఐచ్ఛికం)',
+    pricingChangeNotePlaceholder: 'ధర లేదా బండిల్ మార్పు కారణం...',
+    hideComboMatrix: '7-కలయిక ధర మ్యాట్రిక్స్ దాచు',
+    showComboMatrix: 'అన్ని 7 మాడ్యూల్ కలయికలను ప్రివ్యూ చేయండి',
+    rateNotConfigured: 'కాన్ఫిగర్ చేయబడలేదు',
+    bundleDiscountApplied: 'బండిల్ తగ్గింపు',
   },
   subscriptions: {
     pageTitle: 'సబ్‌స్క్రిప్షన్‌లు & ఆదాయం',
@@ -385,6 +410,7 @@ const adminTe = {
     limitsSummary: '{{cust}} కస్టమర్లు · {{emp}} సిబ్బంది',
     daysRemaining: '{{days}} రోజులు మిగిలాయి',
     graceLabel: 'గ్రేస్:',
+    legacyRateBadge: 'పాత ధర భద్రపరచబడింది',
   },
   settings: {
     pageTitle: 'ప్లాట్‌ఫారమ్ సెట్టింగ్‌లు',
@@ -416,6 +442,86 @@ const adminTe = {
     defaultTimezoneLabel: 'డిఫాల్ట్ టైమ్‌జోన్',
     maintenanceModeLabel: 'మెయింటెనెన్స్ మోడ్',
     saveSettingsBtn: 'సెట్టింగ్‌లు సేవ్ చేయి',
+  },
+  modules: {
+    sectionTitle: 'ప్లాట్‌ఫారమ్ వ్యాపార మాడ్యూళ్లు',
+    sectionHint:
+      'యాక్టివ్ మాడ్యూళ్లను ఎంచుకోండి, భవిష్యత్ ప్రారంభ తేదీలను షెడ్యూల్ చేయండి, గడువు తేదీలను సెట్ చేయండి లేదా కాంప్లిమెంటరీ యాక్సెస్ ఇవ్వండి. మాడ్యూల్ అర్హతలను సూపర్ అడ్మిన్ మాత్రమే మార్చగలరు.',
+    legacyDefaultTag: 'లీగసీ డిఫాల్ట్ (డెలివరీ మాత్రమే)',
+    createShopTitle: 'ప్రారంభించిన ప్లాట్‌ఫారమ్ మాడ్యూళ్లు *',
+    createShopSubtitle:
+      'డిఫాల్ట్‌గా ప్లాన్‌లో ఉన్న మాడ్యూళ్లు వస్తాయి. కనీసం ఒక యాక్టివ్ మాడ్యూల్ ఎంచుకోండి.',
+    resetToPlanDefaults: 'ప్లాన్ డిఫాల్ట్‌లకు రీసెట్ చేయండి',
+    planModulesTitle: 'వ్యాపార మాడ్యూల్ అర్హతలు',
+    planModulesSubtitle:
+      'ఈ ప్లాన్‌లో దుకాణం ఆన్‌బోర్డ్ చేసేటప్పుడు డిఫాల్ట్‌గా మరియు ఎంపికకు అందుబాటులో ఉండే మాడ్యూళ్లను కాన్ఫిగర్ చేయండి.',
+    includedByDefaultLabel: 'డిఫాల్ట్‌గా చేర్చబడినవి',
+    availableOnPlanLabel: 'ప్లాన్‌లో ఎంపికకు అందుబాటులో ఉన్నవి',
+    atLeastOneRequired:
+      'కనీసం ఒక వ్యాపార మాడ్యూల్ (హోమ్ డెలివరీ, స్టోర్ పికప్, లేదా వాక్-ఇన్ POS) ఎంచుకోండి.',
+    complimentaryReasonRequired:
+      'కాంప్లిమెంటరీ {{module}} యాక్సెస్ కోసం కారణం నమోదు చేయండి.',
+    invalidDateRange:
+      '{{module}} గడువు తేదీ దాని ప్రారంభ తేదీ కంటే ఖచ్చితంగా తర్వాత ఉండాలి.',
+    revocationReasonRequired:
+      'యాక్టివ్ మాడ్యూళ్లను పరిమితం చేయడానికి లేదా రద్దు చేయడానికి ముందు క్రింద ఆడిట్ కారణం నమోదు చేయండి.',
+    complimentaryTag: 'కాంప్లిమెంటరీ',
+    upcomingShort: 'రాబోయేది',
+    sourceLabel: 'మూలం: {{source}}',
+    expiresLabel: 'గడువు {{date}}',
+    upcomingScheduledNotice: '{{date}}న ప్రారంభం షెడ్యూల్ చేయబడింది',
+    willRevokeNotice:
+      'నిలిపివేయడం వల్ల యాక్టివ్ యాక్సెస్ రద్దవుతుంది మరియు పాత రికార్డులు భద్రంగా ఉంటాయి.',
+    effectiveFromLabel: 'అమలు తేదీ',
+    expiresAtLabel: 'గడువు తేదీ (ఐచ్ఛికం)',
+    grantComplimentaryLabel: 'కాంప్లిమెంటరీ యాక్సెస్‌గా ఇవ్వండి',
+    complimentaryAccessLabel: 'కాంప్లిమెంటరీ మాడ్యూల్ యాక్సెస్ (కారణం అవసరం)',
+    complimentaryReasonPlaceholder:
+      'కాంప్లిమెంటరీ యాక్సెస్ కారణం (తప్పనిసరి)...',
+    moduleReasonPlaceholder: 'ఈ మాడ్యూల్ అర్హత కోసం ఐచ్ఛిక గమనిక...',
+    optionalGrantNotePlaceholder: 'మాడ్యూల్ మంజూరుకు ఐచ్ఛిక గమనిక...',
+    auditReasonLabel: 'మాడ్యూల్ అప్‌డేట్ కోసం ఆడిట్ కారణం',
+    auditReasonPlaceholder:
+      'మాడ్యూళ్లను ఇవ్వడం, షెడ్యూల్ చేయడం లేదా పరిమితం చేయడానికి కారణం (రద్దుకు తప్పనిసరి)...',
+    checkingObligations: 'బాధ్యతలను తనిఖీ చేస్తోంది...',
+    saveModulesBtn: 'మాడ్యూల్ అర్హతలను సేవ్ చేయండి',
+    savedSuccess: 'దుకాణం మాడ్యూల్ అర్హతలు విజయవంతంగా అప్‌డేట్ అయ్యాయి.',
+    saveError: 'దుకాణం మాడ్యూల్ అర్హతలను అప్‌డేట్ చేయలేకపోయాము.',
+    historyModulesLine: 'ప్రభావిత మాడ్యూళ్లు: {{modules}}',
+    obligationsModalTitle: 'యాక్టివ్ కార్యకలాప బాధ్యతలు కనుగొనబడ్డాయి',
+    obligationsModalBody:
+      '{{modules}}ను పరిమితం చేయడం వల్ల దిగువ జాబితా చేసిన యాక్టివ్ రికార్డుల లైవ్ కార్యకలాపాలు నిలిచిపోతాయి. ప్రస్తుత ఇన్‌వాయిస్‌లు, బకాయిలు, చెల్లింపులు, ఖాతా చరిత్ర మరియు ఉద్యోగుల డేటాబేస్ అనుమతులు భద్రంగా ఉంటాయి.',
+    confirmRestrictionBtn: 'నిర్ధారించి పరిమితిని వర్తింపజేయండి',
+    names: {
+      DELIVERY: 'హోమ్ డెలివరీ',
+      PICKUP: 'స్టోర్ పికప్',
+      POS: 'వాక్-ఇన్ POS',
+    },
+    shortNames: {
+      DELIVERY: 'డెలివరీ',
+      PICKUP: 'పికప్',
+      POS: 'POS',
+    },
+    descriptions: {
+      DELIVERY:
+        'డోర్‌స్టెప్ రూట్లు, డెలివరీ రైడర్లు మరియు రెగ్యులర్ ఇంటి పాల షెడ్యూళ్లు.',
+      PICKUP:
+        'కౌంటర్ పికప్ వరుస, దుకాణం కలెక్షన్ షెడ్యూళ్లు మరియు హైబ్రిడ్ ఆర్డర్లు.',
+      POS: 'వాక్-ఇన్ కౌంటర్ అమ్మకాలు, ప్రామాణిక ధర కేటలాగ్ మరియు రసీదు బిల్లింగ్.',
+    },
+    statuses: {
+      ACTIVE: 'యాక్టివ్',
+      UPCOMING: 'రాబోయేది',
+      EXPIRED: 'గడువు ముగిసింది',
+      REVOKED: 'రద్దు చేయబడింది',
+      NOT_ENTITLED: 'అర్హత లేదు',
+    },
+    sources: {
+      PLAN_INCLUDED: 'ప్లాన్‌లో చేర్చబడింది',
+      PLATFORM_GRANTED: 'ప్లాట్‌ఫారమ్ మంజూరు',
+      COMPLIMENTARY: 'కాంప్లిమెంటరీ',
+      LEGACY_DEFAULT: 'లీగసీ డిఫాల్ట్',
+    },
   },
 } as const;
 

@@ -24,6 +24,7 @@ import {
   getTodayIstIsoDate,
   normalizeIndianDigits,
 } from '../../utils/formatters';
+import { UnifiedCustomerOnboardingForm } from './UnifiedCustomerOnboardingForm';
 
 interface DuplicateMatchItem {
   _id: string;
@@ -94,7 +95,25 @@ function buildInitialState(
   };
 }
 
-export function CustomerFormModal({
+export function CustomerFormModal(props: CustomerFormModalProps) {
+  if (!props.customer) {
+    return (
+      <UnifiedCustomerOnboardingForm
+        usage={props.usage}
+        employees={props.employees}
+        routes={props.routes}
+        defaultCity={props.defaultCity}
+        defaultState={props.defaultState}
+        onClose={props.onClose}
+        onSaved={props.onSaved}
+        onRequestReactivate={props.onRequestReactivate}
+      />
+    );
+  }
+  return <CustomerEditFormModal {...props} />;
+}
+
+function CustomerEditFormModal({
   customer,
   usage,
   employees,

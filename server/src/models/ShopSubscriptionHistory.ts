@@ -1,6 +1,8 @@
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import {
+  ALL_PLATFORM_MODULES,
   SUBSCRIPTION_HISTORY_EVENT_TYPES,
+  type PlatformModule,
   type SubscriptionHistoryEventType,
 } from '../constants/domain.ts';
 
@@ -26,6 +28,9 @@ export interface IShopSubscriptionHistory extends Document {
   paymentId: Types.ObjectId | null;
   amountPaise: number | null;
   reason: string | null;
+  affectedModules?: PlatformModule[];
+  moduleChangesSummary?: Record<string, unknown> | null;
+  pricingSnapshotSummary?: Record<string, unknown> | null;
   createdAt: Date;
 }
 
@@ -127,6 +132,23 @@ const shopSubscriptionHistorySchema = new Schema<IShopSubscriptionHistory>(
       default: null,
       trim: true,
       maxlength: 300,
+    },
+    affectedModules: {
+      type: [
+        {
+          type: String,
+          enum: ALL_PLATFORM_MODULES,
+        },
+      ],
+      default: undefined,
+    },
+    moduleChangesSummary: {
+      type: Schema.Types.Mixed,
+      default: undefined,
+    },
+    pricingSnapshotSummary: {
+      type: Schema.Types.Mixed,
+      default: undefined,
     },
   },
   {

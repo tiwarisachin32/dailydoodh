@@ -30,7 +30,10 @@ import { DeliveryItemModel } from '../models/DeliveryItem.ts';
 import { EmployeeProfileModel } from '../models/EmployeeProfile.ts';
 import { ExpenseModel } from '../models/Expense.ts';
 import { InvoiceModel } from '../models/Invoice.ts';
-import { PaymentAllocationModel } from '../models/PaymentAllocation.ts';
+import {
+  PaymentAllocationModel,
+  type IPaymentAllocation,
+} from '../models/PaymentAllocation.ts';
 import { ProductModel } from '../models/Product.ts';
 import { UserModel } from '../models/User.ts';
 import {
@@ -110,7 +113,7 @@ export async function getFinanceDashboard(
         $lt: monthRange.endDateExclusive,
       },
     })
-      .select('amountPaise paymentMethod')
+      .select('amountPaise paymentMethod paymentDate')
       .lean(),
     ExpenseModel.find({
       shopId,
@@ -240,6 +243,8 @@ export async function getFinanceDashboard(
   }
 
   let monthCollectedAmountPaise = 0;
+  let todayCollectedAmountPaise = 0;
+  let todayPaymentsCount = 0;
   let cashCollectedPaise = 0;
   let upiCollectedPaise = 0;
   let chequeCollectedPaise = 0;
@@ -248,6 +253,10 @@ export async function getFinanceDashboard(
   for (const pay of monthPayments) {
     const amt = Number(pay.amountPaise ?? 0);
     monthCollectedAmountPaise += amt;
+    if (String(pay.paymentDate ?? '') === todayIst) {
+      todayCollectedAmountPaise += amt;
+      todayPaymentsCount += 1;
+    }
     if (pay.paymentMethod === PAYMENT_METHODS.CASH) {
       cashCollectedPaise += amt;
     } else if (pay.paymentMethod === PAYMENT_METHODS.UPI) {
@@ -298,6 +307,8 @@ export async function getFinanceDashboard(
       monthPostedInvoicesCount,
       monthCollectedAmountPaise,
       monthPaymentsCount: monthPayments.length,
+      todayCollectedAmountPaise,
+      todayPaymentsCount,
       monthExpensesTotalPaise,
       monthExpensesCount: monthExpenses.length,
       monthRefundsTotalPaise,
@@ -518,7 +529,20 @@ export async function getOutstandingDuesReport(
   };
 
   let totalOutstandingPaise = 0;
-  const rows = [];
+  const rows: Array<{
+    customerId: string;
+    customerCode: string;
+    fullName: string;
+    mobile: string;
+    status: string;
+    netBalancePaise: number;
+    outstandingObligationsPaise: number;
+    unappliedAdvancePaise: number;
+    openingDuePaise: number;
+    notYetDuePaise: number;
+    overduePaise: number;
+    maxDaysOverdue: number;
+  }> = [];
 
   for (const cust of customers) {
     const snap = accountSnapshots.get(String(cust._id));
@@ -606,8 +630,8 @@ export async function getCollectionsReport(params: {
       ? CustomerModel.find({ _id: { $in: custIds }, shopId: params.shopId })
           .select('_id customerCode fullName mobile')
           .lean()
-      : [],
-    payIds.length > 0
+      : Promise.resolve([]),
+    (payIds.length > 0
       ? PaymentAllocationModel.find({
           shopId: params.shopId,
           creditSourceType: 'PAYMENT',
@@ -616,7 +640,14 @@ export async function getCollectionsReport(params: {
         })
           .select('creditSourceId targetType targetId allocatedAmountPaise')
           .lean()
-      : [],
+      : Promise.resolve([])) as Promise<
+      Array<
+        Pick<
+          IPaymentAllocation,
+          'creditSourceId' | 'targetType' | 'targetId' | 'allocatedAmountPaise'
+        >
+      >
+    >,
   ]);
 
   const invoiceTargetIds = Array.from(
@@ -636,8 +667,8 @@ export async function getCollectionsReport(params: {
           .lean()
       : [];
 
-  const custMap = new Map(customers.map((c) => [String(c._id), c]));
-  const invMap = new Map(invoices.map((i) => [String(i._id), i]));
+  const custMap = new Map(customers.map((c) => [String(c._id), c] as const));
+  const invMap = new Map(invoices.map((i) => [String(i._id), i] as const));
   const allocsByPay = new Map<string, typeof allocations>();
   for (const a of allocations) {
     const k = String(a.creditSourceId);
@@ -741,7 +772,16 @@ export async function getAdvancesReport(shopId: Types.ObjectId | string) {
   );
 
   let totalAdvanceBalancePaise = 0;
-  const items = [];
+  const items: Array<{
+    customerId: string;
+    customerCode: string;
+    fullName: string;
+    mobile: string;
+    status: string;
+    unappliedAdvancePaise: number;
+    netBalancePaise: number;
+    creditSources: unknown[];
+  }> = [];
   for (const cust of customers) {
     const snap = accountSnapshots.get(String(cust._id));
     if (!snap || snap.unappliedAdvancePaise <= 0) continue;
@@ -1135,9 +1175,9 @@ export async function getFulfilmentOperationsReport(params: {
       : Promise.resolve([]),
   ]);
 
-  const custMap = new Map(customers.map((c) => [String(c._id), c]));
-  const prodMap = new Map(products.map((p) => [String(p._id), p]));
-  const userMap = new Map(users.map((u) => [String(u._id), u]));
+  const custMap = new Map(customers.map((c) => [String(c._id), c] as const));
+  const prodMap = new Map(products.map((p) => [String(p._id), p] as const));
+  const userMap = new Map(users.map((u) => [String(u._id), u] as const));
   const latestQtyBySub = new Map<string, number>();
   for (const rev of revisions) {
     const k = String(rev.subscriptionId);

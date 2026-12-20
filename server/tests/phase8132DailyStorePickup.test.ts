@@ -34,6 +34,7 @@ import { ProductModel } from '../src/models/Product.ts';
 import { ProductPriceModel } from '../src/models/ProductPrice.ts';
 import { ShopModel } from '../src/models/Shop.ts';
 import { ShopHolidayModel } from '../src/models/ShopHoliday.ts';
+import { ShopSubscriptionModel } from '../src/models/ShopSubscription.ts';
 import { UserModel } from '../src/models/User.ts';
 import { createCustomerSubscription, updateCustomerSubscription } from '../src/services/customerSubscriptionService.ts';
 import {
@@ -91,6 +92,31 @@ function stubOpenBillingAndNoReplay() {
   );
   vi.spyOn(AuditLogModel, 'create').mockResolvedValue([] as never);
   vi.spyOn(DeliveryEventModel, 'create').mockResolvedValue([] as never);
+  vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+    mockChain({
+      status: 'ACTIVE',
+      moduleEntitlements: [
+        {
+          module: 'DELIVERY',
+          status: 'ACTIVE',
+          source: 'PLATFORM_GRANTED',
+          effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+          expiresAt: null,
+          isComplimentary: false,
+          reason: null,
+        },
+        {
+          module: 'PICKUP',
+          status: 'ACTIVE',
+          source: 'PLATFORM_GRANTED',
+          effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+          expiresAt: null,
+          isComplimentary: false,
+          reason: null,
+        },
+      ],
+    }) as never
+  );
 }
 
 describe('Phase 8.13.2 — Daily Store Pickup Management', () => {
@@ -194,6 +220,31 @@ describe('Phase 8.13.2 — Daily Store Pickup Management', () => {
   it('blocks creating or switching a subscription to STORE_PICKUP with 409 STORE_PICKUP_ACTIVATION_GATED', async () => {
     vi.spyOn(ShopModel, 'findById').mockReturnValue(
       mockChain({ storePickupSettings: { enabled: true } }) as never
+    );
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      mockChain({
+        status: 'ACTIVE',
+        moduleEntitlements: [
+          {
+            module: 'DELIVERY',
+            status: 'ACTIVE',
+            source: 'PLATFORM_GRANTED',
+            effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+            expiresAt: null,
+            isComplimentary: false,
+            reason: null,
+          },
+          {
+            module: 'PICKUP',
+            status: 'ACTIVE',
+            source: 'PLATFORM_GRANTED',
+            effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+            expiresAt: null,
+            isComplimentary: false,
+            reason: null,
+          },
+        ],
+      }) as never
     );
 
     await expect(

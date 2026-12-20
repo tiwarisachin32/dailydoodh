@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  ChevronDown,
+  ChevronUp,
   Download,
   Eye,
   MessageCircle,
@@ -9,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { useAuth } from '../../../hooks/useAuth';
@@ -32,6 +34,7 @@ export function PaymentsPage() {
   const { t } = useTranslation(['finance', 'common']);
   const { subscriptionState } = useAuth();
   const isReadOnly = Boolean(subscriptionState?.isReadOnly);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -39,8 +42,18 @@ export function PaymentsPage() {
   const [toDate, setToDate] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'ALL' | PaymentMethod>('ALL');
   const [paymentStatus, setPaymentStatus] = useState<string>('ALL');
+  const [showFiltersPanel, setShowFiltersPanel] = useState(false);
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('add') === '1' && !isReadOnly) {
+      setModalOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('add');
+      setSearchParams(next, { replace: true });
+    }
+  }, [isReadOnly, searchParams, setSearchParams]);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<{
@@ -111,76 +124,75 @@ export function PaymentsPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  void financeApi.exportPaymentsCsv({
-                    search: debouncedSearch || undefined,
-                    fromDate: fromDate || undefined,
-                    toDate: toDate || undefined,
-                    paymentMethod:
-                      paymentMethod === 'ALL' ? undefined : paymentMethod,
-                    paymentStatus:
-                      paymentStatus === 'ALL' ? undefined : paymentStatus,
-                  })
-                }
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                <span>{t('finance:payments.page.exportCsv')}</span>
-              </button>
               {!isReadOnly && (
                 <button
                   type="button"
                   onClick={() => setModalOpen(true)}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   <span>{t('finance:payments.page.recordPayment')}</span>
                 </button>
               )}
+              <button
+                type="button"
+                aria-expanded={showFiltersPanel}
+                onClick={() => setShowFiltersPanel((prev) => !prev)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {showFiltersPanel ? (
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{t('finance:payments.page.simplified.filtersAndExport')}</span>
+              </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-            <div className="relative sm:col-span-2">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          {/* Primary Search */}
+          <div className="relative">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              enterKeyHint="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('finance:payments.page.filters.searchPlaceholder')}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 pl-9 pr-3 text-sm sm:text-xs focus:border-teal-700 focus:outline-none"
+            />
+          </div>
+
+          {/* Collapsible Date, Method, Status Filters & CSV Export */}
+          {showFiltersPanel && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-5">
               <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('finance:payments.page.filters.searchPlaceholder')}
-                className="min-h-[40px] w-full rounded-xl border border-slate-300 pl-9 pr-3 text-xs"
+                type="date"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setPage(1);
+                }}
+                aria-label={t('finance:payments.page.filters.fromDateAria')}
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
               />
-            </div>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
-                setPage(1);
-              }}
-              aria-label={t('finance:payments.page.filters.fromDateAria')}
-              className="min-h-[40px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
-            />
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
-                setPage(1);
-              }}
-              aria-label={t('finance:payments.page.filters.toDateAria')}
-              className="min-h-[40px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
-            />
-            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setPage(1);
+                }}
+                aria-label={t('finance:payments.page.filters.toDateAria')}
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 font-mono text-xs bg-white"
+              />
               <select
                 value={paymentMethod}
                 onChange={(e) => {
                   setPaymentMethod(e.target.value as 'ALL' | PaymentMethod);
                   setPage(1);
                 }}
-                className="min-h-[40px] rounded-xl border border-slate-300 px-2.5 text-xs bg-white"
+                className="min-h-[42px] rounded-xl border border-slate-300 px-2.5 text-xs bg-white"
               >
                 <option value="ALL">
                   {t('finance:payments.page.filters.allModes')}
@@ -201,7 +213,7 @@ export function PaymentsPage() {
                   setPaymentStatus(e.target.value);
                   setPage(1);
                 }}
-                className="min-h-[40px] rounded-xl border border-slate-300 px-2.5 text-xs bg-white"
+                className="min-h-[42px] rounded-xl border border-slate-300 px-2.5 text-xs bg-white"
               >
                 <option value="ALL">
                   {t('finance:payments.page.filters.allStatus')}
@@ -213,8 +225,26 @@ export function PaymentsPage() {
                   {t('finance:payments.paymentStatus.REVERSED')}
                 </option>
               </select>
+              <button
+                type="button"
+                onClick={() =>
+                  void financeApi.exportPaymentsCsv({
+                    search: debouncedSearch || undefined,
+                    fromDate: fromDate || undefined,
+                    toDate: toDate || undefined,
+                    paymentMethod:
+                      paymentMethod === 'ALL' ? undefined : paymentMethod,
+                    paymentStatus:
+                      paymentStatus === 'ALL' ? undefined : paymentStatus,
+                  })
+                }
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>{t('finance:payments.page.exportCsv')}</span>
+              </button>
             </div>
-          </div>
+          )}
 
           {paymentsQuery.isLoading && (
             <LoadingState label={t('finance:payments.page.loading')} />
@@ -243,7 +273,103 @@ export function PaymentsPage() {
 
           {paymentsQuery.data && paymentsQuery.data.items.length > 0 && (
             <>
-              <div className="overflow-x-auto">
+              {/* Mobile Receipt Cards */}
+              <div className="space-y-3 md:hidden">
+                {paymentsQuery.data.items.map((p) => (
+                  <div
+                    key={p._id}
+                    className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <Link
+                          to={`/shop/payments/${p._id}`}
+                          className="font-mono font-bold text-teal-700 hover:underline"
+                        >
+                          {p.paymentNumber}
+                        </Link>
+                        <p className="font-semibold text-slate-900 mt-0.5">
+                          {p.customer?.fullName ??
+                            t('finance:payments.page.table.customerFallback')}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {p.paymentDate} · {formatPaymentMethodLabel(p.paymentMethod)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-mono text-base font-bold text-slate-900 tabular-nums">
+                          {formatPaiseToInr(p.amountPaise)}
+                        </p>
+                        <p
+                          className={
+                            p.paymentStatus === 'POSTED'
+                              ? 'font-semibold text-emerald-700'
+                              : 'font-semibold text-slate-500'
+                          }
+                        >
+                          {p.paymentStatus === 'POSTED'
+                            ? t('finance:payments.paymentStatus.POSTED')
+                            : t('finance:payments.paymentStatus.REVERSED')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewTarget({ payment: p, autoPrint: false })
+                        }
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-2.5 text-xs font-semibold text-teal-800 cursor-pointer"
+                      >
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                        <span>{t('finance:payments.page.actions.preview')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingId === p._id}
+                        onClick={() => void handleDownloadPdf(p)}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-teal-700 px-2.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {downloadingId === p._id
+                            ? t('finance:payments.page.actions.saving')
+                            : t('finance:payments.page.actions.pdf')}
+                        </span>
+                      </button>
+                      {p.paymentStatus === 'POSTED' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWhatsappTarget({
+                              type: 'PAYMENT_RECEIPT',
+                              paymentId: p._id,
+                              titleHint: t(
+                                'finance:payments.page.actions.shareHint',
+                                { number: p.paymentNumber }
+                              ),
+                            })
+                          }
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 cursor-pointer"
+                        >
+                          <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                          <span>{t('finance:payments.page.actions.whatsapp')}</span>
+                        </button>
+                      )}
+                      <Link
+                        to={`/shop/payments/${p._id}`}
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700"
+                      >
+                        {t('finance:payments.page.simplified.openReceipt')}
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Receipts Table */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>

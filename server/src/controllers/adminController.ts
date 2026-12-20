@@ -9,6 +9,7 @@ import {
   SUBSCRIPTION_HISTORY_EVENT_TYPES,
   SUBSCRIPTION_STATUS,
   USER_ROLES,
+  type PlatformModule,
 } from '../constants/domain.ts';
 import { AuditLogModel } from '../models/AuditLog.ts';
 import { CustomerModel } from '../models/Customer.ts';
@@ -23,11 +24,29 @@ import { recordAuditLog } from '../services/auditService.ts';
 import { getShopUsageSummary } from '../services/entitlementService.ts';
 import { ensureDefaultPlansAndSettings } from '../services/initService.ts';
 import {
+  checkShopModuleObligations,
+  deduplicateModules,
+  resolvePlanModules,
+  resolveShopModuleEntitlements,
+  updateShopModuleEntitlements,
+  type ShopModuleGrantInput,
+} from '../services/moduleEntitlementService.ts';
+import type { IPlan, IPlanBundleDiscount, IPlanModulePricing, IPlanPricingRevision } from '../models/Plan.ts';
+import {
   getAdminSubscriptionRevenueSummary,
+  quoteAdminSubscription,
   verifySaasSubscriptionPayment,
 } from '../services/saasSubscriptionService.ts';
 import { inspectShopCounterIntegrity } from '../services/shopCounterService.ts';
 import { onboardNewShop } from '../services/shopOnboardingService.ts';
+import {
+  buildShopSubscriptionPricingSnapshot,
+  calculateModuleSubscriptionQuote,
+  normalizeBundleDiscounts,
+  normalizeModulePricing,
+  resolvePlanPricingSchedule,
+  type ComplimentaryModulePreviewInput,
+} from '../services/subscriptionPricingService.ts';
 import {
   calculateTrialSchedule,
   deriveEffectiveSubscriptionState,
@@ -157,6 +176,8 @@ export async function getAdminDashboard(
     upcomingRenewals: upcomingRenewals.slice(0, 10),
     plans: plans.map((plan) => ({
       ...plan,
+      ...resolvePlanModules(plan),
+      pricingSchedule: resolvePlanPricingSchedule(plan, now),
       subscriberCount: planSubscriberCounts.get(String(plan._id)) ?? 0,
     })),
   });
@@ -229,6 +250,12 @@ export async function listShops(req: Request, res: Response): Promise<void> {
       ...shop,
       subscription: sub,
       subscriptionState: derived,
+      moduleEntitlements: resolveShopModuleEntitlements({
+        shop,
+        subscription: sub,
+        subscriptionState: derived,
+        now,
+      }),
     };
   });
 
@@ -258,6 +285,8 @@ export async function createShop(req: Request, res: Response): Promise<void> {
       postalCode: string;
       upiId?: string;
       planId?: string;
+      modules?: PlatformModule[];
+      moduleEntitlements?: ShopModuleGrantInput[];
       initialPassword: string;
     }),
     actorUserId: String(req.auth!.user._id),
@@ -311,20 +340,32 @@ export async function getShopDetail(
     getShopUsageSummary(shop._id, undefined, subscription),
   ]);
 
+  const now = new Date();
   const subscriptionState = deriveEffectiveSubscriptionState(
     subscription,
     shop.status,
-    new Date(),
+    now,
     settings?.gracePeriodDays ?? DEFAULT_GRACE_PERIOD_DAYS
   );
+  const moduleEntitlements = resolveShopModuleEntitlements({
+    shop,
+    subscription,
+    subscriptionState,
+    now,
+  });
 
   sendSuccess(res, {
     shop,
     owner,
     subscription,
     subscriptionState,
+    moduleEntitlements,
     usage,
-    plans,
+    plans: plans.map((plan) => ({
+      ...plan,
+      ...resolvePlanModules(plan),
+      pricingSchedule: resolvePlanPricingSchedule(plan, now),
+    })),
     subscriptionPayments,
     subscriptionHistory,
     employeeCount,
@@ -477,10 +518,33 @@ export async function resetShopOwnerAccess(
   });
 }
 
+function parseOptionalEffectiveDate(value: unknown): Date | null {
+  if (typeof value !== 'string' || !value.trim()) {
+    return null;
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function serializePlanForAdmin(plan: IPlan | Record<string, unknown>, now = new Date()) {
+  const plain =
+    typeof (plan as IPlan).toJSON === 'function'
+      ? ((plan as IPlan).toJSON() as unknown as IPlan)
+      : (plan as IPlan);
+  return {
+    ...plain,
+    ...resolvePlanModules(plain),
+    pricingSchedule: resolvePlanPricingSchedule(plain, now),
+  };
+}
+
 export async function listPlans(_req: Request, res: Response): Promise<void> {
   await ensureDefaultPlansAndSettings();
   const plans = await PlanModel.find().sort({ sortOrder: 1, createdAt: 1 }).lean();
-  sendSuccess(res, { plans });
+  const now = new Date();
+  sendSuccess(res, {
+    plans: plans.map((plan) => serializePlanForAdmin(plan, now)),
+  });
 }
 
 export async function createPlan(req: Request, res: Response): Promise<void> {
@@ -491,6 +555,12 @@ export async function createPlan(req: Request, res: Response): Promise<void> {
     monthlyPricePaise: number;
     maxCustomers: number;
     maxEmployees: number;
+    includedModules?: PlatformModule[];
+    availableModules?: PlatformModule[];
+    modulePricing?: IPlanModulePricing;
+    bundleDiscounts?: Partial<IPlanBundleDiscount>[];
+    pricingEffectiveFrom?: string | null;
+    pricingChangeNote?: string | null;
     features: string[];
     isActive: boolean;
     sortOrder: number;
@@ -506,9 +576,57 @@ export async function createPlan(req: Request, res: Response): Promise<void> {
     );
   }
 
+  const includedModules = payload.includedModules
+    ? deduplicateModules(payload.includedModules)
+    : undefined;
+  let availableModules = payload.availableModules
+    ? deduplicateModules(payload.availableModules)
+    : undefined;
+  if (includedModules && availableModules) {
+    const missing = includedModules.filter((m) => !availableModules!.includes(m));
+    if (missing.length > 0) {
+      throw new AppError(
+        400,
+        'INVALID_PLAN_MODULES',
+        `Plan available modules must include all included modules (${missing.join(', ')}).`
+      );
+    }
+  } else if (includedModules && !availableModules) {
+    availableModules = resolvePlanModules({ includedModules }).availableModules;
+  }
+
+  const now = new Date();
+  const effectiveFrom = parseOptionalEffectiveDate(payload.pricingEffectiveFrom) ?? now;
+  const normalizedModulePricing = normalizeModulePricing(payload.modulePricing);
+  const normalizedBundleDiscounts = normalizeBundleDiscounts(payload.bundleDiscounts);
+  const initialRevision: IPlanPricingRevision = {
+    version: 1,
+    effectiveFrom,
+    monthlyPricePaise: payload.monthlyPricePaise,
+    modulePricing: normalizedModulePricing,
+    bundleDiscounts: normalizedBundleDiscounts,
+    notes: payload.pricingChangeNote?.trim() || 'Initial plan pricing configuration',
+    updatedBy: req.auth!.user._id,
+    updatedAt: now,
+  };
+
   const plan = await PlanModel.create({
-    ...payload,
     planCode: normalizedCode,
+    name: payload.name,
+    description: payload.description,
+    monthlyPricePaise: payload.monthlyPricePaise,
+    maxCustomers: payload.maxCustomers,
+    maxEmployees: payload.maxEmployees,
+    ...(includedModules ? { includedModules } : {}),
+    ...(availableModules ? { availableModules } : {}),
+    modulePricing: normalizedModulePricing,
+    bundleDiscounts: normalizedBundleDiscounts,
+    pricingEffectiveFrom: effectiveFrom,
+    pricingVersion: 1,
+    pricingRevisions: [initialRevision],
+    features: payload.features,
+    isActive: payload.isActive,
+    sortOrder: payload.sortOrder,
   });
 
   await recordAuditLog({
@@ -522,20 +640,159 @@ export async function createPlan(req: Request, res: Response): Promise<void> {
       monthlyPricePaise: plan.monthlyPricePaise,
       maxCustomers: plan.maxCustomers,
       maxEmployees: plan.maxEmployees,
+      pricingVersion: 1,
+      pricingEffectiveFrom: effectiveFrom.toISOString(),
+      ...resolvePlanModules(plan),
     },
   });
 
   invalidatePlatformAnalyticsCache();
-  sendSuccess(res, { plan: plan.toJSON() }, 201);
+  sendSuccess(res, { plan: serializePlanForAdmin(plan, now) }, 201);
 }
 
 export async function updatePlan(req: Request, res: Response): Promise<void> {
   const { id } = req.params;
-  const updates = req.body as Record<string, unknown>;
+  const body = req.body as {
+    name?: string;
+    description?: string;
+    monthlyPricePaise?: number;
+    maxCustomers?: number;
+    maxEmployees?: number;
+    includedModules?: PlatformModule[];
+    availableModules?: PlatformModule[];
+    modulePricing?: IPlanModulePricing;
+    bundleDiscounts?: Partial<IPlanBundleDiscount>[];
+    pricingEffectiveFrom?: string | null;
+    pricingChangeNote?: string | null;
+    features?: string[];
+    isActive?: boolean;
+    sortOrder?: number;
+  };
 
   const plan = await PlanModel.findById(id);
   if (!plan) {
     throw new AppError(404, 'PLAN_NOT_FOUND', 'Subscription plan not found.');
+  }
+
+  const now = new Date();
+  const updates: Record<string, unknown> = {};
+  if (body.name !== undefined) updates.name = body.name;
+  if (body.description !== undefined) updates.description = body.description;
+  if (body.maxCustomers !== undefined) updates.maxCustomers = body.maxCustomers;
+  if (body.maxEmployees !== undefined) updates.maxEmployees = body.maxEmployees;
+  if (body.features !== undefined) updates.features = body.features;
+  if (body.isActive !== undefined) updates.isActive = body.isActive;
+  if (body.sortOrder !== undefined) updates.sortOrder = body.sortOrder;
+
+  if (Array.isArray(body.includedModules)) {
+    updates.includedModules = deduplicateModules(body.includedModules);
+  }
+  if (Array.isArray(body.availableModules)) {
+    updates.availableModules = deduplicateModules(body.availableModules);
+  }
+
+  const nextIncluded =
+    (updates.includedModules as PlatformModule[] | undefined) ??
+    resolvePlanModules(plan).includedModules;
+  const nextAvailable =
+    (updates.availableModules as PlatformModule[] | undefined) ??
+    resolvePlanModules(plan).availableModules;
+
+  const missingIncluded = nextIncluded.filter(
+    (m) => !nextAvailable.includes(m)
+  );
+  if (missingIncluded.length > 0) {
+    if (updates.availableModules !== undefined) {
+      throw new AppError(
+        400,
+        'INVALID_PLAN_MODULES',
+        `Plan available modules must include all included modules (${missingIncluded.join(', ')}).`
+      );
+    }
+    updates.availableModules = deduplicateModules([
+      ...nextAvailable,
+      ...nextIncluded,
+    ]);
+  }
+
+  const hasPricingPayload =
+    body.monthlyPricePaise !== undefined ||
+    body.modulePricing !== undefined ||
+    body.bundleDiscounts !== undefined ||
+    body.pricingEffectiveFrom !== undefined;
+
+  let pricingScheduledFuture = false;
+  let newPricingVersion = plan.pricingVersion ?? 1;
+
+  if (hasPricingPayload) {
+    const activeSchedule = resolvePlanPricingSchedule(plan, now);
+    const nextMonthlyPricePaise =
+      body.monthlyPricePaise !== undefined
+        ? body.monthlyPricePaise
+        : activeSchedule.monthlyPricePaise;
+    const nextModulePricing =
+      body.modulePricing !== undefined
+        ? normalizeModulePricing(body.modulePricing)
+        : activeSchedule.modulePricing;
+    const nextBundleDiscounts =
+      body.bundleDiscounts !== undefined
+        ? normalizeBundleDiscounts(body.bundleDiscounts)
+        : activeSchedule.bundleDiscounts;
+    const effectiveFrom =
+      parseOptionalEffectiveDate(body.pricingEffectiveFrom) ?? now;
+
+    const existingRevisions: IPlanPricingRevision[] = Array.isArray(plan.pricingRevisions)
+      ? [...plan.pricingRevisions]
+      : [];
+
+    if (existingRevisions.length === 0) {
+      existingRevisions.push({
+        version: plan.pricingVersion ?? 1,
+        effectiveFrom: plan.pricingEffectiveFrom ?? plan.createdAt ?? now,
+        monthlyPricePaise: plan.monthlyPricePaise,
+        modulePricing: normalizeModulePricing(plan.modulePricing),
+        bundleDiscounts: normalizeBundleDiscounts(plan.bundleDiscounts),
+        notes: 'Baseline plan pricing before module pricing update',
+        updatedBy: null,
+        updatedAt: plan.updatedAt ?? now,
+      });
+    }
+
+    const maxVersion = Math.max(
+      plan.pricingVersion ?? 1,
+      ...existingRevisions.map((r) => r.version ?? 1)
+    );
+    newPricingVersion = maxVersion + 1;
+
+    const newRevision: IPlanPricingRevision = {
+      version: newPricingVersion,
+      effectiveFrom,
+      monthlyPricePaise: nextMonthlyPricePaise,
+      modulePricing: nextModulePricing,
+      bundleDiscounts: nextBundleDiscounts,
+      notes: body.pricingChangeNote?.trim() || null,
+      updatedBy: req.auth!.user._id,
+      updatedAt: now,
+    };
+
+    pricingScheduledFuture = effectiveFrom.getTime() > now.getTime();
+    const retainedRevisions = existingRevisions
+      .filter((rev) =>
+        pricingScheduledFuture
+          ? new Date(rev.effectiveFrom).getTime() <= now.getTime()
+          : true
+      )
+      .slice(-29);
+
+    plan.pricingRevisions = [...retainedRevisions, newRevision];
+    plan.pricingVersion = newPricingVersion;
+
+    if (!pricingScheduledFuture) {
+      updates.monthlyPricePaise = nextMonthlyPricePaise;
+      updates.modulePricing = nextModulePricing;
+      updates.bundleDiscounts = nextBundleDiscounts;
+      updates.pricingEffectiveFrom = effectiveFrom;
+    }
   }
 
   Object.assign(plan, updates);
@@ -550,12 +807,14 @@ export async function updatePlan(req: Request, res: Response): Promise<void> {
     entityId: String(plan._id),
     metadata: {
       planCode: plan.planCode,
-      updatedFields: Object.keys(updates),
+      updatedFields: Object.keys(body),
+      pricingVersion: newPricingVersion,
+      pricingScheduledFuture,
     },
   });
 
   invalidatePlatformAnalyticsCache();
-  sendSuccess(res, { plan: plan.toJSON() });
+  sendSuccess(res, { plan: serializePlanForAdmin(plan, now) });
 }
 
 export async function listSubscriptions(
@@ -582,6 +841,8 @@ export async function listSubscriptions(
       ownerName: string;
       status: (typeof SHOP_STATUS)[keyof typeof SHOP_STATUS];
       timezone?: string;
+      storePickupSettings?: { enabled?: boolean | null } | null;
+      posSettings?: { enabled?: boolean | null } | null;
     } | null;
 
     const derived = deriveEffectiveSubscriptionState(
@@ -590,10 +851,17 @@ export async function listSubscriptions(
       now,
       graceDays
     );
+    const moduleEntitlements = resolveShopModuleEntitlements({
+      shop,
+      subscription: sub,
+      subscriptionState: derived,
+      now,
+    });
 
     return {
       ...sub,
       subscriptionState: derived,
+      moduleEntitlements,
     };
   });
 
@@ -676,10 +944,31 @@ export async function updateShopSubscription(
     if (!plan) {
       throw new AppError(404, 'PLAN_NOT_FOUND', 'Selected plan not found.');
     }
+    const now = new Date();
+    const existingEntitlements = resolveShopModuleEntitlements({
+      shop,
+      subscription,
+      now,
+    });
+    const quote = calculateModuleSubscriptionQuote({
+      plan,
+      selectedModules:
+        existingEntitlements.activeModules.length > 0
+          ? existingEntitlements.activeModules
+          : undefined,
+      billingMonths: 1,
+      existingSubscription: subscription,
+      shopId: shop._id,
+      timezone: tz,
+      asOfDate: now,
+      enforcePlanAvailability: false,
+    });
+
     subscription.planId = plan._id;
     subscription.customerLimitSnapshot = plan.maxCustomers;
     subscription.employeeLimitSnapshot = plan.maxEmployees;
-    subscription.monthlyPriceSnapshotPaise = plan.monthlyPricePaise;
+    subscription.monthlyPriceSnapshotPaise = quote.netMonthlyPaise;
+    subscription.pricingSnapshot = buildShopSubscriptionPricingSnapshot(quote, now);
     selectedPlan = plan;
     eventType = SUBSCRIPTION_HISTORY_EVENT_TYPES.PLAN_CHANGED;
   }
@@ -784,6 +1073,31 @@ export async function updateShopSubscription(
       graceDays
     ),
   });
+}
+
+export async function quoteAdminSubscriptionHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const body = req.body as {
+    planId: string;
+    shopId?: string;
+    selectedModules?: PlatformModule[];
+    billingMonths?: number;
+    complimentaryModules?: ComplimentaryModulePreviewInput[];
+    asOfDate?: string;
+  };
+
+  const result = await quoteAdminSubscription({
+    planId: body.planId,
+    shopId: body.shopId,
+    selectedModules: body.selectedModules,
+    billingMonths: body.billingMonths,
+    complimentaryModules: body.complimentaryModules,
+    asOfDate: body.asOfDate,
+  });
+
+  sendSuccess(res, result);
 }
 
 export async function listSubscriptionPayments(
@@ -1008,4 +1322,45 @@ export async function getAdminHealthMonitoring(
 ): Promise<void> {
   const health = await getPlatformHealthSnapshot();
   sendSuccess(res, { health });
+}
+
+export async function checkShopModuleObligationsHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const { id } = req.params;
+  const body = req.body as {
+    targetModules: PlatformModule[];
+    moduleEntitlements?: ShopModuleGrantInput[];
+  };
+
+  const result = await checkShopModuleObligations({
+    shopId: id,
+    targetModules: body.targetModules,
+    moduleEntitlements: body.moduleEntitlements,
+  });
+
+  sendSuccess(res, result);
+}
+
+export async function updateShopModuleEntitlementsHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const { id } = req.params;
+  const body = req.body as {
+    moduleEntitlements: ShopModuleGrantInput[];
+    reason?: string;
+    confirmUnresolvedObligations?: boolean;
+  };
+
+  const result = await updateShopModuleEntitlements({
+    shopId: id,
+    actorUserId: req.auth!.user._id,
+    moduleEntitlements: body.moduleEntitlements,
+    reason: body.reason,
+    confirmUnresolvedObligations: body.confirmUnresolvedObligations,
+  });
+
+  sendSuccess(res, result);
 }

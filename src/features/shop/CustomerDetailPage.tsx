@@ -34,6 +34,7 @@ import { CustomerDeactivateModal } from './CustomerDeactivateModal';
 import { CustomerDeliveryHistoryTab } from './CustomerDeliveryHistoryTab';
 import { CustomerExceptionsTab } from './CustomerExceptionsTab';
 import { CustomerFormModal } from './CustomerFormModal';
+import { CustomerPortalAccessCard } from './CustomerPortalAccessCard';
 import { CustomerReactivateModal } from './CustomerReactivateModal';
 import { CustomerSubscriptionsTab } from './CustomerSubscriptionsTab';
 import { AccountStatementModal } from './finance/AccountStatementModal';
@@ -535,6 +536,11 @@ export function CustomerDetailPage() {
                     </div>
                   </dl>
                 </section>
+
+                <CustomerPortalAccessCard
+                  customer={customer}
+                  isReadOnly={isReadOnly}
+                />
               </div>
             )}
 

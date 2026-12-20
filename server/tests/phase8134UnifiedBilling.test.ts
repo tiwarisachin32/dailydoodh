@@ -758,6 +758,31 @@ describe('Phase 8.13.4 — Unified Pickup & Delivery Billing', () => {
       upiId: 'sunrise@upi',
       storePickupSettings: { enabled: true },
     });
+    stores.subscriptions.push({
+      _id: new mongoose.Types.ObjectId(),
+      shopId,
+      status: 'ACTIVE',
+      moduleEntitlements: [
+        {
+          module: 'DELIVERY',
+          status: 'ACTIVE',
+          source: 'PLATFORM_GRANTED',
+          effectiveFrom: new Date('2024-01-01T00:00:00Z'),
+          expiresAt: null,
+          isComplimentary: false,
+          reason: null,
+        },
+        {
+          module: 'PICKUP',
+          status: 'ACTIVE',
+          source: 'PLATFORM_GRANTED',
+          effectiveFrom: new Date('2024-01-01T00:00:00Z'),
+          expiresAt: null,
+          isComplimentary: false,
+          reason: null,
+        },
+      ],
+    });
     stores.shops.push({
       _id: otherShopId,
       shopCode: 'SHP02',

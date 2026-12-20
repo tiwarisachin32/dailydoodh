@@ -23,14 +23,15 @@ import { routeApi } from '../../services/routeApi';
 import { shopEmployeeApi } from '../../services/shopEmployeeApi';
 import type { DeliveryShift, EmployeePermissions } from '../../types/api';
 import {
-  buildClientPermissionsForMode,
   DEFAULT_EMPLOYEE_PERMISSIONS,
   deriveClientEmployeeResponsibility,
   EMPLOYEE_FINANCIAL_PERMISSION_KEYS,
-  EMPLOYEE_RESPONSIBILITY_OPTIONS,
+  hasAtLeastOneOperationalTrack,
   HOME_DELIVERY_PERMISSION_KEYS,
   normalizeClientEmployeePermissions,
+  POS_PERMISSION_KEYS,
   STORE_PICKUP_PERMISSION_KEYS,
+  toggleClientOperationalTrack,
 } from '../../utils/employeePermissions';
 import {
   buildTelHref,
@@ -44,7 +45,8 @@ type EmpTab = 'profile' | 'customers' | 'leaves' | 'history';
 export function EmployeeDetailPage() {
   const { t } = useTranslation(['shop', 'common']);
   const { id } = useParams<{ id: string }>();
-  const { subscriptionState } = useAuth();
+  const { subscriptionState, moduleEntitlements: authModuleEntitlements } =
+    useAuth();
   const isReadOnly = subscriptionState?.isReadOnly ?? false;
   const queryClient = useQueryClient();
 
@@ -273,6 +275,15 @@ export function EmployeeDetailPage() {
   const emp = detailQuery.data?.employee;
   const account = detailQuery.data?.account;
   const assignedCustomersCount = detailQuery.data?.assignedCustomersCount ?? 0;
+  const effectiveEntitlements =
+    detailQuery.data?.moduleEntitlements ?? authModuleEntitlements;
+  const canDelivery = effectiveEntitlements
+    ? effectiveEntitlements.canUseHomeDelivery
+    : true;
+  const canPickup = effectiveEntitlements
+    ? effectiveEntitlements.canUseStorePickup
+    : false;
+  const canPos = effectiveEntitlements ? effectiveEntitlements.canUsePos : false;
   const otherActiveEmployees = (allEmployeesQuery.data?.items ?? []).filter(
     (e) => e._id !== id && e.status === 'ACTIVE'
   );
@@ -606,9 +617,9 @@ export function EmployeeDetailPage() {
                       <p className="text-xs font-medium text-slate-700 mb-1.5">
                         {t('shop:staff.detail.profile.assignedRoutes')}
                       </p>
-                      {currentResponsibility === 'STORE_PICKUP_ONLY' && (
+                      {(!perms.canHandleHomeDelivery || !canDelivery) && (
                         <p className="text-xs text-slate-500 mb-2">
-                          {t('shop:staff.routeNotRequiredPickupOnly')}
+                          {t('shop:staff.routeNotRequiredNonDelivery')}
                         </p>
                       )}
                       <div className="flex flex-wrap gap-2">
@@ -664,6 +675,13 @@ export function EmployeeDetailPage() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    if (!hasAtLeastOneOperationalTrack(perms)) {
+                      setBanner({
+                        type: 'error',
+                        text: t('shop:staff.atLeastOneTrackError'),
+                      });
+                      return;
+                    }
                     updatePermsMutation.mutate();
                   }}
                   className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 space-y-4 h-fit"
@@ -678,34 +696,112 @@ export function EmployeeDetailPage() {
                     {t('shop:staff.detail.permissions.description')}
                   </p>
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold text-slate-900">
-                      {t('shop:staff.responsibilityHeading')}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-slate-900">
+                        {t('shop:staff.responsibilityHeading')}
+                      </p>
+                      <span className="text-[11px] font-medium text-teal-800">
+                        {hasAtLeastOneOperationalTrack(perms)
+                          ? t(
+                              `shop:staff.responsibilities.${currentResponsibility}`
+                            )
+                          : t('shop:staff.noTrackSelected')}
+                      </span>
+                    </div>
                     <div className="grid grid-cols-1 gap-2">
-                      {EMPLOYEE_RESPONSIBILITY_OPTIONS.map((mode) => {
-                        const active = currentResponsibility === mode;
+                      {(
+                        [
+                          {
+                            track: 'delivery' as const,
+                            checked: perms.canHandleHomeDelivery,
+                            entitled: canDelivery,
+                            status:
+                              effectiveEntitlements?.modules.DELIVERY
+                                .entitlementStatus ?? 'ACTIVE',
+                            label: t('shop:staff.tracks.homeDelivery'),
+                          },
+                          {
+                            track: 'pickup' as const,
+                            checked: perms.canHandleStorePickup,
+                            entitled: canPickup,
+                            status:
+                              effectiveEntitlements?.modules.PICKUP
+                                .entitlementStatus ?? 'NOT_ENTITLED',
+                            label: t('shop:staff.tracks.storePickup'),
+                          },
+                          {
+                            track: 'pos' as const,
+                            checked: perms.canHandlePosSales,
+                            entitled: canPos,
+                            status:
+                              effectiveEntitlements?.modules.POS
+                                .entitlementStatus ?? 'NOT_ENTITLED',
+                            label: t('shop:staff.tracks.posSales'),
+                          },
+                        ] as const
+                      ).map((item) => {
+                        const preservedWhileBlocked =
+                          item.checked && !item.entitled;
+                        const inputDisabled =
+                          isReadOnly || (!item.entitled && !item.checked);
                         return (
-                          <button
-                            key={mode}
-                            type="button"
-                            disabled={isReadOnly}
-                            aria-pressed={active}
-                            onClick={() =>
-                              setPerms((p) =>
-                                buildClientPermissionsForMode(mode, p)
-                              )
-                            }
-                            className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                              active
+                          <label
+                            key={item.track}
+                            className={`flex min-h-[42px] items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                              inputDisabled
+                                ? 'cursor-not-allowed opacity-60'
+                                : 'cursor-pointer'
+                            } ${
+                              preservedWhileBlocked
+                                ? 'border-amber-300 bg-amber-50/70 text-amber-950 font-semibold'
+                                : item.checked
                                 ? 'border-teal-700 bg-teal-50 text-teal-900 font-semibold'
                                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                           >
-                            {t(`shop:staff.responsibilities.${mode}`)}
-                          </button>
+                            <span className="flex items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                disabled={inputDisabled}
+                                checked={item.checked}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setPerms((p) =>
+                                    toggleClientOperationalTrack(
+                                      p,
+                                      item.track,
+                                      checked
+                                    )
+                                  );
+                                }}
+                                className="h-4 w-4 rounded text-teal-700"
+                              />
+                              <span>{item.label}</span>
+                            </span>
+                            {preservedWhileBlocked ? (
+                              <span className="text-[10px] font-medium text-amber-800">
+                                {t('shop:staff.modules.preservedBlockedTag', {
+                                  status: t(
+                                    `shop:modules.statuses.${item.status}`
+                                  ),
+                                })}
+                              </span>
+                            ) : !item.entitled ? (
+                              <span className="text-[10px] font-normal text-slate-500">
+                                {t('shop:staff.modules.notEntitledHint')}
+                              </span>
+                            ) : null}
+                          </label>
                         );
                       })}
                     </div>
+                    {((perms.canHandleHomeDelivery && !canDelivery) ||
+                      (perms.canHandleStorePickup && !canPickup) ||
+                      (perms.canHandlePosSales && !canPos)) && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                        {t('shop:staff.modules.preservedNotice')}
+                      </div>
+                    )}
                   </div>
 
                   {perms.canHandleHomeDelivery && (
@@ -744,6 +840,36 @@ export function EmployeeDetailPage() {
                         {t('shop:staff.permissionGroups.storePickup')}
                       </p>
                       {STORE_PICKUP_PERMISSION_KEYS.map((key) => (
+                        <label
+                          key={key}
+                          className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={isReadOnly}
+                            checked={perms[key]}
+                            onChange={(e) =>
+                              setPerms((p) => ({
+                                ...p,
+                                [key]: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 h-4 w-4 rounded text-teal-700"
+                          />
+                          <span className="font-medium text-slate-800">
+                            {t(`shop:staff.detail.permissions.items.${key}`)}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+
+                  {perms.canHandlePosSales && (
+                    <div className="space-y-2 text-xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        {t('shop:staff.permissionGroups.posSales')}
+                      </p>
+                      {POS_PERMISSION_KEYS.map((key) => (
                         <label
                           key={key}
                           className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer"

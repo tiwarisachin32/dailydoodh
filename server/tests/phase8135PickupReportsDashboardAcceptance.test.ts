@@ -42,6 +42,7 @@ import { PaymentAllocationModel } from '../src/models/PaymentAllocation.ts';
 import { ProductModel } from '../src/models/Product.ts';
 import { ShopModel } from '../src/models/Shop.ts';
 import { ShopHolidayModel } from '../src/models/ShopHoliday.ts';
+import { ShopSubscriptionModel } from '../src/models/ShopSubscription.ts';
 import { TemporaryDeliveryAssignmentModel } from '../src/models/TemporaryDeliveryAssignment.ts';
 import { UserModel } from '../src/models/User.ts';
 import { listInvoices } from '../src/services/billingService.ts';
@@ -823,6 +824,32 @@ describe('Phase 8.13.5 — Pickup Reports, Dashboard & Final Acceptance', () => 
       EMPLOYEE_RESPONSIBILITY_MODES.STORE_PICKUP_ONLY
     );
 
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      mockChain({
+        status: 'ACTIVE',
+        moduleEntitlements: [
+          {
+            module: 'DELIVERY',
+            status: 'ACTIVE',
+            source: 'PLATFORM_GRANTED',
+            effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+            expiresAt: null,
+            isComplimentary: false,
+            reason: null,
+          },
+          {
+            module: 'PICKUP',
+            status: 'ACTIVE',
+            source: 'PLATFORM_GRANTED',
+            effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+            expiresAt: null,
+            isComplimentary: false,
+            reason: null,
+          },
+        ],
+      }) as never
+    );
+
     vi.spyOn(ShopModel, 'findById').mockReturnValue(
       mockChain({
         _id: shopId,
@@ -961,6 +988,31 @@ describe('Phase 8.13.5 — Pickup Reports, Dashboard & Final Acceptance', () => 
     const futureEndDate = '2099-12-22';
 
     stubNoTransaction();
+    vi.spyOn(ShopSubscriptionModel, 'findOne').mockReturnValue(
+      mockChain({
+        status: 'ACTIVE',
+        moduleEntitlements: [
+          {
+            module: 'DELIVERY',
+            status: 'ACTIVE',
+            source: 'PLATFORM_GRANTED',
+            effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+            expiresAt: null,
+            isComplimentary: false,
+            reason: null,
+          },
+          {
+            module: 'PICKUP',
+            status: 'ACTIVE',
+            source: 'PLATFORM_GRANTED',
+            effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+            expiresAt: null,
+            isComplimentary: false,
+            reason: null,
+          },
+        ],
+      }) as never
+    );
     vi.spyOn(DeliveryOperationRequestModel, 'findOne').mockReturnValue(mockChain(null) as never);
     vi.spyOn(BillingPeriodModel, 'findOne').mockReturnValue(mockChain(null) as never);
     vi.spyOn(BillingPeriodModel, 'find').mockReturnValue(mockChain([]) as never);

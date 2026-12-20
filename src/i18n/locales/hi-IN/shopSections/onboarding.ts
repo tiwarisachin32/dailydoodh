@@ -163,6 +163,9 @@ const onboardingHi = {
         'अभी तक कोई डिलीवरी राइडर नहीं जोड़ा गया (अकेले मालिक के लिए वैकल्पिक)।',
       configuredRoutesTitle: 'कॉन्फ़िगर किए गए रूट ({{count}})',
       noRoutesYet: 'अभी तक कोई रूट नहीं जोड़ा गया।',
+      routesNotRequiredTitle: 'डिलीवरी रूट आवश्यक नहीं हैं',
+      routesNotRequiredBody:
+        'आपकी दुकान के लिए अभी होम डिलीवरी मॉड्यूल सक्रिय नहीं है। आप डोरस्टेप रूट बनाए बिना स्टोर पिकअप या POS स्टाफ प्रबंधित कर सकते हैं।',
       continueBtn: 'ग्राहकों पर आगे बढ़ें',
     },
     step5: {
@@ -195,6 +198,9 @@ const onboardingHi = {
       selectCustomerAria: 'सदस्यता के लिए ग्राहक चुनें',
       assignSubscriptionBtn: 'दूध सदस्यता असाइन करें',
       reviewFinalizeBtn: 'समीक्षा करें और अंतिम रूप दें',
+      posOnlyNotRequiredTitle: 'आवर्ती दूध सदस्यताएं आवश्यक नहीं हैं',
+      posOnlyNotRequiredBody:
+        'आपकी दुकान अभी केवल वॉक-इन POS के साथ संचालित होती है। आप आवर्ती दूध सदस्यताएं जोड़े बिना सीधे ब्रांडिंग और लॉन्च पर आगे बढ़ सकते हैं।',
     },
     step7: {
       optionalTitle:

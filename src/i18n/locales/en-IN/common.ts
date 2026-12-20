@@ -49,6 +49,7 @@ const commonEn = {
     loading: 'Loading...',
     search: 'Search',
     clear: 'Clear',
+    clearSearch: 'Clear search',
     apply: 'Apply',
     reset: 'Reset',
     delete: 'Delete',

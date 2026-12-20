@@ -163,6 +163,9 @@ const onboardingEn = {
         'No delivery riders added yet (optional for solo owners).',
       configuredRoutesTitle: 'Configured Routes ({{count}})',
       noRoutesYet: 'No routes added yet.',
+      routesNotRequiredTitle: 'Delivery Routes Not Required',
+      routesNotRequiredBody:
+        'Your shop does not currently have the Home Delivery module enabled. You can manage store pickup or POS staff without configuring doorstep delivery routes.',
       continueBtn: 'Continue to Customers',
     },
     step5: {
@@ -195,6 +198,9 @@ const onboardingEn = {
       selectCustomerAria: 'Select customer for subscription',
       assignSubscriptionBtn: 'Assign Milk Subscription',
       reviewFinalizeBtn: 'Review & Finalize',
+      posOnlyNotRequiredTitle: 'Recurring Milk Subscriptions Not Required',
+      posOnlyNotRequiredBody:
+        'Your shop currently operates with Walk-in POS only. You can proceed straight to branding and launch without assigning recurring milk subscriptions.',
     },
     step7: {
       optionalTitle:

@@ -2,13 +2,22 @@ import type { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { env } from '../config/env.ts';
 import {
+  CUSTOMER_PORTAL_ACCESS_STATUS,
+  CUSTOMER_STATUS,
   SHOP_STATUS,
   USER_ROLES,
   USER_STATUS,
   type UserRole,
 } from '../constants/domain.ts';
-import { ShopModel } from '../models/Shop.ts';
-import { UserModel } from '../models/User.ts';
+import { CustomerModel } from '../models/Customer.ts';
+import { ShopModel, type IShop } from '../models/Shop.ts';
+import { UserModel, type IUser } from '../models/User.ts';
+import {
+  assertCustomerPortalFeatureEnabled,
+  evaluateShopCustomerPortalEligibility,
+  normalizePortalAccessStatus,
+  serializeCustomerAsAuthUser,
+} from '../services/customerPortalAuthService.ts';
 import { AppError } from '../utils/errors.ts';
 import { verifyAuthToken } from '../utils/jwt.ts';
 import './types.ts';
@@ -53,6 +62,108 @@ export async function authenticate(
       );
     }
 
+    if (decoded.role === USER_ROLES.CUSTOMER) {
+      assertCustomerPortalFeatureEnabled();
+
+      if (!decoded.shopId || !mongoose.Types.ObjectId.isValid(decoded.shopId)) {
+        throw new AppError(
+          401,
+          'SESSION_EXPIRED',
+          'Your session has expired or is invalid. Please log in again.'
+        );
+      }
+
+      const [customer, shop] = await Promise.all([
+        CustomerModel.findOne({ _id: decoded.sub, shopId: decoded.shopId }),
+        ShopModel.findById(decoded.shopId),
+      ]);
+
+      if (!customer) {
+        throw new AppError(
+          401,
+          'UNAUTHENTICATED',
+          'Customer account no longer exists.'
+        );
+      }
+
+      const portalStatus = normalizePortalAccessStatus(
+        customer.portalAccessStatus
+      );
+      if (
+        portalStatus !== CUSTOMER_PORTAL_ACCESS_STATUS.ACTIVE &&
+        portalStatus !== CUSTOMER_PORTAL_ACCESS_STATUS.ACTIVATION_PENDING
+      ) {
+        throw new AppError(
+          403,
+          'CUSTOMER_ACCESS_SUSPENDED',
+          'Your customer portal access is suspended or disabled.'
+        );
+      }
+
+      if (customer.status === CUSTOMER_STATUS.INACTIVE) {
+        throw new AppError(
+          403,
+          'CUSTOMER_INACTIVE',
+          'Your customer account is inactive. Please contact your milk shop.'
+        );
+      }
+
+      const currentTokenVersion = customer.portalTokenVersion ?? 0;
+      if (decoded.tokenVersion !== currentTokenVersion) {
+        throw new AppError(
+          401,
+          'SESSION_INVALIDATED',
+          'Your session is no longer valid. Please log in again.'
+        );
+      }
+
+      if (!shop) {
+        throw new AppError(
+          403,
+          'SHOP_NOT_FOUND',
+          'Associated shop was not found.'
+        );
+      }
+
+      if (shop.status === SHOP_STATUS.INACTIVE) {
+        throw new AppError(
+          403,
+          'SHOP_INACTIVE',
+          'This shop is currently deactivated.'
+        );
+      }
+
+      if (shop.status === SHOP_STATUS.SUSPENDED) {
+        throw new AppError(
+          403,
+          'SHOP_SUSPENDED',
+          'Access restricted while shop is suspended.'
+        );
+      }
+
+      const eligibility = await evaluateShopCustomerPortalEligibility(shop);
+      if (!eligibility.hasHistoricalSubscriptionModule) {
+        throw new AppError(
+          403,
+          'MODULE_NOT_ENTITLED',
+          'Customer portal access is not available for this milk shop.'
+        );
+      }
+
+      const principal = serializeCustomerAsAuthUser(customer);
+      const userLike = {
+        ...principal,
+        _id: customer._id,
+        shopId: customer.shopId,
+        tokenVersion: currentTokenVersion,
+        toJSON: () => principal,
+      } as unknown as IUser;
+
+      req.auth = { user: userLike, shop, customer };
+      next();
+      return;
+    }
+
     const user = await UserModel.findById(decoded.sub);
     if (!user) {
       throw new AppError(
@@ -79,7 +190,7 @@ export async function authenticate(
       );
     }
 
-    let shop = null;
+    let shop: IShop | null = null;
     if (user.role !== USER_ROLES.SUPER_ADMIN) {
       if (!user.shopId) {
         throw new AppError(

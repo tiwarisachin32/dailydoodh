@@ -234,7 +234,7 @@ async function loadStopLookups(params: {
           mobile: userObj?.mobile ?? null,
           status: e.status,
         },
-      ];
+      ] as const;
     })
   );
 
@@ -247,7 +247,7 @@ async function loadStopLookups(params: {
         routeName: r.routeName,
         locality: r.locality,
       },
-    ])
+    ] as const)
   );
 
   const customerMap = new Map(
@@ -260,7 +260,7 @@ async function loadStopLookups(params: {
         longitude: c.longitude ?? null,
         status: c.status,
       },
-    ])
+    ] as const)
   );
 
   return { employeeMap, routeMap, customerMap };
@@ -306,7 +306,23 @@ export async function listShopDeliveries(params: {
     filter.routeId = params.routeId;
   }
 
-  if (params.status && params.status !== 'ALL') {
+  if (params.status === 'PENDING') {
+    filter.status = {
+      $in: [
+        DELIVERY_STOP_STATUS.PENDING,
+        DELIVERY_STOP_STATUS.PARTIALLY_COMPLETED,
+      ],
+    };
+  } else if (params.status === 'COMPLETED') {
+    filter.status = {
+      $in: [
+        DELIVERY_STOP_STATUS.DELIVERED,
+        DELIVERY_STOP_STATUS.NOT_DELIVERED,
+        DELIVERY_STOP_STATUS.CANCELLED,
+        DELIVERY_STOP_STATUS.COMPLETED_WITH_EXCEPTIONS,
+      ],
+    };
+  } else if (params.status && params.status !== 'ALL') {
     filter.status = params.status;
   }
 

@@ -149,6 +149,8 @@ const dashboardEn = {
     employeesSub: 'Create staff logins, reset passwords, configure access',
     routesTitle: 'Delivery Routes & Sequencing',
     routesSub: 'Organize colonies and door-to-door stop order',
+    posTitle: 'Walk-in Sales & POS Foundation',
+    posSub: 'Status: {{status}} · {{staff}} POS-authorized staff',
     setupWizard: 'Setup Wizard',
     shopSettings: 'Shop Settings',
     subscription: 'Subscription',
@@ -169,11 +171,32 @@ const dashboardEn = {
   },
   more: {
     pageTitle: 'More Options',
+    groups: {
+      teamCatalog: 'Team, Catalog & Customers',
+      moneyReports: 'Money, Bills & Reports',
+      dailySchedules: 'Daily Operations & Schedules',
+      accountSetup: 'Plan, Settings & Setup',
+    },
     links: {
+      employees: {
+        title: 'Team & Permissions',
+        description:
+          'Manage staff logins, password resets, and operational permissions',
+      },
       deliveries: {
         title: 'Daily Deliveries',
         description:
           'Generate daily sheets, mark delivered, handle skips & extras',
+      },
+      pickups: {
+        title: 'Daily Store Pickups',
+        description:
+          'Manage scheduled counter pickup queue, quantities & collections',
+      },
+      pos: {
+        title: 'Walk-in POS Foundation',
+        description:
+          'Configure counter rules, staff POS access & catalog readiness',
       },
       billing: {
         title: 'Monthly Bills & Invoices',
@@ -238,6 +261,67 @@ const dashboardEn = {
           'WhatsApp number, UPI details, invoice prefixes & due days',
       },
     },
+  },
+  operationsHub: {
+    pageTitle: 'Daily Operations',
+    todayHeading: "Today's Counter & Route Work",
+    todaySubtitle:
+      'Open the operational sheets and tools enabled for your shop.',
+    planningHeading: 'Schedules, Forecast & Holidays',
+  },
+  simplified: {
+    quickActionsLabel: 'Quick Actions',
+    addCustomerAction: 'Add Customer',
+    openDeliveryAction: 'Daily Deliveries',
+    openPickupAction: 'Store Pickups',
+    openPosAction: 'Walk-in POS',
+    openOperationsAction: 'Daily Operations',
+    receivePaymentAction: 'Receive Payment',
+    monthlyBillingAction: 'Monthly Billing',
+    totalCustomersCard: 'Total Customers',
+    todayProgressCard: "Today's Progress",
+    todayPickupOnlySub: '{{collected}} collected · {{pending}} pending',
+    todayDeliveryAndPickupSub:
+      'Delivery {{delivered}}/{{total}} · Pickup {{pickupCollected}}/{{pickupTotal}}',
+    posActiveCard: 'Active',
+    posPausedCard: 'Setup / Paused',
+    posStaffSub: '{{staff}} counter staff authorized',
+    todayCollectionCard: "Today's Collection",
+    todayCollectionSub: '{{count}} payment(s) · Month {{monthTotal}}',
+    outstandingPaymentsCard: 'Outstanding Payments',
+    pendingWorkHeading: 'Pending Daily Work',
+    pendingWorkSubtitle: 'Items that need your attention today',
+    allCaughtUpTitle: 'All daily tasks are up to date',
+    allCaughtUpSub:
+      'No pending stops, missing rates, or unassigned customers right now.',
+    pendingUnassignedTitle: '{{count}} active customer(s) without assigned staff',
+    pendingUnassignedSub:
+      'Assign delivery staff so stops appear on daily sheets.',
+    pendingStopsTitle: '{{count}} delivery stop(s) pending today',
+    pendingStopsSub:
+      'Open today’s delivery sheet to track or mark completed.',
+    pendingMissingRatesTitle: '{{count}} item(s) missing product rates today',
+    pendingMissingRatesSub:
+      'Add effective rates before billing these deliveries.',
+    pendingLeaveCoverageTitle:
+      '{{count}} uncovered stop(s) due to staff leave today',
+    pendingLeaveCoverageSub:
+      'Assign temporary coverage in the operations calendar.',
+    pendingPickupsTitle: '{{count}} store pickup(s) waiting at counter',
+    pendingPickupsSub:
+      'Confirm customer collections or mark not collected.',
+    pendingUnbilledTitle: '{{count}} delivered item(s) ready to bill this month',
+    pendingUnbilledSub:
+      'Estimated value {{amount}} in current billing cycle.',
+    pendingOpeningBalancesTitle: '{{count}} customer opening balance(s) to review',
+    pendingOpeningBalancesSub:
+      'Import historical balances into the ledger.',
+    moreDetailsShow: 'Show more shop details',
+    moreDetailsHide: 'Hide extra shop details',
+    staffLink: 'Team & Staff',
+    productsLink: 'Products & Rates',
+    expensesLink: 'Shop Expenses',
+    allToolsLink: 'All Tools & Settings',
   },
   comingSoon: {
     badge: 'Coming Soon · {{phase}}',

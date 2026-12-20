@@ -100,6 +100,18 @@ const paymentsTe = {
     },
     saving: 'చెల్లింపు సేవ్ అవుతోంది...',
     save: 'చెల్లింపు సేవ్ చేయండి',
+    fillFullDue: 'పూర్తి బకాయి నింపండి ({{amount}})',
+    otherMethodAria: 'ఇతర చెల్లింపు విధానం',
+    otherMethodOption: 'ఇతరం (బ్యాంక్ / చెక్కు)...',
+    advancedOptionsToggle: 'తేదీ, రిఫరెన్స్, మాన్యువల్ కేటాయింపు & గమనికలు',
+    receiptStep: {
+      title: 'చెల్లింపు నమోదైంది — రసీదు సిద్ధంగా ఉంది',
+      subtitle: 'రసీదు {{number}}',
+      customer: 'కస్టమర్',
+      method: 'చెల్లింపు విధానం',
+      openFullReceipt: 'రసీదు తెరవండి',
+      recordAnother: 'మరొకటి నమోదు చేయండి',
+    },
   },
   page: {
     pageTitle: 'కస్టమర్ చెల్లింపులు',
@@ -108,6 +120,10 @@ const paymentsTe = {
       'నగదు, UPI, బ్యాంక్ బదిలీ & చెక్కు చెల్లింపులు, కేటాయింపులు మరియు అడ్వాన్స్ క్రెడిట్‌లను ట్రాక్ చేయండి.',
     exportCsv: 'CSV ఎగుమతి చేయండి',
     recordPayment: 'చెల్లింపు నమోదు చేయండి',
+    simplified: {
+      filtersAndExport: 'ఫిల్టర్లు & CSV ఎగుమతి',
+      openReceipt: 'రసీదు తెరవండి',
+    },
     pdfError: 'చెల్లింపు రసీదు PDF డౌన్‌లోడ్ చేయడం సాధ్యం కాలేదు.',
     loadError: 'చెల్లింపులను లోడ్ చేయడం సాధ్యం కాలేదు.',
     loading: 'చెల్లింపులు లోడ్ అవుతున్నాయి',
@@ -158,6 +174,7 @@ const paymentsTe = {
     backLink: 'కస్టమర్ చెల్లింపులకు తిరిగి వెళ్ళండి',
     loading: 'చెల్లింపు రసీదు లోడ్ అవుతోంది',
     loadError: 'చెల్లింపు రసీదును లోడ్ చేయడం సాధ్యం కాలేదు.',
+    advancedControlsToggle: 'అధునాతన అకౌంటింగ్ నియంత్రణలు (తొలగింపు / రివర్స్)',
     feedback: {
       allocated:
         '{{allocated}} కేటాయించబడింది ({{remaining}} కేటాయించనిది మిగిలి ఉంది).',

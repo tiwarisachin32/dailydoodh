@@ -13,6 +13,7 @@ import {
   EMPLOYEE_PROFILE_STATUS,
   FULFILMENT_MODES,
   OPERATIONAL_EXCEPTION_STATUS,
+  PLATFORM_MODULES,
   PRODUCT_PRICE_STATUS,
   PRODUCT_STATUS,
   SUBSCRIPTION_DELIVERY_SHIFTS,
@@ -75,6 +76,7 @@ import {
   type OccurrenceSuppressionResolution,
 } from './operationalExceptionResolutionService.ts';
 import { assertBillingPeriodOpenForMonth } from './financialCoreService.ts';
+import { assertShopModuleEntitlement } from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
 
 interface EligibleOccurrence {
@@ -667,6 +669,12 @@ export async function generateDailyDeliveries(params: {
     if (replay.replayed) {
       return replay.response;
     }
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     await assertBillingPeriodOpenForMonth(
       params.shopId,
@@ -1708,6 +1716,12 @@ export async function reconcileDailyDeliveries(params: {
     if (replay.replayed) {
       return replay.response;
     }
+
+    await assertShopModuleEntitlement({
+      shopId: params.shopId,
+      module: PLATFORM_MODULES.DELIVERY,
+      session,
+    });
 
     const result = await reconcileDailyDeliveriesInSession({
       shopId: params.shopId,

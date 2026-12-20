@@ -2,9 +2,15 @@ import type { NextFunction, Request, Response } from 'express';
 import {
   DEFAULT_GRACE_PERIOD_DAYS,
   SHOP_STATUS,
+  type PlatformModule,
 } from '../constants/domain.ts';
 import { PlatformSettingsModel } from '../models/PlatformSettings.ts';
 import { ShopSubscriptionModel } from '../models/ShopSubscription.ts';
+import {
+  buildModuleEntitlementError,
+  loadResolvedShopModuleEntitlements,
+  resolveShopModuleEntitlements,
+} from '../services/moduleEntitlementService.ts';
 import { deriveEffectiveSubscriptionState } from '../services/subscriptionService.ts';
 import { AppError } from '../utils/errors.ts';
 import './types.ts';
@@ -40,6 +46,11 @@ export async function attachSubscriptionState(
 
     req.subscriptionRecord = subscription;
     req.subscriptionState = derived;
+    req.moduleEntitlements = resolveShopModuleEntitlements({
+      shop: req.auth.shop,
+      subscription,
+      subscriptionState: derived,
+    });
     next();
   } catch (error) {
     next(error);
@@ -86,4 +97,41 @@ export function requireWritableSubscription(
   }
 
   next();
+}
+
+export function requireShopModuleEntitlement(module: PlatformModule) {
+  return async (
+    req: Request,
+    _res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!req.tenantShopId) {
+        throw new AppError(
+          403,
+          'TENANT_CONTEXT_REQUIRED',
+          'Tenant shop context is required.'
+        );
+      }
+
+      const resolved =
+        req.moduleEntitlements ??
+        (await loadResolvedShopModuleEntitlements({
+          shopId: req.tenantShopId,
+          subscriptionRecord: req.subscriptionRecord,
+          subscriptionState: req.subscriptionState,
+          shop: req.auth?.shop,
+        }));
+
+      req.moduleEntitlements = resolved;
+      const modState = resolved.modules[module];
+      if (!modState.entitled) {
+        throw buildModuleEntitlementError(modState);
+      }
+
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
 }

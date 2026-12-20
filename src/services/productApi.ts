@@ -5,6 +5,7 @@ import type {
   ProductDisplayUnit,
   ProductPriceRecord,
   ProductRecord,
+  ProductSalesChannel,
   ProductStatus,
 } from '../types/api';
 import { apiRequest } from './apiClient';
@@ -13,6 +14,7 @@ export interface ProductListFilters {
   search?: string;
   category?: 'ALL' | ProductCategory;
   status?: 'ALL' | ProductStatus;
+  salesChannel?: 'ALL' | ProductSalesChannel;
   page?: number;
   limit?: number;
 }
@@ -26,6 +28,9 @@ export const productApi = {
     }
     if (filters.status && filters.status !== 'ALL') {
       qs.set('status', filters.status);
+    }
+    if (filters.salesChannel && filters.salesChannel !== 'ALL') {
+      qs.set('salesChannel', filters.salesChannel);
     }
     if (filters.page) qs.set('page', String(filters.page));
     if (filters.limit) qs.set('limit', String(filters.limit));
@@ -69,6 +74,8 @@ export const productApi = {
     displayUnit: ProductDisplayUnit;
     minimumQuantityBase: number;
     quantityStepBase: number;
+    availableForSubscriptions?: boolean;
+    availableForPos?: boolean;
     initialPricePaise?: number;
     initialPriceEffectiveFromDate?: string;
     initialPriceReason?: string;
@@ -93,6 +100,8 @@ export const productApi = {
       displayUnit?: ProductDisplayUnit;
       minimumQuantityBase?: number;
       quantityStepBase?: number;
+      availableForSubscriptions?: boolean;
+      availableForPos?: boolean;
       expectedVersion?: number;
       changeReason?: string;
     }
