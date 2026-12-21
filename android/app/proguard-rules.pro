@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Preserve custom Capacitor Keystore plugin methods if R8/ProGuard minifyEnabled is turned on in release builds.
+-keep class in.kachnarsoft.dailydoodh.SecureAuthStoragePlugin { *; }
+-keepclassmembers class * extends com.getcapacitor.Plugin {
+    @com.getcapacitor.PluginMethod public void *(com.getcapacitor.PluginCall);
+}
