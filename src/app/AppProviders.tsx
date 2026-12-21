@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { BrowserRouter } from 'react-router-dom';
+import { NativeAndroidRuntime } from '../components/NativeAndroidRuntime';
 import { AuthProvider } from '../features/auth/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 
@@ -28,7 +29,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          {children}
+          <NativeAndroidRuntime />
+        </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );

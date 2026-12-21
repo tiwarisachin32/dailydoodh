@@ -13,6 +13,8 @@ export interface AuthContext {
   user: IUser;
   shop: IShop | null;
   customer?: ICustomer | null;
+  authMode?: 'cookie' | 'native_bearer';
+  nativeSessionId?: string;
 }
 
 export interface EmployeeRequestContext {

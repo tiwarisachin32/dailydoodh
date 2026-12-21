@@ -31,10 +31,23 @@ import {
   type ResolvedShopModuleEntitlements,
 } from '../services/moduleEntitlementService.ts';
 import {
+  issueNativeSessionForSubject,
+  loginNativeCustomer,
+  loginNativeStaff,
+  revokeAllNativeSessionsForSubject,
+  revokeNativeSessionById,
+  revokeNativeSessionByRefreshToken,
+  rotateNativeRefreshToken,
+} from '../services/nativeAuthService.ts';
+import {
   deriveEffectiveSubscriptionState,
   type DerivedSubscriptionState,
 } from '../services/subscriptionService.ts';
-import { parseDurationToMs, verifyAuthToken } from '../utils/jwt.ts';
+import {
+  parseDurationToMs,
+  verifyAuthToken,
+  verifyNativeAccessToken,
+} from '../utils/jwt.ts';
 import {
   deriveEmployeeResponsibility,
   normalizeEmployeePermissions,
@@ -122,6 +135,95 @@ export async function customerLogin(req: Request, res: Response): Promise<void> 
     subscriptionState: result.subscriptionState,
     moduleEntitlements: result.moduleEntitlements,
   });
+}
+
+export async function nativeLogin(req: Request, res: Response): Promise<void> {
+  const { identifier, password, deviceLabel } = req.body as {
+    identifier: string;
+    password: string;
+    deviceLabel?: string | null;
+  };
+
+  const result = await loginNativeStaff({ identifier, password, deviceLabel });
+  applyNoStoreHeaders(res);
+  sendSuccess(res, {
+    user: result.user,
+    shop: result.shop,
+    auth: result.auth,
+  });
+}
+
+export async function nativeCustomerLogin(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const { shopCode, mobile, password, deviceLabel } = req.body as {
+    shopCode: string;
+    mobile: string;
+    password: string;
+    deviceLabel?: string | null;
+  };
+
+  const result = await loginNativeCustomer({
+    shopCode,
+    mobile,
+    password,
+    deviceLabel,
+  });
+  applyNoStoreHeaders(res);
+  sendSuccess(res, {
+    user: result.user,
+    shop: result.shop,
+    subscriptionState: result.subscriptionState,
+    moduleEntitlements: result.moduleEntitlements,
+    auth: result.auth,
+  });
+}
+
+export async function nativeRefresh(req: Request, res: Response): Promise<void> {
+  const { refreshToken } = req.body as { refreshToken: string };
+  const result = await rotateNativeRefreshToken(refreshToken);
+  applyNoStoreHeaders(res);
+  sendSuccess(res, {
+    user: result.user,
+    shop: result.shop,
+    ...(result.subscriptionState
+      ? { subscriptionState: result.subscriptionState }
+      : {}),
+    ...(result.moduleEntitlements
+      ? { moduleEntitlements: result.moduleEntitlements }
+      : {}),
+    auth: result.auth,
+  });
+}
+
+export async function nativeLogout(req: Request, res: Response): Promise<void> {
+  applyNoStoreHeaders(res);
+  const body = (req.body ?? {}) as { refreshToken?: unknown };
+  const rawRefresh =
+    typeof body.refreshToken === 'string' && body.refreshToken.trim()
+      ? body.refreshToken.trim()
+      : null;
+
+  if (isDatabaseConnected()) {
+    try {
+      if (rawRefresh) {
+        await revokeNativeSessionByRefreshToken(rawRefresh, 'LOGOUT');
+      }
+      const authHeader = req.headers.authorization;
+      if (typeof authHeader === 'string') {
+        const match = /^Bearer\s+(\S+)$/i.exec(authHeader.trim());
+        if (match?.[1]) {
+          const decoded = verifyNativeAccessToken(match[1]);
+          await revokeNativeSessionById(decoded.sid, 'LOGOUT');
+        }
+      }
+    } catch {
+      // Malformed/expired tokens or transient DB errors must not block client credential cleanup.
+    }
+  }
+
+  sendSuccess(res, { loggedOut: true });
 }
 
 export async function logout(req: Request, res: Response): Promise<void> {
@@ -252,6 +354,7 @@ export async function getCurrentUser(
     employeeResponsibility,
     posFeatureEnabled: env.enablePosSales,
     customerPortalEnabled: env.enableCustomerPortal,
+    nativeMobileAuthEnabled: env.enableNativeMobileAuth,
   });
 }
 
@@ -263,22 +366,51 @@ export async function changePassword(
     currentPassword: string;
     newPassword: string;
   };
+  const isCustomer = req.auth!.user.role === USER_ROLES.CUSTOMER;
+  const isNativeBearer = req.auth!.authMode === 'native_bearer';
 
-  const result =
-    req.auth!.user.role === USER_ROLES.CUSTOMER
-      ? await changeCustomerPassword(
-          String(req.auth!.user._id),
-          String(req.auth!.user.shopId),
-          currentPassword,
-          newPassword
-        )
-      : await changeUserPassword(
-          String(req.auth!.user._id),
-          currentPassword,
-          newPassword
-        );
+  const result = isCustomer
+    ? await changeCustomerPassword(
+        String(req.auth!.user._id),
+        String(req.auth!.user.shopId),
+        currentPassword,
+        newPassword
+      )
+    : await changeUserPassword(
+        String(req.auth!.user._id),
+        currentPassword,
+        newPassword
+      );
+
+  // Proactively revoke active native mobile sessions when native auth is enabled.
+  // tokenVersion / portalTokenVersion is already incremented above, invalidating all prior tokens regardless.
+  if (isNativeBearer || (env.enableNativeMobileAuth && isDatabaseConnected())) {
+    await revokeAllNativeSessionsForSubject(
+      isCustomer ? 'CUSTOMER' : 'USER',
+      String(req.auth!.user._id),
+      'PASSWORD_CHANGED'
+    ).catch(() => {});
+  }
 
   applyNoStoreHeaders(res);
+
+  if (isNativeBearer) {
+    const newVersion = verifyAuthToken(result.token).tokenVersion;
+    const auth = await issueNativeSessionForSubject({
+      subjectType: isCustomer ? 'CUSTOMER' : 'USER',
+      subjectId: String(req.auth!.user._id),
+      role: req.auth!.user.role,
+      shopId: req.auth!.user.shopId ? String(req.auth!.user.shopId) : null,
+      tokenVersion: newVersion,
+    });
+    sendSuccess(res, {
+      user: result.user,
+      auth,
+      message: 'Password updated successfully.',
+    });
+    return;
+  }
+
   res.cookie(
     env.cookieName,
     result.token,

@@ -3,6 +3,10 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
 import { authApi } from '../../services/authApi';
+import {
+  isNativeTokenAuthActive,
+  nativeAuthSession,
+} from '../../services/nativeAuthSession';
 
 export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('auth');
@@ -30,6 +34,9 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     setSubmitting(true);
     try {
       const res = await authApi.changePassword(currentPassword, newPassword);
+      if (isNativeTokenAuthActive() && res.auth) {
+        await nativeAuthSession.setTokens(res.auth);
+      }
       setSuccess(res.message);
       setCurrentPassword('');
       setNewPassword('');

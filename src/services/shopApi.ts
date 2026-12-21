@@ -37,6 +37,16 @@ import {
   apiRequest,
   notifyUnauthorizedResponse,
 } from './apiClient';
+import { resolveApiUrl } from './apiConfig';
+import {
+  applyAuthHeadersForFetch,
+  getAuthFetchCredentials,
+} from './nativeAuthSession';
+import {
+  extractFilenameFromContentDisposition,
+  sanitizeDocumentFilename,
+  validateDocumentResponse,
+} from './nativeDocumentService';
 
 export interface ShopDashboardStats {
   totalRegisteredCustomers: number;
@@ -298,14 +308,19 @@ export const shopApi = {
     const formData = new FormData();
     formData.append('logo', file);
 
-    const response = await fetch('/api/shop/document-settings/logo', {
-      method: 'POST',
-      headers: {
+    const logoPath = '/api/shop/document-settings/logo';
+    const headers = await applyAuthHeadersForFetch(
+      new Headers({
         Accept: 'application/json',
         'X-Requested-With': 'DailyDoodh',
-      },
+      }),
+      logoPath
+    );
+    const response = await fetch(resolveApiUrl(logoPath), {
+      method: 'POST',
+      headers,
       body: formData,
-      credentials: 'include',
+      credentials: getAuthFetchCredentials(),
     });
 
     const contentType = response.headers.get('content-type') ?? '';
@@ -352,9 +367,15 @@ export const shopApi = {
   },
 
   async downloadUpiQrPng(): Promise<{ blob: Blob; filename: string }> {
-    const response = await fetch('/api/shop/document-settings/upi-qr/download', {
+    const qrPath = '/api/shop/document-settings/upi-qr/download';
+    const headers = await applyAuthHeadersForFetch(
+      new Headers({ 'X-Requested-With': 'DailyDoodh' }),
+      qrPath
+    );
+    const response = await fetch(resolveApiUrl(qrPath), {
       method: 'GET',
-      credentials: 'include',
+      headers,
+      credentials: getAuthFetchCredentials(),
     });
 
     if (!response.ok) {
@@ -377,10 +398,29 @@ export const shopApi = {
       throw new ApiClientError(response.status, code, message);
     }
 
-    const disposition = response.headers.get('content-disposition') ?? '';
-    const match = /filename="([^"]+)"/i.exec(disposition);
-    const filename = match?.[1] || 'DailyDoodh-Shop-UPI-QR.png';
     const blob = await response.blob();
+    const validation = validateDocumentResponse({
+      contentType: response.headers.get('content-type'),
+      contentLengthHeader: response.headers.get('content-length'),
+      sizeBytes: blob.size,
+      kind: 'png',
+    });
+    if (!validation.valid) {
+      throw new ApiClientError(
+        response.status,
+        validation.reason ?? 'INVALID_UPI_QR_RESPONSE',
+        validation.message ?? 'Server did not return a valid UPI QR PNG image.'
+      );
+    }
+
+    const rawName = extractFilenameFromContentDisposition(
+      response.headers.get('content-disposition')
+    );
+    const filename = sanitizeDocumentFilename(
+      rawName,
+      'DailyDoodh-Shop-UPI-QR.png',
+      'png'
+    );
     return { blob, filename };
   },
 

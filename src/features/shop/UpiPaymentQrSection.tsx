@@ -7,11 +7,17 @@ import {
   Download,
   Printer,
   QrCode,
+  Share2,
   ShieldAlert,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../services/apiClient';
+import { isNativeCapacitorPlatform } from '../../services/apiConfig';
+import {
+  saveAuthenticatedDocument,
+  shareAuthenticatedDocument,
+} from '../../services/nativeDocumentService';
 import { shopApi } from '../../services/shopApi';
 import type { DocumentSettingsRecord } from '../../types/api';
 
@@ -69,7 +75,8 @@ export function UpiPaymentQrSection({
   settings,
   isReadOnly,
 }: UpiPaymentQrSectionProps) {
-  const { t } = useTranslation(['shop', 'common']);
+  const { t } = useTranslation(['shop', 'common', 'pwa']);
+  const isNative = isNativeCapacitorPlatform();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<UpiFormState>(() => toUpiFormState(settings));
   const [savedSnapshot, setSavedSnapshot] = useState<UpiFormState>(() =>
@@ -81,6 +88,7 @@ export function UpiPaymentQrSection({
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isSharingQr, setIsSharingQr] = useState(false);
 
   useEffect(() => {
     const next = toUpiFormState(settings);
@@ -182,14 +190,30 @@ export function UpiPaymentQrSection({
     setIsDownloading(true);
     try {
       const { blob, filename } = await shopApi.downloadUpiQrPng();
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
+      const res = await saveAuthenticatedDocument({
+        blob,
+        filename,
+        kind: 'png',
+        title: settings.effectiveUpiPayeeName || 'UPI QR',
+      });
+      if (res.status === 'saved' && isNative) {
+        setFeedback({
+          type: 'success',
+          message: t('pwa:nativeDocs.savedTo', {
+            location: res.locationLabel,
+            defaultValue: 'Saved to {{location}}',
+          }),
+        });
+      } else if (res.status === 'fallback_shared') {
+        setFeedback({
+          type: 'success',
+          message: t('pwa:nativeDocs.sharedFallback', {
+            defaultValue: 'Opened device options to save or view this document.',
+          }),
+        });
+      } else if (res.status === 'failed' && res.reason !== 'CANCELLED') {
+        setFeedback({ type: 'error', message: res.reason });
+      }
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -200,6 +224,41 @@ export function UpiPaymentQrSection({
       });
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleShareQrPng = async () => {
+    setFeedback(null);
+    setIsSharingQr(true);
+    try {
+      const { blob, filename } = await shopApi.downloadUpiQrPng();
+      const res = await shareAuthenticatedDocument({
+        blob,
+        filename,
+        kind: 'png',
+        title: settings.effectiveUpiPayeeName || 'Shop UPI QR',
+      });
+      if (res.status === 'unsupported') {
+        setFeedback({
+          type: 'error',
+          message: t('pwa:nativeDocs.noViewerOrShare', {
+            defaultValue:
+              'Sharing is not available on this device. Try saving the QR image instead.',
+          }),
+        });
+      } else if (res.status === 'failed') {
+        setFeedback({ type: 'error', message: res.reason });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof ApiClientError
+            ? err.message
+            : t('shop:settings.upiQr.downloadError'),
+      });
+    } finally {
+      setIsSharingQr(false);
     }
   };
 
@@ -495,6 +554,18 @@ export function UpiPaymentQrSection({
                     {isDownloading
                       ? t('common:actions.downloading')
                       : t('shop:settings.upiQr.downloadPng')}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSharingQr}
+                  onClick={() => void handleShareQrPng()}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-700 bg-white px-3.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-60 cursor-pointer"
+                >
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {t('pwa:nativeDocs.shareQr', { defaultValue: 'Share QR' })}
                   </span>
                 </button>
 

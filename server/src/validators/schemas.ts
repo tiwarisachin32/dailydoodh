@@ -141,6 +141,54 @@ export const customerLoginSchema = z
   })
   .strict();
 
+const optionalDeviceLabelSchema = z
+  .string()
+  .trim()
+  .max(80, 'Device label is too long')
+  .optional()
+  .nullable();
+
+export const nativeLoginSchema = z
+  .object({
+    identifier: z
+      .string()
+      .trim()
+      .min(3, 'Enter your registered mobile number or email')
+      .max(160),
+    password: z.string().min(1, 'Password is required').max(128),
+    deviceLabel: optionalDeviceLabelSchema,
+  })
+  .strict();
+
+export const nativeCustomerLoginSchema = z
+  .object({
+    shopCode: z
+      .string()
+      .trim()
+      .min(2, 'Enter your milk shop code')
+      .max(32, 'Shop code is too long'),
+    mobile: mobileSchema,
+    password: z.string().min(1, 'Password is required').max(128),
+    deviceLabel: optionalDeviceLabelSchema,
+  })
+  .strict();
+
+export const nativeRefreshSchema = z
+  .object({
+    refreshToken: z
+      .string()
+      .trim()
+      .min(32, 'Invalid refresh credential')
+      .max(256, 'Invalid refresh credential'),
+  })
+  .strict();
+
+export const nativeLogoutSchema = z
+  .object({
+    refreshToken: z.string().trim().max(256).optional().nullable(),
+  })
+  .strict();
+
 export const suspendCustomerPortalSchema = z
   .object({
     reason: z.string().trim().max(240).optional().nullable(),

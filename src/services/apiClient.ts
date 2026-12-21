@@ -1,3 +1,11 @@
+import { ApiConfigError, resolveApiUrl } from './apiConfig';
+import {
+  applyAuthHeadersForFetch,
+  getAuthFetchCredentials,
+  isNativeTokenAuthActive,
+  nativeAuthSession,
+} from './nativeAuthSession';
+
 export class ApiClientError extends Error {
   public readonly statusCode: number;
   public readonly code: string;
@@ -46,6 +54,10 @@ export function notifyUnauthorizedResponse(
   if (
     status === 401 &&
     !path.startsWith('/api/auth/login') &&
+    !path.startsWith('/api/auth/customer/login') &&
+    !path.startsWith('/api/auth/native/login') &&
+    !path.startsWith('/api/auth/native/customer/login') &&
+    !path.startsWith('/api/auth/native/refresh') &&
     !path.startsWith('/api/auth/me')
   ) {
     unauthorizedHandler?.({ path, code });
@@ -152,12 +164,15 @@ async function fetchWithTimeout(
     ...fetchInit
   } = options;
 
+  const requestUrl = resolveApiUrl(path);
+  const credentials = getAuthFetchCredentials();
+
   try {
     if (externalSignal) {
-      const fetchPromise = fetch(path, {
+      const fetchPromise = fetch(requestUrl, {
         ...fetchInit,
         signal: externalSignal,
-        credentials: 'include',
+        credentials,
       });
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
@@ -179,10 +194,10 @@ async function fetchWithTimeout(
       controller!.abort();
     }, timeoutMs);
 
-    return await fetch(path, {
+    return await fetch(requestUrl, {
       ...fetchInit,
       signal: controller!.signal,
-      credentials: 'include',
+      credentials,
     });
   } catch (err) {
     if (timedOut) {
@@ -258,9 +273,18 @@ export async function apiRequest<T>(
     const timeoutMs = options.timeoutMs ?? DEFAULT_API_TIMEOUT_MS;
     const maxAttempts =
       isSafeRead && !options.disableRetry && !options.signal ? 2 : 1;
+    const isAuthEntryPath =
+      path.startsWith('/api/auth/login') ||
+      path.startsWith('/api/auth/customer/login') ||
+      path.startsWith('/api/auth/native/');
+    let refreshedAfter401 = false;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       assertSameSession();
+      if (isNativeTokenAuthActive()) {
+        await applyAuthHeadersForFetch(headers, path);
+        assertSameSession();
+      }
 
       let response: Response;
       try {
@@ -270,6 +294,9 @@ export async function apiRequest<T>(
           timeoutMs
         );
       } catch (err) {
+        if (err instanceof ApiConfigError) {
+          throw new ApiClientError(0, err.code, err.message);
+        }
         assertSameSession();
         const callerAborted = Boolean(options.signal?.aborted);
         if (
@@ -307,7 +334,38 @@ export async function apiRequest<T>(
         continue;
       }
 
-      if (!contentType.includes('application/json')) {
+      // In native token mode, refresh ONCE and retry ONLY idempotent reads on 401.
+      // Financial and operational mutations are NEVER automatically retried.
+      if (
+        response.status === 401 &&
+        isNativeTokenAuthActive() &&
+        !isAuthEntryPath &&
+        isSafeRead &&
+        !refreshedAfter401
+      ) {
+        refreshedAfter401 = true;
+        const refreshResult = await nativeAuthSession.refreshSession();
+        assertSameSession();
+        if (refreshResult.ok) {
+          await applyAuthHeadersForFetch(headers, path);
+          const retryResponse = await fetchWithTimeout(
+            path,
+            { ...options, method, headers },
+            timeoutMs
+          );
+          assertSameSession();
+          response = retryResponse;
+        } else if (refreshResult.reason === 'NETWORK_ERROR') {
+          throw new ApiClientError(
+            0,
+            refreshResult.code ?? 'NETWORK_ERROR',
+            refreshResult.message ?? 'Unable to reach the server. Please retry.'
+          );
+        }
+      }
+
+      const finalContentType = response.headers.get('content-type') ?? '';
+      if (!finalContentType.includes('application/json')) {
         throw new ApiClientError(
           response.status,
           'INVALID_RESPONSE',
@@ -320,13 +378,7 @@ export async function apiRequest<T>(
 
       if (!response.ok || !payload.success) {
         const errorCode = payload.error?.code ?? 'REQUEST_FAILED';
-        if (
-          response.status === 401 &&
-          !path.startsWith('/api/auth/login') &&
-          !path.startsWith('/api/auth/me')
-        ) {
-          unauthorizedHandler?.({ path, code: errorCode });
-        }
+        notifyUnauthorizedResponse(response.status, path, errorCode);
 
         throw new ApiClientError(
           response.status,

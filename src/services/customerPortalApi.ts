@@ -28,19 +28,34 @@ import {
   apiRequest,
   notifyUnauthorizedResponse,
 } from './apiClient';
+import { resolveApiUrl } from './apiConfig';
+import {
+  applyAuthHeadersForFetch,
+  getAuthFetchCredentials,
+} from './nativeAuthSession';
+import {
+  extractFilenameFromContentDisposition,
+  sanitizeDocumentFilename,
+  saveAuthenticatedDocument,
+  validateDocumentResponse,
+} from './nativeDocumentService';
 
 export async function fetchCustomerPdfDocument(params: {
   path: string;
   fallbackFilename: string;
   fallbackError: string;
 }): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(params.path, {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
+  const headers = await applyAuthHeadersForFetch(
+    new Headers({
       Accept: 'application/pdf',
       'X-Requested-With': 'DailyDoodh',
-    },
+    }),
+    params.path
+  );
+  const response = await fetch(resolveApiUrl(params.path), {
+    method: 'GET',
+    credentials: getAuthFetchCredentials(),
+    headers,
   });
 
   if (!response.ok) {
@@ -59,38 +74,39 @@ export async function fetchCustomerPdfDocument(params: {
     throw new ApiClientError(response.status, code, message);
   }
 
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().includes('application/pdf')) {
+  const blob = await response.blob();
+  const validation = validateDocumentResponse({
+    contentType: response.headers.get('content-type'),
+    contentLengthHeader: response.headers.get('content-length'),
+    sizeBytes: blob.size,
+    kind: 'pdf',
+  });
+  if (!validation.valid) {
     throw new ApiClientError(
       response.status,
-      'INVALID_PDF_RESPONSE',
-      'Server did not return a valid PDF document.'
+      validation.reason ?? 'INVALID_PDF_RESPONSE',
+      validation.message ?? 'Server did not return a valid PDF document.'
     );
   }
 
-  const disposition = response.headers.get('content-disposition') ?? '';
-  const match = disposition.match(/filename="?([^";\r\n]+)"?/i);
-  const rawName = match?.[1]?.trim() ?? '';
-  const safeName =
-    rawName.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 120) ||
-    params.fallbackFilename;
-  const filename = safeName.toLowerCase().endsWith('.pdf')
-    ? safeName
-    : `${safeName}.pdf`;
-
-  const blob = await response.blob();
+  const rawName = extractFilenameFromContentDisposition(
+    response.headers.get('content-disposition')
+  );
+  const filename = sanitizeDocumentFilename(
+    rawName,
+    params.fallbackFilename,
+    'pdf'
+  );
   return { blob, filename };
 }
 
 export function triggerCustomerPdfDownload(blob: Blob, filename: string): void {
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  void saveAuthenticatedDocument({
+    blob,
+    filename,
+    kind: 'pdf',
+    title: filename,
+  });
 }
 
 export const customerPortalApi = {

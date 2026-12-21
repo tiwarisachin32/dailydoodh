@@ -6,6 +6,10 @@ import { LanguageSelector } from '../../components/LanguageSelector';
 import { useAuth } from '../../hooks/useAuth';
 import { ApiClientError } from '../../services/apiClient';
 import { authApi } from '../../services/authApi';
+import {
+  isNativeTokenAuthActive,
+  nativeAuthSession,
+} from '../../services/nativeAuthSession';
 
 export function ForcePasswordChangePage() {
   const { t } = useTranslation('auth');
@@ -40,7 +44,10 @@ export function ForcePasswordChangePage() {
 
     setSubmitting(true);
     try {
-      await authApi.changePassword(currentPassword, newPassword);
+      const res = await authApi.changePassword(currentPassword, newPassword);
+      if (isNativeTokenAuthActive() && res.auth) {
+        await nativeAuthSession.setTokens(res.auth);
+      }
       await refreshSession();
     } catch (err) {
       if (err instanceof ApiClientError) {

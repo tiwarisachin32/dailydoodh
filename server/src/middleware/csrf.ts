@@ -6,8 +6,16 @@ import { resolveRequestOrigin } from '../utils/requestOrigin.ts';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function extractOriginHost(originHeader: string): string | null {
+  const trimmed = originHeader.trim();
+  if (!trimmed || trimmed === '*' || trimmed.toLowerCase() === 'null') {
+    return null;
+  }
   try {
-    return new URL(originHeader).origin;
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.origin === 'null' ? null : parsed.origin;
   } catch {
     return null;
   }

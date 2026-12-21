@@ -1,14 +1,21 @@
 import {
   AlertTriangle,
   Download,
+  ExternalLink,
   FileText,
   Printer,
   RefreshCw,
+  Share2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiClientError } from '../../../services/apiClient';
+import { isNativeCapacitorPlatform } from '../../../services/apiConfig';
+import {
+  saveAuthenticatedDocument,
+  shareAuthenticatedDocument,
+} from '../../../services/nativeDocumentService';
 
 interface DocumentPdfPreviewModalProps {
   title: string;
@@ -39,7 +46,8 @@ export function DocumentPdfPreviewModal({
   onClose,
   onPrintFallback,
 }: DocumentPdfPreviewModalProps) {
-  const { t } = useTranslation(['finance', 'common']);
+  const { t } = useTranslation(['finance', 'common', 'pwa']);
+  const isNative = isNativeCapacitorPlatform();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const blobUrlRef = useRef<string | null>(null);
   const loadedBlobRef = useRef<{ blob: Blob; filename: string } | null>(null);
@@ -47,7 +55,9 @@ export function DocumentPdfPreviewModal({
 
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [filename, setFilename] = useState<string>(defaultFilename);
   const [iframeLoaded, setIframeLoaded] = useState(false);
@@ -63,6 +73,7 @@ export function DocumentPdfPreviewModal({
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
+      setActionNotice(null);
       setIframeLoaded(false);
       revokeCurrentUrl();
       setBlobUrl(null);
@@ -101,16 +112,31 @@ export function DocumentPdfPreviewModal({
     if (downloading || loading) return;
     setDownloading(true);
     setError(null);
+    setActionNotice(null);
     try {
       if (loadedBlobRef.current) {
-        const link = document.createElement('a');
-        const tempUrl = URL.createObjectURL(loadedBlobRef.current.blob);
-        link.href = tempUrl;
-        link.download = loadedBlobRef.current.filename || filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.setTimeout(() => URL.revokeObjectURL(tempUrl), 1000);
+        const res = await saveAuthenticatedDocument({
+          blob: loadedBlobRef.current.blob,
+          filename: loadedBlobRef.current.filename || filename,
+          kind: 'pdf',
+          title,
+        });
+        if (res.status === 'saved' && isNative) {
+          setActionNotice(
+            t('pwa:nativeDocs.savedTo', {
+              location: res.locationLabel,
+              defaultValue: 'Saved to {{location}}',
+            })
+          );
+        } else if (res.status === 'fallback_shared') {
+          setActionNotice(
+            t('pwa:nativeDocs.sharedFallback', {
+              defaultValue: 'Opened device options to save or view this document.',
+            })
+          );
+        } else if (res.status === 'failed' && res.reason !== 'CANCELLED') {
+          setError(res.reason);
+        }
       } else {
         await downloadFallbackPdf();
       }
@@ -118,6 +144,32 @@ export function DocumentPdfPreviewModal({
       setError(err instanceof ApiClientError ? err.message : fallbackErrorText);
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const handleShareOrView = async () => {
+    if (sharing || loading || !loadedBlobRef.current) return;
+    setSharing(true);
+    setActionNotice(null);
+    try {
+      const res = await shareAuthenticatedDocument({
+        blob: loadedBlobRef.current.blob,
+        filename: loadedBlobRef.current.filename || filename,
+        kind: 'pdf',
+        title,
+      });
+      if (res.status === 'unsupported') {
+        setActionNotice(
+          t('pwa:nativeDocs.noViewerOrShare', {
+            defaultValue:
+              'No compatible PDF viewer or share option was found on this device. Try Save to keep a copy.',
+          })
+        );
+      } else if (res.status === 'failed') {
+        setActionNotice(res.reason);
+      }
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -140,14 +192,14 @@ export function DocumentPdfPreviewModal({
   }, [onPrintFallback]);
 
   useEffect(() => {
-    if (autoPrint && iframeLoaded && !autoPrintedRef.current) {
+    if (!isNative && autoPrint && iframeLoaded && !autoPrintedRef.current) {
       autoPrintedRef.current = true;
       const timer = window.setTimeout(() => {
         handlePrintA4();
       }, 250);
       return () => window.clearTimeout(timer);
     }
-  }, [autoPrint, iframeLoaded, handlePrintA4]);
+  }, [isNative, autoPrint, iframeLoaded, handlePrintA4]);
 
   return (
     <div
@@ -171,29 +223,55 @@ export function DocumentPdfPreviewModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {isNative && (
+              <button
+                type="button"
+                disabled={loading || sharing || !blobUrl}
+                onClick={() => void handleShareOrView()}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                <span>
+                  {sharing
+                    ? t('pwa:nativeDocs.opening', { defaultValue: 'Opening...' })
+                    : t('pwa:nativeDocs.shareOrOpen', {
+                        defaultValue: 'View / Share',
+                      })}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               disabled={loading || downloading || !blobUrl}
               onClick={() => void handleDownload()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer ${
+                isNative
+                  ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                  : 'bg-teal-700 text-white hover:bg-teal-800'
+              }`}
             >
               <Download className="h-3.5 w-3.5" />
               <span>
                 {downloading
                   ? t('common:actions.downloading')
+                  : isNative
+                  ? t('pwa:nativeDocs.save', { defaultValue: 'Save' })
                   : t('finance:shared.pdfModal.downloadPdf')}
               </span>
             </button>
 
-            <button
-              type="button"
-              disabled={loading || !blobUrl}
-              onClick={handlePrintA4}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              <span>{t('finance:shared.pdfModal.printA4')}</span>
-            </button>
+            {!isNative && (
+              <button
+                type="button"
+                disabled={loading || !blobUrl}
+                onClick={handlePrintA4}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>{t('finance:shared.pdfModal.printA4')}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -241,7 +319,84 @@ export function DocumentPdfPreviewModal({
             </div>
           )}
 
-          {!loading && !error && blobUrl && (
+          {!loading && !error && blobUrl && isNative && (
+            <div className="mx-auto my-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-4 shadow-sm">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+                <FileText className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-base font-bold text-slate-900">
+                  {t('pwa:nativeDocs.pdfReadyTitle', {
+                    defaultValue: 'PDF ready on your phone',
+                  })}
+                </p>
+                <p className="text-xs font-mono text-slate-500 break-all">
+                  {filename}
+                </p>
+                <p className="pt-1 text-xs text-slate-600">
+                  {t('pwa:nativeDocs.pdfReadyBody', {
+                    defaultValue:
+                      'Choose View / Share to open this PDF in a viewer app or send it via WhatsApp, or tap Save to keep a copy on your device.',
+                  })}
+                </p>
+              </div>
+
+              {actionNotice && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900"
+                >
+                  {actionNotice}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={sharing}
+                  onClick={() => void handleShareOrView()}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                >
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {t('pwa:nativeDocs.openInViewer', {
+                      defaultValue: 'View in PDF App',
+                    })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={sharing}
+                  onClick={() => void handleShareOrView()}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-teal-700 bg-white px-4 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50 cursor-pointer"
+                >
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {t('pwa:nativeDocs.shareDocument', {
+                      defaultValue: 'Share Document',
+                    })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={downloading}
+                  onClick={() => void handleDownload()}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {downloading
+                      ? t('common:actions.downloading')
+                      : t('pwa:nativeDocs.saveToDevice', {
+                          defaultValue: 'Save to Device',
+                        })}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!loading && !error && blobUrl && !isNative && (
             <div className="flex flex-1 flex-col gap-2.5 min-h-0">
               <div className="sm:hidden rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900">
                 {t('finance:shared.pdfModal.mobileHintTap')}{' '}

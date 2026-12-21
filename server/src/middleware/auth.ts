@@ -10,6 +10,7 @@ import {
   type UserRole,
 } from '../constants/domain.ts';
 import { CustomerModel } from '../models/Customer.ts';
+import { NativeAuthSessionModel } from '../models/NativeAuthSession.ts';
 import { ShopModel, type IShop } from '../models/Shop.ts';
 import { UserModel, type IUser } from '../models/User.ts';
 import {
@@ -18,9 +19,39 @@ import {
   normalizePortalAccessStatus,
   serializeCustomerAsAuthUser,
 } from '../services/customerPortalAuthService.ts';
+import {
+  assertNativeMobileAuthEnabled,
+  revokeNativeSessionFamily,
+} from '../services/nativeAuthService.ts';
 import { AppError } from '../utils/errors.ts';
-import { verifyAuthToken } from '../utils/jwt.ts';
+import {
+  verifyAuthToken,
+  verifyNativeAccessToken,
+  type AuthTokenPayload,
+} from '../utils/jwt.ts';
 import './types.ts';
+
+function extractBearerToken(req: Request): {
+  present: boolean;
+  token: string | null;
+} {
+  const raw = req.headers?.authorization;
+  if (raw === undefined) {
+    return { present: false, token: null };
+  }
+  if (typeof raw !== 'string') {
+    return { present: true, token: null };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { present: true, token: null };
+  }
+  const match = /^Bearer\s+(\S+)$/i.exec(trimmed);
+  if (!match || !match[1]) {
+    return { present: true, token: null };
+  }
+  return { present: true, token: match[1] };
+}
 
 export async function authenticate(
   req: Request,
@@ -34,32 +65,113 @@ export async function authenticate(
     );
     res.setHeader('Pragma', 'no-cache');
 
-    const token = req.cookies?.[env.cookieName] as string | undefined;
-    if (!token) {
-      throw new AppError(
-        401,
-        'UNAUTHENTICATED',
-        'Authentication required. Please log in.'
-      );
-    }
+    const bearer = extractBearerToken(req);
+    let authMode: 'cookie' | 'native_bearer' = 'cookie';
+    let nativeSessionId: string | undefined;
+    let decoded: AuthTokenPayload;
 
-    let decoded;
-    try {
-      decoded = verifyAuthToken(token);
-    } catch {
-      throw new AppError(
-        401,
-        'SESSION_EXPIRED',
-        'Your session has expired or is invalid. Please log in again.'
-      );
-    }
+    if (bearer.present) {
+      authMode = 'native_bearer';
+      assertNativeMobileAuthEnabled();
 
-    if (!mongoose.Types.ObjectId.isValid(decoded.sub)) {
-      throw new AppError(
-        401,
-        'SESSION_EXPIRED',
-        'Your session has expired or is invalid. Please log in again.'
-      );
+      if (!bearer.token) {
+        throw new AppError(
+          401,
+          'UNAUTHENTICATED',
+          'Invalid authorization header format.'
+        );
+      }
+
+      let nativeDecoded;
+      try {
+        nativeDecoded = verifyNativeAccessToken(bearer.token);
+      } catch {
+        throw new AppError(
+          401,
+          'SESSION_EXPIRED',
+          'Your session has expired or is invalid. Please log in again.'
+        );
+      }
+
+      if (nativeDecoded.role === USER_ROLES.SUPER_ADMIN) {
+        throw new AppError(
+          403,
+          'PLATFORM_ADMIN_WEB_ONLY',
+          'Platform Admin access is only available on the web portal.'
+        );
+      }
+
+      if (
+        !mongoose.Types.ObjectId.isValid(nativeDecoded.sub) ||
+        !mongoose.Types.ObjectId.isValid(nativeDecoded.sid)
+      ) {
+        throw new AppError(
+          401,
+          'SESSION_EXPIRED',
+          'Your session has expired or is invalid. Please log in again.'
+        );
+      }
+
+      const session = await NativeAuthSessionModel.findOne({
+        _id: nativeDecoded.sid,
+        subjectId: nativeDecoded.sub,
+        revokedAt: null,
+        expiresAt: { $gt: new Date() },
+      });
+
+      if (!session) {
+        throw new AppError(
+          401,
+          'SESSION_INVALIDATED',
+          'Your session is no longer valid. Please log in again.'
+        );
+      }
+
+      if (
+        session.role !== nativeDecoded.role ||
+        String(session.shopId) !== String(nativeDecoded.shopId) ||
+        session.tokenVersionSnapshot !== nativeDecoded.tokenVersion
+      ) {
+        await revokeNativeSessionFamily(
+          session.familyId,
+          'SESSION_CLAIM_MISMATCH'
+        );
+        throw new AppError(
+          401,
+          'SESSION_INVALIDATED',
+          'Your session is no longer valid. Please log in again.'
+        );
+      }
+
+      nativeSessionId = String(session._id);
+      decoded = nativeDecoded;
+    } else {
+      const token = req.cookies?.[env.cookieName] as string | undefined;
+      if (!token) {
+        throw new AppError(
+          401,
+          'UNAUTHENTICATED',
+          'Authentication required. Please log in.'
+        );
+      }
+
+      try {
+        decoded = verifyAuthToken(token);
+      } catch {
+        throw new AppError(
+          401,
+          'SESSION_EXPIRED',
+          'Your session has expired or is invalid. Please log in again.'
+        );
+      }
+
+      if (!mongoose.Types.ObjectId.isValid(decoded.sub)) {
+        throw new AppError(
+          401,
+          'SESSION_EXPIRED',
+          'Your session has expired or is invalid. Please log in again.'
+        );
+      }
     }
 
     if (decoded.role === USER_ROLES.CUSTOMER) {
@@ -159,7 +271,13 @@ export async function authenticate(
         toJSON: () => principal,
       } as unknown as IUser;
 
-      req.auth = { user: userLike, shop, customer };
+      req.auth = {
+        user: userLike,
+        shop,
+        customer,
+        authMode,
+        nativeSessionId,
+      };
       next();
       return;
     }
@@ -178,6 +296,14 @@ export async function authenticate(
         403,
         'ACCOUNT_INACTIVE',
         'Your account is inactive. Please contact your administrator.'
+      );
+    }
+
+    if (authMode === 'native_bearer' && user.role === USER_ROLES.SUPER_ADMIN) {
+      throw new AppError(
+        403,
+        'PLATFORM_ADMIN_WEB_ONLY',
+        'Platform Admin access is only available on the web portal.'
       );
     }
 
@@ -229,7 +355,12 @@ export async function authenticate(
       }
     }
 
-    req.auth = { user, shop };
+    req.auth = {
+      user,
+      shop,
+      authMode,
+      nativeSessionId,
+    };
     next();
   } catch (error) {
     next(error);

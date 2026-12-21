@@ -9,6 +9,7 @@ import type {
   SupportedLocale,
 } from '../types/api';
 import { apiRequest } from './apiClient';
+import type { NativeAuthTokenBundle } from './nativeAuthSession';
 
 export interface AuthSessionPayload {
   user: AuthUser;
@@ -18,6 +19,8 @@ export interface AuthSessionPayload {
   employeePermissions?: EmployeePermissions | null;
   employeeResponsibility?: EmployeeResponsibilityMode | null;
   customerPortalEnabled?: boolean;
+  nativeMobileAuthEnabled?: boolean;
+  auth?: NativeAuthTokenBundle;
 }
 
 export const authApi = {
@@ -46,6 +49,34 @@ export const authApi = {
     return res.data;
   },
 
+  async nativeLogin(
+    identifier: string,
+    password: string,
+    deviceLabel?: string
+  ): Promise<AuthSessionPayload> {
+    const res = await apiRequest<AuthSessionPayload>('/api/auth/native/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password, deviceLabel }),
+    });
+    return res.data;
+  },
+
+  async nativeCustomerLogin(
+    shopCode: string,
+    mobile: string,
+    password: string,
+    deviceLabel?: string
+  ): Promise<AuthSessionPayload> {
+    const res = await apiRequest<AuthSessionPayload>(
+      '/api/auth/native/customer/login',
+      {
+        method: 'POST',
+        body: JSON.stringify({ shopCode, mobile, password, deviceLabel }),
+      }
+    );
+    return res.data;
+  },
+
   async logout(): Promise<void> {
     await apiRequest<{ loggedOut: boolean }>('/api/auth/logout', {
       method: 'POST',
@@ -70,15 +101,15 @@ export const authApi = {
   async changePassword(
     currentPassword: string,
     newPassword: string
-  ): Promise<{ user: AuthUser; message: string }> {
-    const res = await apiRequest<{ user: AuthUser; message: string }>(
-      '/api/auth/change-password',
-      {
-        method: 'POST',
-        body: JSON.stringify({ currentPassword, newPassword }),
-      }
-    );
+  ): Promise<{ user: AuthUser; message: string; auth?: NativeAuthTokenBundle }> {
+    const res = await apiRequest<{
+      user: AuthUser;
+      message: string;
+      auth?: NativeAuthTokenBundle;
+    }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
     return res.data;
   },
 };
-

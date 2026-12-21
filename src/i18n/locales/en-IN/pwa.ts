@@ -43,12 +43,48 @@ const pwaEn = {
   },
   router: {
     loadingWorkspace: 'Loading your workspace...',
+    loadingTakingLongTitle: 'Taking longer than expected',
+    loadingTakingLongBody:
+      'The server may be waking up or your connection is slow. You can wait or reload.',
     chunkUpdateTitle: 'App update available',
     pageErrorTitle: 'Unable to open this page',
     chunkUpdateBody: 'A newer version of DailyDoodh was deployed. Please reload to continue.',
     pageErrorBody: 'Something went wrong while loading this screen. Please retry or reload.',
     reloadApp: 'Reload App',
     tryAgain: 'Try Again',
+  },
+  native: {
+    pressBackAgainToExit: 'Press back again to exit',
+  },
+  nativeDocs: {
+    pdfReadyTitle: 'PDF ready on your phone',
+    pdfReadyBody:
+      'Choose View / Share to open this PDF in a viewer app or send it via WhatsApp, or tap Save to keep a copy on your device.',
+    openInViewer: 'View in PDF App',
+    shareOrOpen: 'View / Share',
+    shareDocument: 'Share Document',
+    shareQr: 'Share QR',
+    opening: 'Opening...',
+    save: 'Save',
+    saveToDevice: 'Save to Device',
+    savedTo: 'Saved to {{location}}',
+    sharedFallback: 'Opened device options to save or view this document.',
+    noViewerOrShare:
+      'No compatible PDF viewer or share option was found on this device. Try Save to keep a copy.',
+  },
+  nativeWhatsApp: {
+    unavailableFallback:
+      'WhatsApp is not available on this device. Copy the message or use Share PDF instead.',
+    invalidRecipient:
+      'The customer WhatsApp number or message could not be validated.',
+  },
+  nativeUpi: {
+    unavailable:
+      'No compatible UPI app was found on this device. Copy the UPI ID above to pay manually.',
+    invalidConfig:
+      'This shop UPI link is invalid and cannot be opened safely.',
+    returnedUnverified:
+      'Payment is not verified automatically. Your shop confirms receipt before updating your balance.',
   },
 } as const;
 

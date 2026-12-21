@@ -296,7 +296,7 @@ export function AppShell({
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 px-3.5 py-4 pb-24 sm:px-6 lg:px-8 lg:py-7 lg:pb-10">
+        <main className="flex-1 px-3.5 py-4 pb-24 mobile-main-pb sm:px-6 lg:px-8 lg:py-7 lg:pb-10">
           <div className="mx-auto max-w-7xl">
             <AppStatusBanners />
             <div className="mb-4 flex items-center justify-between gap-3 lg:hidden">
@@ -346,7 +346,7 @@ export function AppShell({
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors ${
+                    `flex h-full min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors ${
                       isActive
                         ? 'text-teal-700'
                         : 'text-slate-500 hover:text-slate-900'

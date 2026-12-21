@@ -44,7 +44,19 @@ import {
   apiRequest,
   notifyUnauthorizedResponse,
 } from './apiClient';
+import { resolveApiUrl } from './apiConfig';
+import {
+  applyAuthHeadersForFetch,
+  getAuthFetchCredentials,
+} from './nativeAuthSession';
 import { downloadAuthenticatedCsv } from './customerApi';
+import {
+  extractFilenameFromContentDisposition,
+  sanitizeDocumentFilename,
+  saveAuthenticatedDocument,
+  validateDocumentResponse,
+  type SupportedDocumentKind,
+} from './nativeDocumentService';
 
 export interface ManualAllocationPayload {
   targetType: AllocationTargetType;
@@ -69,14 +81,18 @@ async function fetchPdfDocument(params: {
   fallbackError: string;
   signal?: AbortSignal;
 }): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(params.path, {
-    method: 'GET',
-    credentials: 'include',
-    signal: params.signal,
-    headers: {
+  const headers = await applyAuthHeadersForFetch(
+    new Headers({
       Accept: 'application/pdf',
       'X-Requested-With': 'DailyDoodh',
-    },
+    }),
+    params.path
+  );
+  const response = await fetch(resolveApiUrl(params.path), {
+    method: 'GET',
+    credentials: getAuthFetchCredentials(),
+    signal: params.signal,
+    headers,
   });
 
   if (!response.ok) {
@@ -95,38 +111,43 @@ async function fetchPdfDocument(params: {
     throw new ApiClientError(response.status, code, message);
   }
 
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().includes('application/pdf')) {
+  const blob = await response.blob();
+  const validation = validateDocumentResponse({
+    contentType: response.headers.get('content-type'),
+    contentLengthHeader: response.headers.get('content-length'),
+    sizeBytes: blob.size,
+    kind: 'pdf',
+  });
+  if (!validation.valid) {
     throw new ApiClientError(
       response.status,
-      'INVALID_PDF_RESPONSE',
-      'Server did not return a valid PDF document.'
+      validation.reason ?? 'INVALID_PDF_RESPONSE',
+      validation.message ?? 'Server did not return a valid PDF document.'
     );
   }
 
-  const disposition = response.headers.get('content-disposition') ?? '';
-  const match = disposition.match(/filename="?([^";\r\n]+)"?/i);
-  const rawName = match?.[1]?.trim() ?? '';
-  const safeName =
-    rawName.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 120) ||
-    params.fallbackFilename;
-  const filename = safeName.toLowerCase().endsWith('.pdf')
-    ? safeName
-    : `${safeName}.pdf`;
-
-  const blob = await response.blob();
+  const rawName = extractFilenameFromContentDisposition(
+    response.headers.get('content-disposition')
+  );
+  const filename = sanitizeDocumentFilename(
+    rawName,
+    params.fallbackFilename,
+    'pdf'
+  );
   return { blob, filename };
 }
 
-function triggerBlobDownload(blob: Blob, filename: string) {
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+function triggerBlobDownload(
+  blob: Blob,
+  filename: string,
+  kind: SupportedDocumentKind = 'pdf'
+) {
+  void saveAuthenticatedDocument({
+    blob,
+    filename,
+    kind,
+    title: filename,
+  });
 }
 
 export const financeApi = {
@@ -364,15 +385,19 @@ export const financeApi = {
     const expectedMime =
       payload.format === 'ZIP' ? 'application/zip' : 'application/pdf';
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      credentials: 'include',
-      signal: options?.signal,
-      headers: {
+    const headers = await applyAuthHeadersForFetch(
+      new Headers({
         'Content-Type': 'application/json',
         Accept: expectedMime,
         'X-Requested-With': 'DailyDoodh',
-      },
+      }),
+      endpoint
+    );
+    const response = await fetch(resolveApiUrl(endpoint), {
+      method: 'POST',
+      credentials: getAuthFetchCredentials(),
+      signal: options?.signal,
+      headers,
       body: JSON.stringify(payload),
     });
 
@@ -392,33 +417,33 @@ export const financeApi = {
       throw new ApiClientError(response.status, code, message);
     }
 
-    const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
-    const mimeOk =
-      payload.format === 'ZIP'
-        ? contentType.includes('application/zip') ||
-          contentType.includes('application/x-zip-compressed')
-        : contentType.includes('application/pdf');
-    if (!mimeOk) {
+    const kind: SupportedDocumentKind = payload.format === 'ZIP' ? 'zip' : 'pdf';
+    const blob = await response.blob();
+    const validation = validateDocumentResponse({
+      contentType: response.headers.get('content-type'),
+      contentLengthHeader: response.headers.get('content-length'),
+      sizeBytes: blob.size,
+      kind,
+    });
+    if (!validation.valid) {
       throw new ApiClientError(
         response.status,
-        'INVALID_BULK_DOWNLOAD_RESPONSE',
+        validation.reason ?? 'INVALID_BULK_DOWNLOAD_RESPONSE',
         payload.format === 'ZIP'
-          ? 'Server did not return a valid ZIP archive.'
-          : 'Server did not return a valid combined PDF document.'
+          ? validation.message ?? 'Server did not return a valid ZIP archive.'
+          : validation.message ??
+            'Server did not return a valid combined PDF document.'
       );
     }
 
-    const disposition = response.headers.get('content-disposition') ?? '';
-    const match = disposition.match(/filename="?([^";\r\n]+)"?/i);
-    const rawName = match?.[1]?.trim() ?? '';
-    const safeName =
-      rawName.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 120) ||
-      `DailyDoodh-Invoices${expectedExt}`;
-    const filename = safeName.toLowerCase().endsWith(expectedExt)
-      ? safeName
-      : `${safeName}${expectedExt}`;
-
-    const blob = await response.blob();
+    const rawName = extractFilenameFromContentDisposition(
+      response.headers.get('content-disposition')
+    );
+    const filename = sanitizeDocumentFilename(
+      rawName,
+      `DailyDoodh-Invoices${expectedExt}`,
+      kind
+    );
     return { blob, filename };
   },
 
@@ -433,7 +458,7 @@ export const financeApi = {
       payload,
       options
     );
-    triggerBlobDownload(blob, filename);
+    triggerBlobDownload(blob, filename, payload.format === 'ZIP' ? 'zip' : 'pdf');
     return { filename, sizeBytes: blob.size };
   },
 

@@ -2,6 +2,8 @@ import {
   Component,
   lazy,
   Suspense,
+  useEffect,
+  useState,
   type ErrorInfo,
   type ReactNode,
 } from 'react';
@@ -200,15 +202,48 @@ function getHomePathForRole(role: UserRole): string {
   }
 }
 
+const SLOW_ROUTE_LOAD_MS = 12_000;
+
 function RouteLoadingFallback() {
+  const [isSlow, setIsSlow] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsSlow(true);
+    }, SLOW_ROUTE_LOAD_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
-    <div className="min-h-screen bg-[#F8F1E3]/45 flex flex-col items-center justify-center gap-4 px-4">
+    <div className="min-h-screen bg-[#F8F1E3]/45 flex flex-col items-center justify-center gap-4 px-4 text-center">
       <DailyDoodhLogo variant="full" size="lg" />
       <p className="text-sm font-medium text-[#193E52]">
         {i18n.t('pwa:router.loadingWorkspace', {
           defaultValue: 'Loading your workspace...',
         })}
       </p>
+      {isSlow && (
+        <div className="mt-2 w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-sm font-semibold text-[#193E52]">
+            {i18n.t('pwa:router.loadingTakingLongTitle', {
+              defaultValue: 'Taking longer than expected',
+            })}
+          </p>
+          <p className="mt-1 text-xs text-slate-600">
+            {i18n.t('pwa:router.loadingTakingLongBody', {
+              defaultValue:
+                'The server may be waking up or your connection is slow. You can wait or reload.',
+            })}
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
+          >
+            {i18n.t('pwa:router.reloadApp', { defaultValue: 'Reload App' })}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -37,6 +37,17 @@ function createApiAppBase(): express.Express {
         return;
       }
 
+      if (origin === '*' || origin.trim().toLowerCase() === 'null') {
+        callback(
+          new AppError(
+            403,
+            'CSRF_ORIGIN_MISMATCH',
+            'Cross-site request origin is not permitted.'
+          )
+        );
+        return;
+      }
+
       const sameOrigin = resolveRequestOrigin(req);
 
       const isAllowed =

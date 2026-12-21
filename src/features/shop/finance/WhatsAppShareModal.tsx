@@ -17,7 +17,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LoadingState } from '../../../components/LoadingState';
 import { ApiClientError } from '../../../services/apiClient';
+import { isNativeCapacitorPlatform } from '../../../services/apiConfig';
 import { financeApi } from '../../../services/financeApi';
+import {
+  saveAuthenticatedDocument,
+  shareAuthenticatedDocument,
+} from '../../../services/nativeDocumentService';
+import {
+  buildValidatedWhatsAppUrl,
+  openWhatsAppConversationSafely,
+} from '../../../services/nativeExternalHandoff';
 import type { WhatsAppShareType } from '../../../types/api';
 import {
   formatPaiseToInr,
@@ -44,12 +53,7 @@ function buildClientWhatsAppLink(
   internationalNumber: string | null | undefined,
   message: string
 ): string | null {
-  if (!internationalNumber || !/^[1-9]\d{6,14}$/.test(internationalNumber)) {
-    return null;
-  }
-  const trimmed = message.trim();
-  if (!trimmed) return null;
-  return `https://wa.me/${internationalNumber}?text=${encodeURIComponent(trimmed)}`;
+  return buildValidatedWhatsAppUrl(internationalNumber, message);
 }
 
 export function WhatsAppShareModal({
@@ -99,13 +103,15 @@ export function WhatsAppShareModal({
     }
   }, [share]);
 
+  const isNative = isNativeCapacitorPlatform();
   const supportsWebShareFiles = useMemo(() => {
     return (
-      typeof navigator !== 'undefined' &&
-      typeof navigator.share === 'function' &&
-      typeof navigator.canShare === 'function'
+      isNative ||
+      (typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function')
     );
-  }, []);
+  }, [isNative]);
 
   const waLink = useMemo(() => {
     if (!share?.phone.valid) return null;
@@ -145,7 +151,19 @@ export function WhatsAppShareModal({
           share.document.pdfSuggestedFilename ?? 'DailyDoodh-Document.pdf',
         download: true,
       });
-      financeApi.triggerPdfBlobDownload(blob, filename);
+      const saveRes = await saveAuthenticatedDocument({
+        blob,
+        filename,
+        kind: 'pdf',
+        title: share.document.title,
+      });
+      if (saveRes.status === 'failed' && saveRes.reason !== 'CANCELLED') {
+        setActionNotice({
+          type: 'error',
+          text: saveRes.reason,
+        });
+        return;
+      }
       setActionNotice({
         type: 'info',
         text: t('finance:shared.whatsappModal.notices.downloadedManualAttach', {
@@ -175,21 +193,22 @@ export function WhatsAppShareModal({
         fallbackFilename:
           share.document.pdfSuggestedFilename ?? 'DailyDoodh-Document.pdf',
       });
-      const pdfFile = new File([blob], filename, { type: 'application/pdf' });
-
-      if (
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [pdfFile] })
-      ) {
-        await navigator.share({
-          files: [pdfFile],
-          title: share.document.title,
-          text: messageText.trim(),
-        });
-      } else {
+      const res = await shareAuthenticatedDocument({
+        blob,
+        filename,
+        kind: 'pdf',
+        title: share.document.title,
+        text: messageText.trim(),
+      });
+      if (res.status === 'unsupported') {
         setActionNotice({
           type: 'info',
           text: t('finance:shared.whatsappModal.notices.directShareUnsupported'),
+        });
+      } else if (res.status === 'failed') {
+        setActionNotice({
+          type: 'error',
+          text: res.reason,
         });
       }
     } catch (err) {
@@ -206,6 +225,29 @@ export function WhatsAppShareModal({
       });
     } finally {
       setIsSharingFile(false);
+    }
+  };
+
+  const handleOpenWhatsApp = async () => {
+    if (!waLink) return;
+    setActionNotice(null);
+    const outcome = await openWhatsAppConversationSafely(waLink);
+    if (outcome.status === 'unavailable') {
+      setActionNotice({
+        type: 'error',
+        text: t('pwa:nativeWhatsApp.unavailableFallback', {
+          defaultValue:
+            'WhatsApp is not available on this device. Copy the message or use Share PDF instead.',
+        }),
+      });
+    } else if (outcome.status === 'invalid') {
+      setActionNotice({
+        type: 'error',
+        text: t('pwa:nativeWhatsApp.invalidRecipient', {
+          defaultValue:
+            'The customer WhatsApp number or message could not be validated.',
+        }),
+      });
     }
   };
 
@@ -565,16 +607,28 @@ export function WhatsAppShareModal({
               </button>
 
               {waLink ? (
-                <a
-                  href={waLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
-                >
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('finance:shared.whatsappModal.openWhatsApp')}</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
+                isNative ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenWhatsApp()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                  >
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    <span>{t('finance:shared.whatsappModal.openWhatsApp')}</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <a
+                    href={waLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    <span>{t('finance:shared.whatsappModal.openWhatsApp')}</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                )
               ) : (
                 <button
                   type="button"

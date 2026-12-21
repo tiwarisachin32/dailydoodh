@@ -67,6 +67,7 @@ export async function computeHealthPayload() {
       },
       features: {
         customerPortalEnabled: env.enableCustomerPortal,
+        nativeMobileAuthEnabled: env.enableNativeMobileAuth,
       },
     },
   };

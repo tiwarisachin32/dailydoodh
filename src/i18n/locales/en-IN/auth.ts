@@ -33,6 +33,8 @@ const authEn = {
         'Embedded preview iframes can block cross-site cookies depending on browser privacy settings. Open the app in a standalone tab for first-party cookie login.',
       cookieBrowserHint: 'Please ensure cookies are allowed for this site and try again.',
       openStandaloneTab: 'Open Standalone Tab',
+      platformAdminWebOnly:
+        'Platform Admin access is only available on the web portal.',
     },
     dbPendingTitle: 'Database connection pending',
     dbUnconfigured:

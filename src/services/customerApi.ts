@@ -14,17 +14,33 @@ import type {
   ShopUsageSummary,
 } from '../types/api';
 import { ApiClientError, apiRequest } from './apiClient';
+import { resolveApiUrl } from './apiConfig';
+import {
+  applyAuthHeadersForFetch,
+  getAuthFetchCredentials,
+} from './nativeAuthSession';
+import {
+  extractFilenameFromContentDisposition,
+  sanitizeDocumentFilename,
+  saveAuthenticatedDocument,
+  validateDocumentResponse,
+} from './nativeDocumentService';
 
 export async function downloadAuthenticatedCsv(
   url: string,
   filename: string
 ): Promise<void> {
-  const response = await fetch(url, {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
+  const headers = await applyAuthHeadersForFetch(
+    new Headers({
+      Accept: 'text/csv, application/csv, text/plain',
       'X-Requested-With': 'DailyDoodh',
-    },
+    }),
+    url
+  );
+  const response = await fetch(resolveApiUrl(url), {
+    method: 'GET',
+    credentials: getAuthFetchCredentials(),
+    headers,
   });
 
   if (!response.ok) {
@@ -39,14 +55,33 @@ export async function downloadAuthenticatedCsv(
   }
 
   const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(objectUrl);
+  const validation = validateDocumentResponse({
+    contentType: response.headers.get('content-type'),
+    contentLengthHeader: response.headers.get('content-length'),
+    sizeBytes: blob.size,
+    kind: 'csv',
+  });
+  if (!validation.valid) {
+    throw new ApiClientError(
+      response.status,
+      validation.reason ?? 'INVALID_CSV_RESPONSE',
+      validation.message ?? 'Server did not return a valid CSV report.'
+    );
+  }
+
+  const rawName = extractFilenameFromContentDisposition(
+    response.headers.get('content-disposition')
+  );
+  const safeName = sanitizeDocumentFilename(rawName, filename, 'csv');
+  const saveRes = await saveAuthenticatedDocument({
+    blob,
+    filename: safeName,
+    kind: 'csv',
+    title: safeName,
+  });
+  if (saveRes.status === 'failed' && saveRes.reason !== 'CANCELLED') {
+    throw new ApiClientError(500, 'CSV_SAVE_FAILED', saveRes.reason);
+  }
 }
 
 export interface CustomerListFilters {

@@ -5,6 +5,10 @@ import {
   getCurrentUser,
   login,
   logout,
+  nativeCustomerLogin,
+  nativeLogin,
+  nativeLogout,
+  nativeRefresh,
   updateUserPreferences,
 } from '../controllers/authController.ts';
 import { authenticate } from '../middleware/auth.ts';
@@ -16,6 +20,10 @@ import {
   changePasswordSchema,
   customerLoginSchema,
   loginSchema,
+  nativeCustomerLoginSchema,
+  nativeLoginSchema,
+  nativeLogoutSchema,
+  nativeRefreshSchema,
   updateUserPreferencesSchema,
 } from '../validators/schemas.ts';
 
@@ -38,6 +46,37 @@ authRouter.post(
 );
 
 authRouter.post('/logout', asyncHandler(logout));
+
+// Gated native mobile authentication endpoints (disabled by default via ENABLE_NATIVE_MOBILE_AUTH=false)
+authRouter.post(
+  '/native/login',
+  authRateLimiter,
+  requireDatabase,
+  validateRequest({ body: nativeLoginSchema }),
+  asyncHandler(nativeLogin)
+);
+
+authRouter.post(
+  '/native/customer/login',
+  authRateLimiter,
+  requireDatabase,
+  validateRequest({ body: nativeCustomerLoginSchema }),
+  asyncHandler(nativeCustomerLogin)
+);
+
+authRouter.post(
+  '/native/refresh',
+  authRateLimiter,
+  requireDatabase,
+  validateRequest({ body: nativeRefreshSchema }),
+  asyncHandler(nativeRefresh)
+);
+
+authRouter.post(
+  '/native/logout',
+  validateRequest({ body: nativeLogoutSchema }),
+  asyncHandler(nativeLogout)
+);
 
 authRouter.get(
   '/me',
@@ -62,4 +101,3 @@ authRouter.post(
   validateRequest({ body: changePasswordSchema }),
   asyncHandler(changePassword)
 );
-

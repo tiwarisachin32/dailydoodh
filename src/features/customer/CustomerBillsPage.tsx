@@ -21,10 +21,19 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '../../components/LoadingState';
 import { CustomerShell } from '../../layouts/CustomerShell';
+import { isNativeCapacitorPlatform } from '../../services/apiConfig';
 import {
   customerPortalApi,
   triggerCustomerPdfDownload,
 } from '../../services/customerPortalApi';
+import {
+  saveAuthenticatedDocument,
+  shareAuthenticatedDocument,
+} from '../../services/nativeDocumentService';
+import {
+  openUpiAppSafely,
+  validateUpiPayUri,
+} from '../../services/nativeExternalHandoff';
 import type {
   CustomerBillInvoiceSummary,
   CustomerBillPaymentStatus,
@@ -98,11 +107,8 @@ function BillStatusLabel({
 }
 
 function isSafeUpiHref(uri: string | null | undefined): string | undefined {
-  if (!uri || typeof uri !== 'string') return undefined;
-  const trimmed = uri.trim();
-  if (!trimmed.startsWith('upi://pay?')) return undefined;
-  if (/[?&]am=/i.test(trimmed)) return undefined;
-  return trimmed;
+  const res = validateUpiPayUri(uri);
+  return res.valid && res.normalizedUri ? res.normalizedUri : undefined;
 }
 
 export function CustomerBillsPage() {
@@ -115,8 +121,10 @@ export function CustomerBillsPage() {
     null
   );
   const [upiCopied, setUpiCopied] = useState(false);
+  const [upiNotice, setUpiNotice] = useState<string | null>(null);
   const [pdfBusyKey, setPdfBusyKey] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const [previewPdf, setPreviewPdf] = useState<{
     url: string;
     title: string;
@@ -181,8 +189,10 @@ export function CustomerBillsPage() {
   const safeUpiHref = isSafeUpiHref(summary?.upi.upiPaymentUri);
   const provisionalChargesPaise =
     dashboardQuery.data?.currentMonth?.summary?.actualChargesPaise ?? null;
+  const isNative = isNativeCapacitorPlatform();
   const canShareFiles =
-    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+    isNative ||
+    (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
 
   const closePreview = () => {
     if (previewPdf) {
@@ -225,6 +235,34 @@ export function CustomerBillsPage() {
     }
   };
 
+  const handleOpenUpiApp = async () => {
+    if (!safeUpiHref) return;
+    setUpiNotice(null);
+    const outcome = await openUpiAppSafely(safeUpiHref);
+    if (outcome.status === 'unavailable') {
+      setUpiNotice(
+        t('pwa:nativeUpi.unavailable', {
+          defaultValue:
+            'No compatible UPI app was found on this device. Copy the UPI ID above to pay manually.',
+        })
+      );
+    } else if (outcome.status === 'invalid') {
+      setUpiNotice(
+        t('pwa:nativeUpi.invalidConfig', {
+          defaultValue:
+            'This shop UPI link is invalid and cannot be opened safely.',
+        })
+      );
+    } else {
+      setUpiNotice(
+        t('pwa:nativeUpi.returnedUnverified', {
+          defaultValue:
+            'Payment is not verified automatically. Your shop confirms receipt before updating your balance.',
+        })
+      );
+    }
+  };
+
   const runPdfAction = async (
     busyKey: string,
     mode: 'view' | 'download' | 'share',
@@ -232,23 +270,47 @@ export function CustomerBillsPage() {
     fetcher: () => Promise<{ blob: Blob; filename: string }>
   ) => {
     setPdfError(null);
+    setPdfNotice(null);
     setPdfBusyKey(`${busyKey}-${mode}`);
     try {
       const { blob, filename } = await fetcher();
       if (mode === 'download') {
-        triggerCustomerPdfDownload(blob, filename);
+        const res = await saveAuthenticatedDocument({
+          blob,
+          filename,
+          kind: 'pdf',
+          title,
+        });
+        if (res.status === 'saved' && isNative) {
+          setPdfNotice(
+            t('pwa:nativeDocs.savedTo', {
+              location: res.locationLabel,
+              defaultValue: 'Saved to {{location}}',
+            })
+          );
+        } else if (res.status === 'fallback_shared') {
+          setPdfNotice(
+            t('pwa:nativeDocs.sharedFallback', {
+              defaultValue: 'Opened device options to save or view this document.',
+            })
+          );
+        } else if (res.status === 'failed' && res.reason !== 'CANCELLED') {
+          setPdfError(res.reason);
+        }
         return;
       }
-      if (mode === 'share' && canShareFiles) {
-        const file = new File([blob], filename, { type: 'application/pdf' });
-        const nav = navigator as Navigator & {
-          canShare?: (data: ShareData) => boolean;
-        };
-        if (typeof nav.canShare === 'function' && nav.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title });
-          return;
+      if (mode === 'share') {
+        const res = await shareAuthenticatedDocument({
+          blob,
+          filename,
+          kind: 'pdf',
+          title,
+        });
+        if (res.status === 'unsupported') {
+          triggerCustomerPdfDownload(blob, filename);
+        } else if (res.status === 'failed') {
+          setPdfError(res.reason);
         }
-        triggerCustomerPdfDownload(blob, filename);
         return;
       }
       if (previewPdf) {
@@ -623,21 +685,47 @@ export function CustomerBillsPage() {
                     )}
 
                     {safeUpiHref && (
-                      <div>
-                        <a
-                          href={safeUpiHref}
-                          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-teal-600 px-4 text-xs font-semibold text-white hover:bg-teal-700"
-                        >
-                          <ExternalLink
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {t('auth:customerBills.openUpiApp', {
-                              defaultValue: 'Open UPI App',
-                            })}
-                          </span>
-                        </a>
+                      <div className="space-y-2">
+                        {isNative ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenUpiApp()}
+                            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-600 px-4 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer"
+                          >
+                            <ExternalLink
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {t('auth:customerBills.openUpiApp', {
+                                defaultValue: 'Open UPI App',
+                              })}
+                            </span>
+                          </button>
+                        ) : (
+                          <a
+                            href={safeUpiHref}
+                            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-600 px-4 text-xs font-semibold text-white hover:bg-teal-700"
+                          >
+                            <ExternalLink
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {t('auth:customerBills.openUpiApp', {
+                                defaultValue: 'Open UPI App',
+                              })}
+                            </span>
+                          </a>
+                        )}
+                        {upiNotice && (
+                          <p
+                            role="status"
+                            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                          >
+                            {upiNotice}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -1825,11 +1913,117 @@ export function CustomerBillsPage() {
               </button>
             </div>
           </div>
-          <iframe
-            src={previewPdf.url}
-            title={previewPdf.title}
-            className="flex-1 w-full rounded-b-2xl bg-slate-100"
-          />
+          {isNative ? (
+            <div className="flex-1 rounded-b-2xl bg-slate-100 p-4 flex items-center justify-center">
+              <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-4 shadow-sm">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+                  <FileText className="h-7 w-7" aria-hidden="true" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-base font-bold text-slate-900">
+                    {t('pwa:nativeDocs.pdfReadyTitle', {
+                      defaultValue: 'PDF ready on your phone',
+                    })}
+                  </p>
+                  <p className="text-xs font-mono text-slate-500 break-all">
+                    {previewPdf.filename}
+                  </p>
+                  <p className="pt-1 text-xs text-slate-600">
+                    {t('pwa:nativeDocs.pdfReadyBody', {
+                      defaultValue:
+                        'Choose View / Share to open this PDF in a viewer app or send it via WhatsApp, or tap Save to keep a copy on your device.',
+                    })}
+                  </p>
+                </div>
+                {pdfNotice && (
+                  <p
+                    role="status"
+                    className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900"
+                  >
+                    {pdfNotice}
+                  </p>
+                )}
+                <div className="flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void shareAuthenticatedDocument({
+                        blob: previewPdf.blob,
+                        filename: previewPdf.filename,
+                        kind: 'pdf',
+                        title: previewPdf.title,
+                      }).then((res) => {
+                        if (res.status === 'unsupported') {
+                          setPdfNotice(
+                            t('pwa:nativeDocs.noViewerOrShare', {
+                              defaultValue:
+                                'No compatible PDF viewer or share option was found on this device. Try Save to keep a copy.',
+                            })
+                          );
+                        } else if (res.status === 'failed') {
+                          setPdfNotice(res.reason);
+                        }
+                      })
+                    }
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                  >
+                    <Share2 className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {t('pwa:nativeDocs.shareOrOpen', {
+                        defaultValue: 'View / Share',
+                      })}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void saveAuthenticatedDocument({
+                        blob: previewPdf.blob,
+                        filename: previewPdf.filename,
+                        kind: 'pdf',
+                        title: previewPdf.title,
+                      }).then((res) => {
+                        if (res.status === 'saved') {
+                          setPdfNotice(
+                            t('pwa:nativeDocs.savedTo', {
+                              location: res.locationLabel,
+                              defaultValue: 'Saved to {{location}}',
+                            })
+                          );
+                        } else if (res.status === 'fallback_shared') {
+                          setPdfNotice(
+                            t('pwa:nativeDocs.sharedFallback', {
+                              defaultValue:
+                                'Opened device options to save or view this document.',
+                            })
+                          );
+                        } else if (
+                          res.status === 'failed' &&
+                          res.reason !== 'CANCELLED'
+                        ) {
+                          setPdfNotice(res.reason);
+                        }
+                      })
+                    }
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {t('pwa:nativeDocs.saveToDevice', {
+                        defaultValue: 'Save to Device',
+                      })}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <iframe
+              src={previewPdf.url}
+              title={previewPdf.title}
+              className="flex-1 w-full rounded-b-2xl bg-slate-100"
+            />
+          )}
         </div>
       )}
     </CustomerShell>

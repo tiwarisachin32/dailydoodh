@@ -43,8 +43,19 @@ function parseCliPort(argv: readonly string[]): number | undefined {
 }
 
 function normalizeOrigin(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed === '*' || trimmed.toLowerCase() === 'null') {
+    return null;
+  }
   try {
-    return new URL(rawUrl.trim()).origin;
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (parsed.origin === 'null') {
+      return null;
+    }
+    return parsed.origin;
   } catch {
     return null;
   }
@@ -149,6 +160,15 @@ export const env = {
   ),
   enablePosSales: parseBooleanFlag(process.env.ENABLE_POS_SALES),
   enableCustomerPortal: parseBooleanFlag(process.env.ENABLE_CUSTOMER_PORTAL),
+  enableNativeMobileAuth: parseBooleanFlag(
+    process.env.ENABLE_NATIVE_MOBILE_AUTH
+  ),
+  nativeAccessTokenExpiresIn:
+    (process.env.NATIVE_ACCESS_TOKEN_EXPIRES_IN ?? '15m').trim() || '15m',
+  nativeRefreshTokenTtlDays: Math.min(
+    90,
+    Math.max(1, parsePositiveInt(process.env.NATIVE_REFRESH_TOKEN_TTL_DAYS, 30))
+  ),
   storageQuotaMb: parsePositiveInt(process.env.STORAGE_QUOTA_MB, 512),
   bulkInvoiceMaxBatch: Math.min(
     50,

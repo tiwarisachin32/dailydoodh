@@ -42,12 +42,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+:root {
+  --keyboard-inset-bottom: 0px;
+}
+
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+body.keyboard-open {
+  scroll-padding-bottom: calc(var(--keyboard-inset-bottom, 0px) + 5rem);
+}
+
+@media (max-width: 1023px) {
+  .mobile-main-pb {
+    padding-bottom: calc(
+      5.5rem + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset-bottom, 0px)
+    );
+  }
 }
 
 @media print {

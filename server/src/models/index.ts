@@ -146,4 +146,10 @@ export {
   FinancialAuditEventModel,
   type IFinancialAuditEvent,
 } from './FinancialAuditEvent.ts';
+export {
+  NativeAuthSessionModel,
+  type INativeAuthSession,
+  type NativeAllowedRole,
+  type NativeAuthSubjectType,
+} from './NativeAuthSession.ts';
 
