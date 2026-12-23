@@ -77,12 +77,12 @@ export function CustomerShell({
     <div className="min-h-[100dvh] bg-slate-50 flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
-        <div className="flex h-16 items-center px-5 border-b border-slate-100">
-          <DailyDoodhLogo variant="full" size="md" />
+        <div className="flex shrink-0 items-center justify-center px-5 py-3 border-b border-slate-100">
+          <DailyDoodhLogo variant="full" size="sm" />
         </div>
 
         <nav
-          className="flex-1 p-3 space-y-1"
+          className="flex-1 overflow-y-auto p-3 space-y-1"
           aria-label={t('auth:shell.primaryNavigation')}
         >
           {visibleItems.map((item) => {
@@ -127,24 +127,26 @@ export function CustomerShell({
 
       {/* Main Content */}
       <div className="flex-1 lg:pl-64 flex flex-col min-h-[100dvh]">
-        <header className="sticky top-0 z-20 flex h-14 lg:h-16 items-center justify-between border-b border-slate-200 bg-white/95 backdrop-blur-xs px-4 lg:px-8">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="lg:hidden">
-              <DailyDoodhLogo variant="icon" size="sm" alt="DailyDoodh" />
+        <header className="sticky top-0 z-20 pt-safe border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+          <div className="flex h-14 lg:h-16 items-center justify-between gap-2 px-4 lg:px-8">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center shrink-0 lg:hidden">
+                <DailyDoodhLogo variant="icon" size="md" alt="DailyDoodh" />
+              </div>
+              <h1 className="text-base lg:text-lg font-bold text-slate-900 truncate">
+                {title}
+              </h1>
             </div>
-            <h1 className="text-base lg:text-lg font-bold text-slate-900 truncate">
-              {title}
-            </h1>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              aria-label={t('auth:shell.signOut')}
+              className="lg:hidden inline-flex shrink-0 min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('auth:shell.signOut')}</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            aria-label={t('auth:shell.signOut')}
-            className="lg:hidden inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t('auth:shell.signOut')}</span>
-          </button>
         </header>
 
         <main className="flex-1 p-4 pb-24 mobile-main-pb lg:p-8 lg:pb-8 max-w-4xl w-full mx-auto">

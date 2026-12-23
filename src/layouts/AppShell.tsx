@@ -72,25 +72,30 @@ export function AppShell({
         }`}
       >
         <div
-          className={`flex h-16 items-center border-b border-slate-200 ${
-            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          className={`flex shrink-0 items-center border-b border-slate-200 ${
+            sidebarCollapsed
+              ? 'h-16 justify-center px-2'
+              : 'justify-between gap-2 px-4 py-3'
           }`}
         >
           {sidebarCollapsed ? (
-            <DailyDoodhLogo variant="icon" size="md" alt="DailyDoodh" />
+            <DailyDoodhLogo variant="icon" size="sm" alt="DailyDoodh" />
           ) : (
-            <DailyDoodhLogo variant="compact" size="md" showTagline />
-          )}
-          {!sidebarCollapsed && (
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(true)}
-              aria-label={t('auth:shell.collapseSidebar')}
-              title={t('auth:shell.collapseSidebar')}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#193E52] transition-colors cursor-pointer shrink-0"
-            >
-              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <>
+              <span className="w-8 shrink-0" aria-hidden="true" />
+              <div className="flex flex-1 justify-center min-w-0">
+                <DailyDoodhLogo variant="full" size="sm" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(true)}
+                aria-label={t('auth:shell.collapseSidebar')}
+                title={t('auth:shell.collapseSidebar')}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#193E52] transition-colors cursor-pointer shrink-0"
+              >
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </>
           )}
         </div>
 
@@ -226,11 +231,11 @@ export function AppShell({
           sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
         }`}
       >
-        {/* Mobile Compact Top App Bar (48px inner + safe top) */}
+        {/* Mobile Compact Top App Bar (56px inner + safe top) */}
         <header className="sticky top-0 z-30 pt-safe border-b border-slate-200 bg-white/95 backdrop-blur-sm lg:hidden">
-          <div className="flex h-12 items-center justify-between gap-2 px-3 sm:px-4">
-            <DailyDoodhLogo variant="compact" size="sm" />
-            <div className="flex items-center gap-1">
+          <div className="flex h-14 items-center justify-between gap-2 px-3 sm:px-4">
+            <DailyDoodhLogo variant="compact" size="md" />
+            <div className="flex items-center gap-1 shrink-0">
               {user.role === 'SHOP_OWNER' && (
                 <NavLink
                   to="/shop/settings"

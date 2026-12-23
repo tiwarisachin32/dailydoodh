@@ -64,7 +64,7 @@ export function ForcePasswordChangePage() {
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-8 sm:px-6">
       <div className="mx-auto w-full max-w-md">
         <div className="mb-6 flex justify-center">
-          <DailyDoodhLogo variant="full" size="md" />
+          <DailyDoodhLogo variant="full" size="lg" />
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
