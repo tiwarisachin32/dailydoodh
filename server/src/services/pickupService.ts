@@ -73,6 +73,65 @@ import {
 } from './operationalExceptionResolutionService.ts';
 import { assertShopModuleEntitlement } from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
+import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+  type EnqueueBusinessNotificationInput,
+} from './notificationEventService.ts';
+
+function buildPickupStopTerminalNotificationEvent(params: {
+  shopId: Types.ObjectId | string;
+  stopId: Types.ObjectId | string;
+  customerId: Types.ObjectId | string;
+  deliveryDate: string;
+  deliveryShift: string;
+  stopPickupStatus: string;
+}): EnqueueBusinessNotificationInput | null {
+  const stopId = String(params.stopId);
+  if (
+    params.stopPickupStatus === PICKUP_STOP_STATUS.COLLECTED ||
+    params.stopPickupStatus === PICKUP_STOP_STATUS.PARTIALLY_COLLECTED
+  ) {
+    return {
+      eventId: `pk_stop:${stopId}:done`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.PICKUP_STOP_COLLECTED,
+      shopId: String(params.shopId),
+      payload: {
+        stopId,
+        customerId: String(params.customerId),
+        businessDate: params.deliveryDate,
+        shift: params.deliveryShift,
+      },
+    };
+  }
+  if (params.stopPickupStatus === PICKUP_STOP_STATUS.NOT_COLLECTED) {
+    return {
+      eventId: `pk_stop:${stopId}:miss`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.PICKUP_STOP_NOT_COLLECTED,
+      shopId: String(params.shopId),
+      payload: {
+        stopId,
+        customerId: String(params.customerId),
+        businessDate: params.deliveryDate,
+        shift: params.deliveryShift,
+      },
+    };
+  }
+  if (params.stopPickupStatus === PICKUP_STOP_STATUS.CANCELLED) {
+    return {
+      eventId: `pk_stop:${stopId}:cxl`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.PICKUP_STOP_CANCELLED,
+      shopId: String(params.shopId),
+      payload: {
+        stopId,
+        customerId: String(params.customerId),
+        businessDate: params.deliveryDate,
+        shift: params.deliveryShift,
+      },
+    };
+  }
+  return null;
+}
 
 const MAX_PICKUP_QUANTITY_BASE = 1_000_000;
 
@@ -1626,7 +1685,27 @@ export async function confirmPickupItem(params: {
       session,
     });
 
-    return responseBody;
+    const notifyEvent = buildPickupStopTerminalNotificationEvent({
+      shopId: params.shopId,
+      stopId: item.deliveryStopId,
+      customerId: item.customerId,
+      deliveryDate: item.deliveryDate,
+      deliveryShift: item.deliveryShift,
+      stopPickupStatus: derived.pickupStatus,
+    });
+
+    return {
+      ...responseBody,
+      _notifyEvent: notifyEvent,
+    };
+  }).then((res) => {
+    const { _notifyEvent, ...publicResult } = res as typeof res & {
+      _notifyEvent?: EnqueueBusinessNotificationInput | null;
+    };
+    if (_notifyEvent) {
+      void emitCommittedBusinessEvent(_notifyEvent);
+    }
+    return publicResult;
   });
 }
 
@@ -2118,7 +2197,27 @@ export async function markPickupItemNotCollected(params: {
       session,
     });
 
-    return responseBody;
+    const notifyEvent = buildPickupStopTerminalNotificationEvent({
+      shopId: params.shopId,
+      stopId: item.deliveryStopId,
+      customerId: item.customerId,
+      deliveryDate: item.deliveryDate,
+      deliveryShift: item.deliveryShift,
+      stopPickupStatus: derived.pickupStatus,
+    });
+
+    return {
+      ...responseBody,
+      _notifyEvent: notifyEvent,
+    };
+  }).then((res) => {
+    const { _notifyEvent, ...publicResult } = res as typeof res & {
+      _notifyEvent?: EnqueueBusinessNotificationInput | null;
+    };
+    if (_notifyEvent) {
+      void emitCommittedBusinessEvent(_notifyEvent);
+    }
+    return publicResult;
   });
 }
 
@@ -2320,7 +2419,27 @@ export async function cancelPickupItem(params: {
       session,
     });
 
-    return responseBody;
+    const notifyEvent = buildPickupStopTerminalNotificationEvent({
+      shopId: params.shopId,
+      stopId: item.deliveryStopId,
+      customerId: item.customerId,
+      deliveryDate: item.deliveryDate,
+      deliveryShift: item.deliveryShift,
+      stopPickupStatus: derived.pickupStatus,
+    });
+
+    return {
+      ...responseBody,
+      _notifyEvent: notifyEvent,
+    };
+  }).then((res) => {
+    const { _notifyEvent, ...publicResult } = res as typeof res & {
+      _notifyEvent?: EnqueueBusinessNotificationInput | null;
+    };
+    if (_notifyEvent) {
+      void emitCommittedBusinessEvent(_notifyEvent);
+    }
+    return publicResult;
   });
 }
 

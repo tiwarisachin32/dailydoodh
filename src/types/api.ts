@@ -1236,6 +1236,10 @@ export interface HealthResponse {
   };
   features?: {
     customerPortalEnabled?: boolean;
+    nativeMobileAuthEnabled?: boolean;
+    inAppNotificationsEnabled?: boolean;
+    pushNotificationsEnabled?: boolean;
+    pushConfigured?: boolean;
   };
 }
 
@@ -4946,3 +4950,107 @@ export interface CustomerBillStatementResponse {
   transactions: CustomerBillStatementTransactionRow[];
   reconciliationVerified: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 9.7.2: In-App Notification Foundation
+// ---------------------------------------------------------------------------
+export type NotificationCategory =
+  | 'DELIVERY'
+  | 'BILLING'
+  | 'PAYMENT'
+  | 'REQUEST'
+  | 'SCHEDULE'
+  | 'ACCOUNT'
+  | 'SECURITY'
+  | 'SUBSCRIPTION'
+  | 'SYSTEM';
+
+export type NotificationPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
+
+export interface NotificationItem {
+  _id: string;
+  eventType: string;
+  category: NotificationCategory;
+  titleKey: string;
+  bodyKey: string;
+  params: Record<string, string | number | boolean>;
+  priority: NotificationPriority;
+  deepLink: string | null;
+  readAt: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface NotificationListResponse {
+  items: NotificationItem[];
+  unreadCount: number;
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface NotificationUnreadCountResponse {
+  unreadCount: number;
+}
+
+export interface NotificationMarkReadResponse {
+  notification: NotificationItem;
+  unreadCount: number;
+}
+
+export interface NotificationMarkAllReadResponse {
+  modifiedCount: number;
+  unreadCount: number;
+}
+
+export interface NotificationQuietHours {
+  enabled: boolean;
+  startHhMm: string;
+  endHhMm: string;
+}
+
+export interface NotificationPreferences {
+  inAppEnabled: boolean;
+  pushEnabled: boolean;
+  categories: Record<NotificationCategory, boolean>;
+  language: SupportedLocale;
+  quietHours: NotificationQuietHours;
+  updatedAt: string | null;
+}
+
+export interface UpdateNotificationPreferencesPayload {
+  inAppEnabled?: boolean;
+  pushEnabled?: boolean;
+  categories?: Partial<Record<NotificationCategory, boolean>>;
+  language?: SupportedLocale;
+  quietHours?: Partial<NotificationQuietHours>;
+}
+
+export interface NotificationDeviceRecord {
+  _id: string;
+  installationId: string;
+  tokenFingerprint: string;
+  platform: 'ANDROID';
+  language: SupportedLocale;
+  deviceLabel: string | null;
+  appVersion: string | null;
+  status: string;
+  lastActiveAt: string;
+  createdAt: string;
+}
+
+export interface RegisterNotificationDevicePayload {
+  token: string;
+  installationId: string;
+  platform?: 'ANDROID';
+  language?: SupportedLocale;
+  deviceLabel?: string | null;
+  appVersion?: string | null;
+}
+
+export interface RegisterNotificationDeviceResponse {
+  device: NotificationDeviceRecord;
+  rotatedCount: number;
+  evictedCount: number;
+}
+
+

@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { NavLink, useLocation } from 'react-router-dom';
 import { AppStatusBanners } from '../components/AppStatusBanners';
 import { DailyDoodhLogo } from '../components/DailyDoodhLogo';
+import { NotificationBellButton } from '../components/notifications/NotificationCenter';
 import { PWAInstallPrompt } from '../components/PWAInstallPrompt';
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { useAuth } from '../hooks/useAuth';
@@ -236,6 +237,7 @@ export function AppShell({
           <div className="flex h-14 items-center justify-between gap-2 px-3 sm:px-4">
             <DailyDoodhLogo variant="compact" size="md" />
             <div className="flex items-center gap-1 shrink-0">
+              <NotificationBellButton />
               {user.role === 'SHOP_OWNER' && (
                 <NavLink
                   to="/shop/settings"
@@ -290,6 +292,7 @@ export function AppShell({
             </h1>
           </div>
           <div className="flex items-center gap-4 text-sm text-slate-600 shrink-0">
+            <NotificationBellButton />
             <span>{user.name}</span>
             <span aria-hidden="true" className="text-slate-300">
               ·

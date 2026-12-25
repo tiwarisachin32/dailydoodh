@@ -14,6 +14,10 @@ import {
 import { AppError } from '../utils/errors.ts';
 import { resolveEffectiveProductPrice } from '../utils/scheduleMath.ts';
 import { recordAuditLog } from './auditService.ts';
+import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+} from './notificationEventService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
 
 function classifyPricePeriod(
@@ -291,7 +295,33 @@ export async function createProductPrice(
     return {
       price: createdPrice.toJSON(),
       productVersion: lockedProduct.version,
+      _notifyProductName: product.name,
     };
+  }).then((res) => {
+    const { _notifyProductName, ...publicResult } = res as typeof res & {
+      _notifyProductName?: string;
+    };
+    const p = publicResult.price as {
+      _id?: unknown;
+      productId?: unknown;
+      pricePaise?: number;
+      effectiveFromDate?: string;
+    };
+    if (p?._id && p?.productId) {
+      void emitCommittedBusinessEvent({
+        eventId: `price_chg:${String(p._id)}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.PRODUCT_PRICE_CHANGED,
+        shopId: String(shopId),
+        payload: {
+          priceId: String(p._id),
+          productId: String(p.productId),
+          productName: _notifyProductName ?? 'Product',
+          pricePerUnitPaise: p.pricePaise ?? 0,
+          effectiveFromDate: p.effectiveFromDate ?? '',
+        },
+      });
+    }
+    return publicResult;
   });
 }
 

@@ -152,4 +152,32 @@ export {
   type NativeAllowedRole,
   type NativeAuthSubjectType,
 } from './NativeAuthSession.ts';
+export {
+  NotificationModel,
+  type INotification,
+  type NotificationParamValue,
+  type NotificationParams,
+} from './Notification.ts';
+export {
+  NotificationPreferenceModel,
+  type INotificationPreference,
+  type INotificationQuietHours,
+  type NotificationCategoryPreferences,
+} from './NotificationPreference.ts';
+export {
+  NotificationEventOutboxModel,
+  NOTIFICATION_OUTBOX_STATUS,
+  NOTIFICATION_OUTBOX_COMPLETED_TTL_DAYS,
+  NOTIFICATION_OUTBOX_FAILED_TTL_DAYS,
+  NOTIFICATION_OUTBOX_DEFAULT_MAX_ATTEMPTS,
+  type INotificationEventOutbox,
+  type NotificationOutboxStatus,
+} from './NotificationEventOutbox.ts';
+export {
+  NotificationDeviceTokenModel,
+  type INotificationDeviceToken,
+} from './NotificationDeviceToken.ts';
+
+
+
 

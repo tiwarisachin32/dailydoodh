@@ -5,6 +5,7 @@ import {
   EMPLOYEE_DEFAULT_PERMISSIONS,
   EMPLOYEE_PROFILE_STATUS,
   EMPLOYEE_RESPONSIBILITY_MODES,
+  NOTIFICATION_DEVICE_REVOCATION_REASONS,
   PLATFORM_MODULES,
   USER_ROLES,
   USER_STATUS,
@@ -37,6 +38,7 @@ import {
 } from '../utils/sanitize.ts';
 import type { IShopSubscription } from '../models/ShopSubscription.ts';
 import { recordAuditLog } from './auditService.ts';
+import { revokeAllDeviceTokensForUser } from './notificationDeviceService.ts';
 import {
   buildModuleEntitlementError,
   loadResolvedShopModuleEntitlements,
@@ -846,6 +848,11 @@ export async function updateEmployeeStatus(
       await user.save(session ? { session } : undefined);
       await profile.save(session ? { session } : undefined);
 
+      await revokeAllDeviceTokensForUser(
+        user._id,
+        NOTIFICATION_DEVICE_REVOCATION_REASONS.ACCOUNT_DEACTIVATED
+      ).catch(() => {});
+
       if (affectedCustomers.length > 0) {
         const affectedIds = affectedCustomers.map((c) => c._id);
         await CustomerModel.updateMany(
@@ -1005,6 +1012,11 @@ export async function resetEmployeePassword(
   user.mustChangePassword = true;
   user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   await user.save();
+
+  await revokeAllDeviceTokensForUser(
+    user._id,
+    NOTIFICATION_DEVICE_REVOCATION_REASONS.PASSWORD_RESET
+  ).catch(() => {});
 
   await recordAuditLog({
     shopId,

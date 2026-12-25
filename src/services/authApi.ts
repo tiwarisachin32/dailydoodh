@@ -20,6 +20,9 @@ export interface AuthSessionPayload {
   employeeResponsibility?: EmployeeResponsibilityMode | null;
   customerPortalEnabled?: boolean;
   nativeMobileAuthEnabled?: boolean;
+  inAppNotificationsEnabled?: boolean;
+  pushNotificationsEnabled?: boolean;
+  pushConfigured?: boolean;
   auth?: NativeAuthTokenBundle;
 }
 

@@ -182,6 +182,17 @@ import {
   handleUpdateShopHoliday,
 } from '../controllers/shopHolidayController.ts';
 import {
+  handleGetNotificationPreferences,
+  handleGetNotificationUnreadCount,
+  handleListNotificationDevices,
+  handleListNotifications,
+  handleMarkAllNotificationsRead,
+  handleMarkNotificationRead,
+  handleRegisterNotificationDevice,
+  handleRevokeNotificationDevice,
+  handleUpdateNotificationPreferences,
+} from '../controllers/notificationController.ts';
+import {
   addExtraDeliveryItemSchema,
   assignCustomerSchema,
   assignLeaveCoverageSchema,
@@ -264,6 +275,8 @@ import {
   updateShopProfileSchema,
   updateDocumentSettingsSchema,
   updateTemporaryAssignmentSchema,
+  notificationDeviceParamSchema,
+  registerNotificationDeviceSchema,
   adjustmentListQuerySchema,
   allocatePaymentSchema,
   billingSummaryQuerySchema,
@@ -316,6 +329,9 @@ import {
   approveCustomerMilkRequestSchema,
   rejectCustomerMilkRequestSchema,
   updateCustomerRequestPolicySchema,
+  notificationListQuerySchema,
+  markAllNotificationsReadSchema,
+  updateNotificationPreferencesSchema,
 } from '../validators/schemas.ts';
 import {
   handleBulkDownloadInvoicesPdf,
@@ -1617,6 +1633,53 @@ shopRouter.post(
   validateRequest({ body: posBillingPreviewSchema }),
   asyncHandler(handlePreviewShopPosBilling)
 );
+
+// ---------------------------------------------------------------------------
+// Phase 9.7.2: In-App Notification Foundation (accessible even if subscription expired; no create endpoint)
+// ---------------------------------------------------------------------------
+shopRouter.get(
+  '/notifications',
+  validateRequest({ query: notificationListQuerySchema }),
+  asyncHandler(handleListNotifications)
+);
+shopRouter.get(
+  '/notifications/unread-count',
+  asyncHandler(handleGetNotificationUnreadCount)
+);
+shopRouter.post(
+  '/notifications/read-all',
+  validateRequest({ body: markAllNotificationsReadSchema }),
+  asyncHandler(handleMarkAllNotificationsRead)
+);
+shopRouter.get(
+  '/notifications/preferences',
+  asyncHandler(handleGetNotificationPreferences)
+);
+shopRouter.patch(
+  '/notifications/preferences',
+  validateRequest({ body: updateNotificationPreferencesSchema }),
+  asyncHandler(handleUpdateNotificationPreferences)
+);
+shopRouter.get(
+  '/notifications/devices',
+  asyncHandler(handleListNotificationDevices)
+);
+shopRouter.post(
+  '/notifications/devices',
+  validateRequest({ body: registerNotificationDeviceSchema }),
+  asyncHandler(handleRegisterNotificationDevice)
+);
+shopRouter.delete(
+  '/notifications/devices/:deviceId',
+  validateRequest({ params: notificationDeviceParamSchema }),
+  asyncHandler(handleRevokeNotificationDevice)
+);
+shopRouter.patch(
+  '/notifications/:id/read',
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleMarkNotificationRead)
+);
+
 
 
 

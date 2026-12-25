@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { LoadingState } from '../../components/LoadingState';
+import { NotificationPreferencesCard } from '../../components/notifications/NotificationPreferencesCard';
 import { StatusText } from '../../components/StatusText';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { useAuth } from '../../hooks/useAuth';
@@ -184,6 +185,8 @@ export function CustomerProfilePage() {
                 </button>
               </div>
             </section>
+
+            <NotificationPreferencesCard />
           </>
         )}
       </div>

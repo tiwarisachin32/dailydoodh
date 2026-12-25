@@ -163,6 +163,15 @@ export const env = {
   enableNativeMobileAuth: parseBooleanFlag(
     process.env.ENABLE_NATIVE_MOBILE_AUTH
   ),
+  enableInAppNotifications: parseBooleanFlag(
+    process.env.ENABLE_IN_APP_NOTIFICATIONS
+  ),
+  enablePushNotifications: parseBooleanFlag(
+    process.env.ENABLE_PUSH_NOTIFICATIONS
+  ),
+  enableScheduledReminders: parseBooleanFlag(
+    process.env.ENABLE_SCHEDULED_REMINDERS
+  ),
   nativeAccessTokenExpiresIn:
     (process.env.NATIVE_ACCESS_TOKEN_EXPIRES_IN ?? '15m').trim() || '15m',
   nativeRefreshTokenTtlDays: Math.min(
@@ -182,5 +191,12 @@ export const env = {
     6,
     Math.max(1, parsePositiveInt(process.env.BULK_DOWNLOAD_CONCURRENCY_GLOBAL, 2))
   ),
+  fcmServiceAccountJson: (process.env.FCM_SERVICE_ACCOUNT_JSON ?? '').trim(),
+  fcmProjectId: (process.env.FCM_PROJECT_ID ?? '').trim(),
+  fcmClientEmail: (process.env.FCM_CLIENT_EMAIL ?? '').trim(),
+  fcmPrivateKey: (process.env.FCM_PRIVATE_KEY ?? '').replace(/\\n/g, '\n').trim(),
+  fcmTokenEncryptionKey: (process.env.FCM_TOKEN_ENCRYPTION_KEY ?? '').trim(),
+  notificationCronSecret: (process.env.NOTIFICATION_CRON_SECRET ?? '').trim(),
 };
+
 

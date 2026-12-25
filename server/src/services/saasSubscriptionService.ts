@@ -41,6 +41,10 @@ import { AppError } from '../utils/errors.ts';
 import { recordAuditLog } from './auditService.ts';
 import type { ShopEntitlementSummary } from './entitlementService.ts';
 import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+} from './notificationEventService.ts';
+import {
   resolvePlanModules,
   resolveShopModuleEntitlements,
 } from './moduleEntitlementService.ts';
@@ -504,10 +508,11 @@ export async function submitShopSubscriptionPayment(input: {
     );
   }
 
+  let submittedShopName = 'Shop';
   const result = await runCapacityTransaction(async (session) => {
     const [shop, subscription] = await Promise.all([
       ShopModel.findById(input.shopId)
-        .select('timezone')
+        .select('timezone shopName')
         .session(session ?? null)
         .lean(),
       ShopSubscriptionModel.findOne({
@@ -522,6 +527,9 @@ export async function submitShopSubscriptionPayment(input: {
         'SUBSCRIPTION_NOT_FOUND',
         'Shop subscription record not found.'
       );
+    }
+    if (shop?.shopName) {
+      submittedShopName = shop.shopName;
     }
 
     const targetPlanId = input.planId ?? String(subscription.planId);
@@ -766,6 +774,23 @@ export async function submitShopSubscriptionPayment(input: {
 
   if (!result.idempotentReplay) {
     invalidatePlatformAnalyticsCache();
+    const submittedPayment = result.payment as {
+      _id?: unknown;
+      amountPaise?: number;
+    };
+    if (submittedPayment?._id) {
+      void emitCommittedBusinessEvent({
+        eventId: `saas_pay_sub:${String(submittedPayment._id)}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.SAAS_PAYMENT_SUBMITTED,
+        shopId: null,
+        payload: {
+          paymentId: String(submittedPayment._id),
+          shopId: String(input.shopId),
+          shopName: submittedShopName,
+          amountPaise: submittedPayment.amountPaise ?? 0,
+        },
+      });
+    }
   }
   return result;
 }
@@ -1326,6 +1351,28 @@ export async function verifySaasSubscriptionPayment(input: {
   });
 
   invalidatePlatformAnalyticsCache();
+  const decidedPayment = result.payment as {
+    _id?: unknown;
+    shopId?: unknown;
+    status?: string;
+    amountPaise?: number;
+  };
+  if (decidedPayment?._id && decidedPayment?.shopId) {
+    const decision =
+      decidedPayment.status === SAAS_PAYMENT_STATUS.VERIFIED
+        ? 'VERIFIED'
+        : 'REJECTED';
+    void emitCommittedBusinessEvent({
+      eventId: `saas_pay_dec:${String(decidedPayment._id)}:${decision}`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.SAAS_PAYMENT_DECIDED,
+      shopId: String(decidedPayment.shopId),
+      payload: {
+        paymentId: String(decidedPayment._id),
+        decision,
+        amountPaise: decidedPayment.amountPaise ?? 0,
+      },
+    });
+  }
   return result;
 }
 

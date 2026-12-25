@@ -9,6 +9,7 @@ import {
   getManagedBootstrapStatus,
   getRuntimeFoundationStatus,
 } from '../services/bootstrapService.ts';
+import { isFcmConfigured } from '../services/fcmClientService.ts';
 import { sendSuccess } from '../utils/response.ts';
 
 let runtimeShuttingDown = false;
@@ -68,6 +69,10 @@ export async function computeHealthPayload() {
       features: {
         customerPortalEnabled: env.enableCustomerPortal,
         nativeMobileAuthEnabled: env.enableNativeMobileAuth,
+        inAppNotificationsEnabled: env.enableInAppNotifications,
+        pushNotificationsEnabled:
+          env.enableInAppNotifications && env.enablePushNotifications,
+        pushConfigured: isFcmConfigured(),
       },
     },
   };

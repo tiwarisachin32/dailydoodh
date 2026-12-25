@@ -70,6 +70,10 @@ import {
   evaluateRequestAutoApproval,
   resolveEffectiveCustomerRequestPolicy,
 } from './customerRequestPolicyService.ts';
+import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+} from './notificationEventService.ts';
 
 export interface CustomerMilkRequestSubmitInput {
   requestType: CustomerMilkRequestType;
@@ -1376,6 +1380,19 @@ export async function submitCustomerMilkRequest(
       const freshPending = await CustomerMilkRequestModel.findById(
         created._id
       ).lean();
+      if (freshPending?.status === CUSTOMER_MILK_REQUEST_STATUS.PENDING) {
+        void emitCommittedBusinessEvent({
+          eventId: `req_sub:${String(created._id)}`,
+          eventType: BUSINESS_NOTIFICATION_EVENTS.CUSTOMER_REQUEST_SUBMITTED,
+          shopId: String(shopId),
+          payload: {
+            requestId: String(created._id),
+            customerId: String(customer._id),
+            customerName: customer.fullName,
+            requestType: created.requestType,
+          },
+        });
+      }
       return {
         request: serializeRequest(freshPending ?? created, productMetaMap),
         replayed: false,
@@ -1383,6 +1400,18 @@ export async function submitCustomerMilkRequest(
       };
     }
   }
+
+  void emitCommittedBusinessEvent({
+    eventId: `req_sub:${String(created._id)}`,
+    eventType: BUSINESS_NOTIFICATION_EVENTS.CUSTOMER_REQUEST_SUBMITTED,
+    shopId: String(shopId),
+    payload: {
+      requestId: String(created._id),
+      customerId: String(customer._id),
+      customerName: customer.fullName,
+      requestType: created.requestType,
+    },
+  });
 
   return {
     request: serializeRequest(created, productMetaMap),

@@ -39,6 +39,13 @@ import {
   revokeNativeSessionByRefreshToken,
   rotateNativeRefreshToken,
 } from '../services/nativeAuthService.ts';
+import { isFcmConfigured } from '../services/fcmClientService.ts';
+import {
+  revokeAllDeviceTokensForCustomer,
+  revokeAllDeviceTokensForUser,
+  revokeDeviceTokensByNativeSessionId,
+} from '../services/notificationDeviceService.ts';
+import { NOTIFICATION_DEVICE_REVOCATION_REASONS } from '../constants/domain.ts';
 import {
   deriveEffectiveSubscriptionState,
   type DerivedSubscriptionState,
@@ -216,6 +223,10 @@ export async function nativeLogout(req: Request, res: Response): Promise<void> {
         if (match?.[1]) {
           const decoded = verifyNativeAccessToken(match[1]);
           await revokeNativeSessionById(decoded.sid, 'LOGOUT');
+          await revokeDeviceTokensByNativeSessionId(
+            decoded.sid,
+            NOTIFICATION_DEVICE_REVOCATION_REASONS.USER_LOGOUT
+          ).catch(() => {});
         }
       }
     } catch {
@@ -252,6 +263,10 @@ export async function logout(req: Request, res: Response): Promise<void> {
           ) {
             customer.portalTokenVersion = (customer.portalTokenVersion ?? 0) + 1;
             await customer.save();
+            await revokeAllDeviceTokensForCustomer(
+              customer._id,
+              NOTIFICATION_DEVICE_REVOCATION_REASONS.USER_LOGOUT
+            ).catch(() => {});
             await recordAuditLog({
               shopId: customer.shopId,
               actorUserId: customer._id,
@@ -265,6 +280,10 @@ export async function logout(req: Request, res: Response): Promise<void> {
           if (user && (user.tokenVersion ?? 0) === decoded.tokenVersion) {
             user.tokenVersion = (user.tokenVersion ?? 0) + 1;
             await user.save();
+            await revokeAllDeviceTokensForUser(
+              user._id,
+              NOTIFICATION_DEVICE_REVOCATION_REASONS.USER_LOGOUT
+            ).catch(() => {});
             await recordAuditLog({
               shopId: user.shopId,
               actorUserId: user._id,
@@ -355,6 +374,10 @@ export async function getCurrentUser(
     posFeatureEnabled: env.enablePosSales,
     customerPortalEnabled: env.enableCustomerPortal,
     nativeMobileAuthEnabled: env.enableNativeMobileAuth,
+    inAppNotificationsEnabled: env.enableInAppNotifications,
+    pushNotificationsEnabled:
+      env.enableInAppNotifications && env.enablePushNotifications,
+    pushConfigured: isFcmConfigured(),
   });
 }
 
@@ -389,6 +412,19 @@ export async function changePassword(
       isCustomer ? 'CUSTOMER' : 'USER',
       String(req.auth!.user._id),
       'PASSWORD_CHANGED'
+    ).catch(() => {});
+  }
+
+  if (isDatabaseConnected()) {
+    await (isCustomer
+      ? revokeAllDeviceTokensForCustomer(
+          String(req.auth!.user._id),
+          NOTIFICATION_DEVICE_REVOCATION_REASONS.PASSWORD_CHANGED
+        )
+      : revokeAllDeviceTokensForUser(
+          String(req.auth!.user._id),
+          NOTIFICATION_DEVICE_REVOCATION_REASONS.PASSWORD_CHANGED
+        )
     ).catch(() => {});
   }
 

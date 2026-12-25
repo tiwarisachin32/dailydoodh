@@ -22,6 +22,17 @@ import {
   handleSubmitCustomerMilkRequest,
 } from '../controllers/customerPortalController.ts';
 import {
+  handleGetNotificationPreferences,
+  handleGetNotificationUnreadCount,
+  handleListNotificationDevices,
+  handleListNotifications,
+  handleMarkAllNotificationsRead,
+  handleMarkNotificationRead,
+  handleRegisterNotificationDevice,
+  handleRevokeNotificationDevice,
+  handleUpdateNotificationPreferences,
+} from '../controllers/notificationController.ts';
+import {
   authenticate,
   requirePasswordChanged,
   requireRoles,
@@ -41,6 +52,11 @@ import {
   customerMilkRequestSubmitSchema,
   customerPortalCalendarQuerySchema,
   idParamSchema,
+  markAllNotificationsReadSchema,
+  notificationDeviceParamSchema,
+  notificationListQuerySchema,
+  registerNotificationDeviceSchema,
+  updateNotificationPreferencesSchema,
 } from '../validators/schemas.ts';
 
 export const customerRouter = Router();
@@ -150,3 +166,48 @@ customerRouter.get(
   validateRequest({ query: customerBillsStatementPdfQuerySchema }),
   asyncHandler(handleGetCustomerBillsStatementPdf)
 );
+
+// Phase 9.7.2: In-App Notification Foundation (no public create endpoint)
+customerRouter.get(
+  '/notifications',
+  validateRequest({ query: notificationListQuerySchema }),
+  asyncHandler(handleListNotifications)
+);
+customerRouter.get(
+  '/notifications/unread-count',
+  asyncHandler(handleGetNotificationUnreadCount)
+);
+customerRouter.post(
+  '/notifications/read-all',
+  validateRequest({ body: markAllNotificationsReadSchema }),
+  asyncHandler(handleMarkAllNotificationsRead)
+);
+customerRouter.get(
+  '/notifications/preferences',
+  asyncHandler(handleGetNotificationPreferences)
+);
+customerRouter.patch(
+  '/notifications/preferences',
+  validateRequest({ body: updateNotificationPreferencesSchema }),
+  asyncHandler(handleUpdateNotificationPreferences)
+);
+customerRouter.get(
+  '/notifications/devices',
+  asyncHandler(handleListNotificationDevices)
+);
+customerRouter.post(
+  '/notifications/devices',
+  validateRequest({ body: registerNotificationDeviceSchema }),
+  asyncHandler(handleRegisterNotificationDevice)
+);
+customerRouter.delete(
+  '/notifications/devices/:deviceId',
+  validateRequest({ params: notificationDeviceParamSchema }),
+  asyncHandler(handleRevokeNotificationDevice)
+);
+customerRouter.patch(
+  '/notifications/:id/read',
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleMarkNotificationRead)
+);
+

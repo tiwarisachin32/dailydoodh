@@ -5,6 +5,7 @@ import { adminRouter } from './adminRoutes.ts';
 import { authRouter } from './authRoutes.ts';
 import { customerRouter } from './customerRoutes.ts';
 import { employeeRouter } from './employeeRoutes.ts';
+import { internalRouter } from './internalRoutes.ts';
 import { shopRouter } from './shopRoutes.ts';
 
 export const apiRouter = Router();
@@ -16,3 +17,4 @@ apiRouter.use('/admin', adminRouter);
 apiRouter.use('/shop', shopRouter);
 apiRouter.use('/employee', employeeRouter);
 apiRouter.use('/customer', customerRouter);
+apiRouter.use('/internal', internalRouter);

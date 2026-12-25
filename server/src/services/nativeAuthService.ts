@@ -4,6 +4,7 @@ import { env } from '../config/env.ts';
 import {
   CUSTOMER_PORTAL_ACCESS_STATUS,
   CUSTOMER_STATUS,
+  NOTIFICATION_DEVICE_REVOCATION_REASONS,
   SHOP_STATUS,
   USER_ROLES,
   USER_STATUS,
@@ -27,6 +28,10 @@ import {
   normalizePortalAccessStatus,
   serializeCustomerAsAuthUser,
 } from './customerPortalAuthService.ts';
+import {
+  revokeAllDeviceTokensForSubject,
+  revokeDeviceTokensByNativeSessionId,
+} from './notificationDeviceService.ts';
 
 export interface NativeTokenPair {
   accessToken: string;
@@ -238,6 +243,15 @@ export async function revokeNativeSessionFamily(
   familyId: string,
   reason: string
 ): Promise<void> {
+  const familySessions =
+    mongoose.connection.readyState === 1
+      ? await NativeAuthSessionModel.find({
+          familyId,
+          revokedAt: null,
+        })
+          .select('_id')
+          .lean()
+      : [];
   await NativeAuthSessionModel.updateMany(
     { familyId, revokedAt: null },
     {
@@ -247,6 +261,12 @@ export async function revokeNativeSessionFamily(
       },
     }
   );
+  for (const s of familySessions) {
+    await revokeDeviceTokensByNativeSessionId(
+      s._id,
+      NOTIFICATION_DEVICE_REVOCATION_REASONS.SESSION_REVOKED
+    ).catch(() => {});
+  }
 }
 
 export async function revokeNativeSessionById(
@@ -263,6 +283,10 @@ export async function revokeNativeSessionById(
       },
     }
   );
+  await revokeDeviceTokensByNativeSessionId(
+    sessionId,
+    NOTIFICATION_DEVICE_REVOCATION_REASONS.SESSION_REVOKED
+  ).catch(() => {});
 }
 
 export async function revokeNativeSessionByRefreshToken(
@@ -296,6 +320,11 @@ export async function revokeAllNativeSessionsForSubject(
       },
     }
   );
+  await revokeAllDeviceTokensForSubject(
+    subjectType,
+    subjectId,
+    NOTIFICATION_DEVICE_REVOCATION_REASONS.SESSION_REVOKED
+  ).catch(() => {});
 }
 
 /**

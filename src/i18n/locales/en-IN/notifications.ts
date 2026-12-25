@@ -1,0 +1,300 @@
+const notifications = {
+  title: 'Notifications',
+  openAria: 'Open notifications',
+  openAriaWithCount: 'Open notifications ({{count}} unread)',
+  closeAria: 'Close notifications',
+  unreadCountBadge: '{{count}} unread',
+  allTab: 'All',
+  unreadTab: 'Unread',
+  markAsRead: 'Mark as read',
+  markAllRead: 'Mark all read',
+  markingAllRead: 'Marking...',
+  viewDetails: 'Open',
+  loadMore: 'Load more',
+  loadingMore: 'Loading...',
+  loading: 'Loading notifications...',
+  loadError: 'Unable to load notifications right now.',
+  actionError: 'Could not update notifications. Please try again.',
+  retry: 'Retry',
+  emptyAllTitle: 'No notifications yet',
+  emptyAllBody: 'Updates about deliveries, bills, requests, and account activity will appear here.',
+  emptyUnreadTitle: 'All caught up',
+  emptyUnreadBody: 'You have no unread notifications.',
+  timeJustNow: 'Just now',
+  timeMinutesAgo: '{{count}}m ago',
+  timeHoursAgo: '{{count}}h ago',
+  timeDaysAgo: '{{count}}d ago',
+  fallbackTitle: 'Notification',
+  fallbackBody: 'You have a new update in your account.',
+  priorities: {
+    LOW: 'Low',
+    NORMAL: 'Normal',
+    HIGH: 'Important',
+    CRITICAL: 'Urgent',
+  },
+  categories: {
+    DELIVERY: 'Delivery',
+    BILLING: 'Billing',
+    PAYMENT: 'Payments',
+    REQUEST: 'Requests',
+    SCHEDULE: 'Schedule',
+    ACCOUNT: 'Account',
+    SECURITY: 'Security',
+    SUBSCRIPTION: 'Subscription',
+    SYSTEM: 'System',
+  },
+  categoryDescriptions: {
+    DELIVERY: 'Daily delivery and store pickup updates',
+    BILLING: 'Monthly invoices and statement updates',
+    PAYMENT: 'Payment confirmations and receipts',
+    REQUEST: 'Customer milk change requests and decisions',
+    SCHEDULE: 'Holidays, vacations, and route updates',
+    ACCOUNT: 'Profile and verification updates',
+    SECURITY: 'Important account security notices (always on)',
+    SUBSCRIPTION: 'Shop plan renewals and reminders',
+    SYSTEM: 'General service announcements',
+  },
+  preferences: {
+    title: 'Notification Preferences',
+    subtitle: 'Choose which in-app alerts appear in your notification inbox.',
+    inAppLabel: 'Enable in-app notifications',
+    inAppHelp: 'Turn this off to pause non-security updates in your notification bell.',
+    categoriesHeading: 'Alert categories',
+    securityAlwaysOn: 'Always on',
+    quietHoursHeading: 'Quiet hours (IST)',
+    quietHoursBadge: 'Saved for future alerts',
+    quietHoursHelp: 'Used when scheduled reminders and mobile push alerts are enabled later.',
+    quietHoursEnabled: 'Enable quiet hours',
+    quietHoursStart: 'Start time',
+    quietHoursEnd: 'End time',
+    languageNote: 'Notification messages follow your selected app language ({{language}}).',
+    save: 'Save preferences',
+    saving: 'Saving...',
+    savedSuccess: 'Notification preferences saved.',
+    loadError: 'Unable to load notification preferences.',
+    saveError: 'Unable to save notification preferences. Please try again.',
+    pushLabel: 'Enable Android push alerts',
+    pushHelp: 'Receive important updates on this device even when the app is closed. Security alerts remain active.',
+    quietHoursActiveBadge: 'Active for push alerts',
+  },
+  push: {
+    sectionTitle: 'Mobile Push Notifications',
+    statusNotConfigured: 'Push notifications are not configured on the server yet.',
+    statusGranted: 'Notifications enabled on this device',
+    statusPrompt: 'Turn on notifications to receive delivery, bill, and request alerts.',
+    statusDenied: 'Notifications are blocked in Android settings. Open App Info > Notifications to enable them.',
+    enableButton: 'Enable notifications',
+    enablingButton: 'Enabling...',
+    retrySyncButton: 'Sync device',
+    registeredDevicesHeading: 'Registered Android devices ({{count}} / 5)',
+    noRegisteredDevices: 'No Android devices registered yet.',
+    thisDeviceTag: 'This device',
+    removeDevice: 'Remove',
+    removingDevice: 'Removing...',
+    lastActive: 'Last active {{date}}',
+    deviceRemoved: 'Device removed from push alerts.',
+    deviceEnabledSuccess: 'Android push notifications enabled on this device.',
+    permissionDeniedError: 'Notification permission was not granted on this device.',
+    registerError: 'Could not register this device for push notifications. Please try again.',
+    foregroundDismiss: 'Dismiss',
+    foregroundOpen: 'View',
+    channels: {
+      milk_delivery: {
+        name: 'Milk Delivery',
+        description: 'Daily delivery, store pickup, and schedule updates',
+      },
+      billing_payments: {
+        name: 'Billing & Payments',
+        description: 'Monthly invoices, payments, refunds, and plan updates',
+      },
+      requests_updates: {
+        name: 'Requests & Updates',
+        description: 'Customer requests, approvals, and general updates',
+      },
+      security_alerts: {
+        name: 'Security & Important Alerts',
+        description: 'Account security and urgent notices',
+      },
+    },
+  },
+  events: {
+    system_welcome: {
+      title: 'Welcome to DailyDoodh notifications',
+      body: 'Your notification inbox is ready for future updates.',
+    },
+    delivery_completed: {
+      title: 'Delivery completed',
+      body: 'Your {{shift}} delivery for {{date}} was marked completed.',
+    },
+    delivery_missed: {
+      title: 'Delivery update',
+      body: 'Your {{shift}} delivery for {{date}} could not be completed.',
+    },
+    pickup_ready: {
+      title: 'Store pickup ready',
+      body: 'Your {{shift}} order for {{date}} is ready at {{shopName}}.',
+    },
+    pickup_completed: {
+      title: 'Store pickup collected',
+      body: 'Your pickup for {{date}} has been confirmed.',
+    },
+    invoice_generated: {
+      title: 'Invoice generated',
+      body: 'Invoice {{invoiceNumber}} for {{month}} is now available.',
+    },
+    payment_received: {
+      title: 'Payment recorded',
+      body: 'Payment receipt {{receiptNumber}} has been recorded for {{amount}}.',
+    },
+    refund_recorded: {
+      title: 'Refund recorded',
+      body: 'A refund of {{amount}} was posted to your account.',
+    },
+    request_submitted: {
+      title: 'New customer request',
+      body: '{{customerName}} submitted a {{requestType}} request.',
+    },
+    request_approved: {
+      title: 'Request approved',
+      body: 'Your {{requestType}} request for {{date}} was approved.',
+    },
+    request_rejected: {
+      title: 'Request declined',
+      body: 'Your {{requestType}} request for {{date}} could not be approved.',
+    },
+    vacation_started: {
+      title: 'Vacation scheduled',
+      body: 'Deliveries are paused from {{startDate}} to {{endDate}}.',
+    },
+    shop_holiday: {
+      title: 'Shop holiday notice',
+      body: '{{shopName}} will be closed on {{date}}.',
+    },
+    route_assigned: {
+      title: 'Route assignment updated',
+      body: 'You have an updated delivery assignment for {{routeName}}.',
+    },
+    subscription_expiring: {
+      title: 'Plan expiring soon',
+      body: 'Your {{planName}} plan expires in {{daysLeft}} days.',
+    },
+    password_changed: {
+      title: 'Password updated',
+      body: 'Your account password was changed successfully.',
+    },
+    security_alert: {
+      title: 'Security notice',
+      body: 'Please review recent activity on your DailyDoodh account.',
+    },
+    contact_verification_required: {
+      title: 'Verification reminder',
+      body: 'Please verify your contact details when verification is enabled.',
+    },
+    delivery_location_review: {
+      title: 'Delivery location update',
+      body: 'A delivery location update requires review for {{customerName}}.',
+    },
+    admin_shop_registered: {
+      title: 'New shop onboarded',
+      body: '{{shopName}} has been added to DailyDoodh.',
+    },
+    admin_saas_payment_submitted: {
+      title: 'Subscription payment submitted',
+      body: '{{shopName}} submitted a subscription payment of {{amount}} for review.',
+    },
+    owner_saas_payment_verified: {
+      title: 'Subscription payment approved',
+      body: 'Your subscription payment of {{amount}} has been verified and applied.',
+    },
+    owner_saas_payment_rejected: {
+      title: 'Subscription payment rejected',
+      body: 'Your subscription payment of {{amount}} could not be verified. Please review details.',
+    },
+    delivery_cancelled: {
+      title: 'Delivery cancelled',
+      body: 'Your {{shift}} delivery for {{date}} was cancelled.',
+    },
+    pickup_missed: {
+      title: 'Store pickup missed',
+      body: 'Your {{shift}} pickup for {{date}} was marked not collected.',
+    },
+    pickup_cancelled: {
+      title: 'Store pickup cancelled',
+      body: 'Your {{shift}} pickup for {{date}} was cancelled.',
+    },
+    invoice_voided: {
+      title: 'Invoice voided',
+      body: 'Invoice {{invoiceNumber}} for {{month}} has been voided.',
+    },
+    invoice_reissued: {
+      title: 'Invoice reissued',
+      body: 'Updated invoice {{invoiceNumber}} for {{month}} is now available.',
+    },
+    payment_reversed: {
+      title: 'Payment reversed',
+      body: 'Payment receipt {{receiptNumber}} for {{amount}} has been reversed.',
+    },
+    shop_holiday_updated: {
+      title: 'Shop holiday updated',
+      body: '{{shopName}} updated its holiday notice for {{date}}.',
+    },
+    shop_holiday_cancelled: {
+      title: 'Shop holiday cancelled',
+      body: '{{shopName}} cancelled the holiday scheduled for {{date}}.',
+    },
+    product_price_changed: {
+      title: 'Product price updated',
+      body: 'Standard rate for {{productName}} changes to {{newRate}} from {{effectiveDate}}.',
+    },
+    emp_customer_change_applied: {
+      title: 'Customer schedule updated',
+      body: '{{customerName}}: {{requestType}} applied for {{date}}.',
+    },
+    emp_customer_assigned: {
+      title: 'Customers assigned',
+      body: '{{count}} customer assignment(s) were added to your deliveries.',
+    },
+    emp_customer_unassigned: {
+      title: 'Customers reassigned',
+      body: '{{count}} customer assignment(s) were moved from your deliveries.',
+    },
+    emp_holiday_scheduled: {
+      title: 'Shop holiday scheduled',
+      body: 'A shop holiday is scheduled for {{date}}.',
+    },
+    emp_holiday_updated: {
+      title: 'Shop holiday updated',
+      body: 'The shop holiday schedule for {{date}} was updated.',
+    },
+    emp_holiday_cancelled: {
+      title: 'Shop holiday cancelled',
+      body: 'The shop holiday scheduled for {{date}} was cancelled.',
+    },
+    emp_leave_recorded: {
+      title: 'Leave recorded',
+      body: 'Leave was recorded for {{startDate}} to {{endDate}}.',
+    },
+    emp_leave_updated: {
+      title: 'Leave updated',
+      body: 'Your leave dates were updated to {{startDate}} to {{endDate}}.',
+    },
+    emp_leave_cancelled: {
+      title: 'Leave cancelled',
+      body: 'Your leave from {{startDate}} to {{endDate}} was cancelled.',
+    },
+    emp_temp_coverage_created: {
+      title: 'Temporary coverage assigned',
+      body: 'Temporary delivery coverage was assigned from {{startDate}} to {{endDate}}.',
+    },
+    emp_temp_coverage_updated: {
+      title: 'Temporary coverage updated',
+      body: 'Your temporary coverage dates were updated to {{startDate}} to {{endDate}}.',
+    },
+    emp_temp_coverage_cancelled: {
+      title: 'Temporary coverage cancelled',
+      body: 'Temporary coverage from {{startDate}} to {{endDate}} was cancelled.',
+    },
+  },
+};
+
+export default notifications;

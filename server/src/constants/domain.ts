@@ -1183,3 +1183,132 @@ export const SUPPORTED_LOCALES = ['en-IN', 'hi-IN', 'te-IN'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 export const DEFAULT_LOCALE: SupportedLocale = 'en-IN';
 
+// ---------------------------------------------------------------------------
+// Phase 9.7.2: In-App Notification Foundation
+// ---------------------------------------------------------------------------
+
+export const NOTIFICATION_SUBJECT_TYPES = {
+  USER: 'USER',
+  CUSTOMER: 'CUSTOMER',
+} as const;
+
+export type NotificationSubjectType =
+  (typeof NOTIFICATION_SUBJECT_TYPES)[keyof typeof NOTIFICATION_SUBJECT_TYPES];
+
+export const NOTIFICATION_CATEGORIES = {
+  DELIVERY: 'DELIVERY',
+  BILLING: 'BILLING',
+  PAYMENT: 'PAYMENT',
+  REQUEST: 'REQUEST',
+  SCHEDULE: 'SCHEDULE',
+  ACCOUNT: 'ACCOUNT',
+  SECURITY: 'SECURITY',
+  SUBSCRIPTION: 'SUBSCRIPTION',
+  SYSTEM: 'SYSTEM',
+} as const;
+
+export type NotificationCategory =
+  (typeof NOTIFICATION_CATEGORIES)[keyof typeof NOTIFICATION_CATEGORIES];
+
+export const ALL_NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
+  NOTIFICATION_CATEGORIES.DELIVERY,
+  NOTIFICATION_CATEGORIES.BILLING,
+  NOTIFICATION_CATEGORIES.PAYMENT,
+  NOTIFICATION_CATEGORIES.REQUEST,
+  NOTIFICATION_CATEGORIES.SCHEDULE,
+  NOTIFICATION_CATEGORIES.ACCOUNT,
+  NOTIFICATION_CATEGORIES.SECURITY,
+  NOTIFICATION_CATEGORIES.SUBSCRIPTION,
+  NOTIFICATION_CATEGORIES.SYSTEM,
+] as const;
+
+export const NOTIFICATION_PRIORITIES = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  CRITICAL: 'CRITICAL',
+} as const;
+
+export type NotificationPriority =
+  (typeof NOTIFICATION_PRIORITIES)[keyof typeof NOTIFICATION_PRIORITIES];
+
+export const NOTIFICATION_DEFAULT_RETENTION_DAYS = 60;
+export const NOTIFICATION_MAX_RETENTION_DAYS = 90;
+export const NOTIFICATION_MAX_PARAMS_BYTES = 1024;
+export const NOTIFICATION_DEFAULT_PAGE_LIMIT = 20;
+export const NOTIFICATION_MAX_PAGE_LIMIT = 50;
+export const NOTIFICATION_MAX_DEDUPE_KEY_LENGTH = 160;
+export const NOTIFICATION_MAX_DEEP_LINK_LENGTH = 200;
+
+// ---------------------------------------------------------------------------
+// Phase 9.7.4: Android FCM Push Notifications
+// ---------------------------------------------------------------------------
+
+export const NOTIFICATION_OUTBOX_CHANNELS = {
+  IN_APP: 'IN_APP',
+  FCM_PUSH: 'FCM_PUSH',
+} as const;
+
+export type NotificationOutboxChannel =
+  (typeof NOTIFICATION_OUTBOX_CHANNELS)[keyof typeof NOTIFICATION_OUTBOX_CHANNELS];
+
+export const NOTIFICATION_DEVICE_PLATFORMS = {
+  ANDROID: 'ANDROID',
+} as const;
+
+export type NotificationDevicePlatform =
+  (typeof NOTIFICATION_DEVICE_PLATFORMS)[keyof typeof NOTIFICATION_DEVICE_PLATFORMS];
+
+export const NOTIFICATION_DEVICE_TOKEN_STATUS = {
+  ACTIVE: 'ACTIVE',
+  REVOKED: 'REVOKED',
+  INVALID: 'INVALID',
+} as const;
+
+export type NotificationDeviceTokenStatus =
+  (typeof NOTIFICATION_DEVICE_TOKEN_STATUS)[keyof typeof NOTIFICATION_DEVICE_TOKEN_STATUS];
+
+export const NOTIFICATION_DEVICE_REVOCATION_REASONS = {
+  USER_LOGOUT: 'USER_LOGOUT',
+  USER_REMOVED: 'USER_REMOVED',
+  DEVICE_LIMIT_EVICTED: 'DEVICE_LIMIT_EVICTED',
+  SHARED_DEVICE_REASSIGNED: 'SHARED_DEVICE_REASSIGNED',
+  PASSWORD_CHANGED: 'PASSWORD_CHANGED',
+  PASSWORD_RESET: 'PASSWORD_RESET',
+  ACCOUNT_SUSPENDED: 'ACCOUNT_SUSPENDED',
+  ACCOUNT_DEACTIVATED: 'ACCOUNT_DEACTIVATED',
+  SHOP_SUSPENDED: 'SHOP_SUSPENDED',
+  SHOP_DEACTIVATED: 'SHOP_DEACTIVATED',
+  SESSION_REVOKED: 'SESSION_REVOKED',
+  TOKEN_ROTATED: 'TOKEN_ROTATED',
+  FCM_UNREGISTERED: 'FCM_UNREGISTERED',
+  FCM_INVALID_ARGUMENT: 'FCM_INVALID_ARGUMENT',
+  FCM_SENDER_MISMATCH: 'FCM_SENDER_MISMATCH',
+} as const;
+
+export type NotificationDeviceRevocationReason =
+  (typeof NOTIFICATION_DEVICE_REVOCATION_REASONS)[keyof typeof NOTIFICATION_DEVICE_REVOCATION_REASONS];
+
+export const ANDROID_NOTIFICATION_CHANNELS = {
+  MILK_DELIVERY: 'milk_delivery',
+  BILLING_PAYMENTS: 'billing_payments',
+  REQUESTS_UPDATES: 'requests_updates',
+  SECURITY_ALERTS: 'security_alerts',
+} as const;
+
+export type AndroidNotificationChannelId =
+  (typeof ANDROID_NOTIFICATION_CHANNELS)[keyof typeof ANDROID_NOTIFICATION_CHANNELS];
+
+export const NOTIFICATION_MAX_DEVICES_PER_SUBJECT = 5;
+export const NOTIFICATION_DEVICE_TOKEN_RETENTION_DAYS = 90;
+export const NOTIFICATION_DEVICE_REVOKED_TTL_DAYS = 14;
+export const NOTIFICATION_PUSH_TITLE_MAX_LENGTH = 80;
+export const NOTIFICATION_PUSH_BODY_MAX_LENGTH = 180;
+export const NOTIFICATION_PUSH_ALLOWED_ROLES = [
+  USER_ROLES.SHOP_OWNER,
+  USER_ROLES.DELIVERY_EMPLOYEE,
+  USER_ROLES.CUSTOMER,
+] as const;
+
+
+

@@ -54,6 +54,12 @@ import {
 } from './deliveryIdempotencyService.ts';
 import { recordOperationalEvent } from './operationalAuditService.ts';
 import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+  emitCommittedBusinessEventsBatch,
+  type EnqueueBusinessNotificationInput,
+} from './notificationEventService.ts';
+import {
   assertBillingPeriodsOpenForDateRange,
 } from './financialCoreService.ts';
 import {
@@ -1172,6 +1178,60 @@ export async function createEmployeeLeaveWithCoverage(params: {
     });
 
     return result;
+  }).then((result) => {
+    const leave = result?.leave as
+      | {
+          _id?: unknown;
+          employeeId?: unknown;
+          startDate?: string;
+          endDateInclusive?: string;
+          version?: number;
+        }
+      | undefined;
+    const events: EnqueueBusinessNotificationInput[] = [];
+    if (leave?._id && leave?.employeeId) {
+      events.push({
+        eventId: `leave:${String(leave._id)}:CREATED:v${leave.version ?? 1}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.EMPLOYEE_LEAVE_CHANGED,
+        shopId: String(params.shopId),
+        payload: {
+          leaveId: String(leave._id),
+          employeeProfileId: String(leave.employeeId),
+          action: 'CREATED',
+          version: leave.version ?? 1,
+          startDate: leave.startDate ?? '',
+          endDateInclusive: leave.endDateInclusive ?? leave.startDate ?? '',
+        },
+      });
+    }
+    const assignments = (result?.temporaryAssignments ?? []) as Array<{
+      _id?: unknown;
+      replacementEmployeeId?: unknown;
+      startDate?: string;
+      endDateInclusive?: string;
+      version?: number;
+    }>;
+    for (const a of assignments) {
+      if (a?._id && a?.replacementEmployeeId) {
+        events.push({
+          eventId: `tmp_cov:${String(a._id)}:CREATED:v${a.version ?? 1}`,
+          eventType: BUSINESS_NOTIFICATION_EVENTS.TEMP_COVERAGE_CHANGED,
+          shopId: String(params.shopId),
+          payload: {
+            assignmentId: String(a._id),
+            replacementEmployeeId: String(a.replacementEmployeeId),
+            action: 'CREATED',
+            version: a.version ?? 1,
+            startDate: a.startDate ?? '',
+            endDateInclusive: a.endDateInclusive ?? a.startDate ?? '',
+          },
+        });
+      }
+    }
+    if (events.length > 0) {
+      void emitCommittedBusinessEventsBatch(events);
+    }
+    return result;
   });
 }
 
@@ -1379,6 +1439,32 @@ export async function updateEmployeeLeave(params: {
       leave: leave.toJSON(),
       reconciliation,
     };
+  }).then((result) => {
+    const leave = result?.leave as
+      | {
+          _id?: unknown;
+          employeeId?: unknown;
+          startDate?: string;
+          endDateInclusive?: string;
+          version?: number;
+        }
+      | undefined;
+    if (leave?._id && leave?.employeeId) {
+      void emitCommittedBusinessEvent({
+        eventId: `leave:${String(leave._id)}:UPDATED:v${leave.version ?? 1}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.EMPLOYEE_LEAVE_CHANGED,
+        shopId: String(params.shopId),
+        payload: {
+          leaveId: String(leave._id),
+          employeeProfileId: String(leave.employeeId),
+          action: 'UPDATED',
+          version: leave.version ?? 1,
+          startDate: leave.startDate ?? '',
+          endDateInclusive: leave.endDateInclusive ?? leave.startDate ?? '',
+        },
+      });
+    }
+    return result;
   });
 }
 
@@ -1644,6 +1730,32 @@ export async function endEmployeeLeaveEarly(params: {
       leave: leave.toJSON(),
       reconciliation,
     };
+  }).then((result) => {
+    const leave = result?.leave as
+      | {
+          _id?: unknown;
+          employeeId?: unknown;
+          startDate?: string;
+          endDateInclusive?: string;
+          version?: number;
+        }
+      | undefined;
+    if (leave?._id && leave?.employeeId) {
+      void emitCommittedBusinessEvent({
+        eventId: `leave:${String(leave._id)}:CANCELLED:v${leave.version ?? 1}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.EMPLOYEE_LEAVE_CHANGED,
+        shopId: String(params.shopId),
+        payload: {
+          leaveId: String(leave._id),
+          employeeProfileId: String(leave.employeeId),
+          action: 'CANCELLED',
+          version: leave.version ?? 1,
+          startDate: leave.startDate ?? '',
+          endDateInclusive: leave.endDateInclusive ?? leave.startDate ?? '',
+        },
+      });
+    }
+    return result;
   });
 }
 
@@ -1880,6 +1992,36 @@ export async function assignLeaveCoverage(params: {
       temporaryAssignments: created.map((c) => c.toJSON()),
       reconciliation,
     };
+  }).then((result) => {
+    const assignments = (result?.temporaryAssignments ?? []) as Array<{
+      _id?: unknown;
+      replacementEmployeeId?: unknown;
+      startDate?: string;
+      endDateInclusive?: string;
+      version?: number;
+    }>;
+    const events: EnqueueBusinessNotificationInput[] = [];
+    for (const a of assignments) {
+      if (a?._id && a?.replacementEmployeeId) {
+        events.push({
+          eventId: `tmp_cov:${String(a._id)}:CREATED:v${a.version ?? 1}`,
+          eventType: BUSINESS_NOTIFICATION_EVENTS.TEMP_COVERAGE_CHANGED,
+          shopId: String(params.shopId),
+          payload: {
+            assignmentId: String(a._id),
+            replacementEmployeeId: String(a.replacementEmployeeId),
+            action: 'CREATED',
+            version: a.version ?? 1,
+            startDate: a.startDate ?? '',
+            endDateInclusive: a.endDateInclusive ?? a.startDate ?? '',
+          },
+        });
+      }
+    }
+    if (events.length > 0) {
+      void emitCommittedBusinessEventsBatch(events);
+    }
+    return result;
   });
 }
 
@@ -1925,6 +2067,10 @@ export async function updateTemporaryAssignment(params: {
         'Temporary assignment was modified concurrently. Refresh and retry.'
       );
     }
+
+    const previousReplacementEmployeeId = ta.replacementEmployeeId
+      ? String(ta.replacementEmployeeId)
+      : null;
 
     await lockShopForLeaveMutation(params.shopId, session);
 
@@ -2002,7 +2148,38 @@ export async function updateTemporaryAssignment(params: {
     return {
       assignment: ta.toJSON(),
       reconciliation,
+      _previousReplacementEmployeeId: previousReplacementEmployeeId,
     };
+  }).then((res) => {
+    const { _previousReplacementEmployeeId, ...publicResult } = res as typeof res & {
+      _previousReplacementEmployeeId?: string | null;
+    };
+    const a = publicResult.assignment as {
+      _id?: unknown;
+      replacementEmployeeId?: unknown;
+      startDate?: string;
+      endDateInclusive?: string;
+      version?: number;
+    };
+    if (a?._id) {
+      void emitCommittedBusinessEvent({
+        eventId: `tmp_cov:${String(a._id)}:UPDATED:v${a.version ?? 1}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.TEMP_COVERAGE_CHANGED,
+        shopId: String(params.shopId),
+        payload: {
+          assignmentId: String(a._id),
+          replacementEmployeeId: a.replacementEmployeeId
+            ? String(a.replacementEmployeeId)
+            : null,
+          previousReplacementEmployeeId: _previousReplacementEmployeeId ?? null,
+          action: 'UPDATED',
+          version: a.version ?? 1,
+          startDate: a.startDate ?? '',
+          endDateInclusive: a.endDateInclusive ?? a.startDate ?? '',
+        },
+      });
+    }
+    return publicResult;
   });
 }
 
@@ -2093,6 +2270,32 @@ export async function cancelTemporaryAssignment(params: {
       assignment: ta.toJSON(),
       reconciliation,
     };
+  }).then((result) => {
+    const a = result?.assignment as
+      | {
+          _id?: unknown;
+          replacementEmployeeId?: unknown;
+          startDate?: string;
+          endDateInclusive?: string;
+          version?: number;
+        }
+      | undefined;
+    if (a?._id && a?.replacementEmployeeId) {
+      void emitCommittedBusinessEvent({
+        eventId: `tmp_cov:${String(a._id)}:CANCELLED:v${a.version ?? 1}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.TEMP_COVERAGE_CHANGED,
+        shopId: String(params.shopId),
+        payload: {
+          assignmentId: String(a._id),
+          replacementEmployeeId: String(a.replacementEmployeeId),
+          action: 'CANCELLED',
+          version: a.version ?? 1,
+          startDate: a.startDate ?? '',
+          endDateInclusive: a.endDateInclusive ?? a.startDate ?? '',
+        },
+      });
+    }
+    return result;
   });
 }
 

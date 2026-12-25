@@ -46,6 +46,10 @@ import {
   buildShopBrandingSnapshot,
 } from './documentBrandingService.ts';
 import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+} from './notificationEventService.ts';
+import {
   allocateFinancialNumber,
   assertBillingPeriodOpenForMonth,
   assertCustomerOpeningBalanceInitialized,
@@ -506,6 +510,29 @@ export async function recordCustomerPayment(
       session,
     });
 
+    return result;
+  }).then((result) => {
+    const pay = result?.payment as
+      | {
+          _id?: unknown;
+          customerId?: unknown;
+          paymentNumber?: string;
+          amountPaise?: number;
+        }
+      | undefined;
+    if (pay?._id && pay?.customerId) {
+      void emitCommittedBusinessEvent({
+        eventId: `pay_rec:${String(pay._id)}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.PAYMENT_RECORDED,
+        shopId: String(shopId),
+        payload: {
+          paymentId: String(pay._id),
+          customerId: String(pay.customerId),
+          receiptNumber: pay.paymentNumber ?? 'Receipt',
+          amountPaise: pay.amountPaise ?? 0,
+        },
+      });
+    }
     return result;
   });
 }
@@ -1317,6 +1344,29 @@ export async function reverseCustomerPayment(
       });
     }
 
+    return result;
+  }).then((result) => {
+    const pay = result?.payment as
+      | {
+          _id?: unknown;
+          customerId?: unknown;
+          paymentNumber?: string;
+          amountPaise?: number;
+        }
+      | undefined;
+    if (pay?._id && pay?.customerId) {
+      void emitCommittedBusinessEvent({
+        eventId: `pay_rev:${String(pay._id)}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.PAYMENT_REVERSED,
+        shopId: String(shopId),
+        payload: {
+          paymentId: String(pay._id),
+          customerId: String(pay.customerId),
+          receiptNumber: pay.paymentNumber ?? 'Receipt',
+          amountPaise: pay.amountPaise ?? 0,
+        },
+      });
+    }
     return result;
   });
 }
@@ -2155,6 +2205,27 @@ export async function createCustomerRefund(
       session,
     });
 
+    return result;
+  }).then((result) => {
+    const ref = result?.refund as
+      | {
+          _id?: unknown;
+          customerId?: unknown;
+          amountPaise?: number;
+        }
+      | undefined;
+    if (ref?._id && ref?.customerId) {
+      void emitCommittedBusinessEvent({
+        eventId: `ref_rec:${String(ref._id)}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.REFUND_COMPLETED,
+        shopId: String(shopId),
+        payload: {
+          refundId: String(ref._id),
+          customerId: String(ref.customerId),
+          amountPaise: ref.amountPaise ?? 0,
+        },
+      });
+    }
     return result;
   });
 }

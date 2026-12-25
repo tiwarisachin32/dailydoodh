@@ -14,6 +14,7 @@ import commonEn from './locales/en-IN/common';
 import employeeEn from './locales/en-IN/employee';
 import financeEn from './locales/en-IN/finance';
 import navEn from './locales/en-IN/nav';
+import notificationsEn from './locales/en-IN/notifications';
 import pwaEn from './locales/en-IN/pwa';
 import shopEn from './locales/en-IN/shop';
 
@@ -28,6 +29,7 @@ const EN_RESOURCES: Record<I18nNamespace, Record<string, unknown>> = {
   employee: employeeEn as unknown as Record<string, unknown>,
   shop: shopEn as unknown as Record<string, unknown>,
   finance: financeEn as unknown as Record<string, unknown>,
+  notifications: notificationsEn as unknown as Record<string, unknown>,
 };
 
 let explicitGuestChoiceLocale: SupportedLocale | null = null;
@@ -97,6 +99,8 @@ async function loadDynamicLocaleNamespace(
       return (await import('./locales/hi-IN/shop')).default;
     case 'hi-IN:finance':
       return (await import('./locales/hi-IN/finance')).default;
+    case 'hi-IN:notifications':
+      return (await import('./locales/hi-IN/notifications')).default;
 
     case 'te-IN:common':
       return (await import('./locales/te-IN/common')).default;
@@ -114,6 +118,8 @@ async function loadDynamicLocaleNamespace(
       return (await import('./locales/te-IN/shop')).default;
     case 'te-IN:finance':
       return (await import('./locales/te-IN/finance')).default;
+    case 'te-IN:notifications':
+      return (await import('./locales/te-IN/notifications')).default;
 
     default:
       return EN_RESOURCES[ns] ?? {};

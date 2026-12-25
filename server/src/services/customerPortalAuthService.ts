@@ -5,6 +5,7 @@ import {
   CUSTOMER_PORTAL_ACCESS_STATUS,
   CUSTOMER_STATUS,
   DEFAULT_GRACE_PERIOD_DAYS,
+  NOTIFICATION_DEVICE_REVOCATION_REASONS,
   SHOP_STATUS,
   USER_ROLES,
   USER_STATUS,
@@ -24,6 +25,7 @@ import {
 } from '../utils/password.ts';
 import { isValidIndianMobile, normalizeMobile } from '../utils/sanitize.ts';
 import { recordAuditLog } from './auditService.ts';
+import { revokeAllDeviceTokensForCustomer } from './notificationDeviceService.ts';
 import { generateTemporaryPassword } from './employeeService.ts';
 import { resolveShopModuleEntitlements } from './moduleEntitlementService.ts';
 import { deriveEffectiveSubscriptionState } from './subscriptionService.ts';
@@ -444,6 +446,11 @@ export async function resetCustomerPortalPassword(
 
   await customer.save();
 
+  await revokeAllDeviceTokensForCustomer(
+    customer._id,
+    NOTIFICATION_DEVICE_REVOCATION_REASONS.PASSWORD_RESET
+  ).catch(() => {});
+
   await recordAuditLog({
     shopId: shop._id,
     actorUserId,
@@ -505,6 +512,11 @@ export async function suspendCustomerPortalAccess(
   customer.portalSuspendedBy = actorUserId as Types.ObjectId;
   customer.portalSuspendedReason = trimmedReason;
   await customer.save();
+
+  await revokeAllDeviceTokensForCustomer(
+    customer._id,
+    NOTIFICATION_DEVICE_REVOCATION_REASONS.ACCOUNT_SUSPENDED
+  ).catch(() => {});
 
   await recordAuditLog({
     shopId: shop._id,

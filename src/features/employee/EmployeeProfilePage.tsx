@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { LoadingState } from '../../components/LoadingState';
+import { NotificationPreferencesCard } from '../../components/notifications/NotificationPreferencesCard';
 import { PWAInstallPrompt } from '../../components/PWAInstallPrompt';
 import { StatusText } from '../../components/StatusText';
 import { useAuth } from '../../hooks/useAuth';
@@ -194,6 +195,8 @@ export function EmployeeProfilePage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <LanguageSelector idPrefix="employee-profile-lang" />
           </section>
+
+          <NotificationPreferencesCard />
 
           {permissions && (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-3">

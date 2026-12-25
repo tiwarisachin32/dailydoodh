@@ -56,6 +56,12 @@ import { ProductModel } from '../models/Product.ts';
 import { ShopModel } from '../models/Shop.ts';
 import { ShopHolidayModel } from '../models/ShopHoliday.ts';
 import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+  emitCommittedBusinessEventsBatch,
+  type EnqueueBusinessNotificationInput,
+} from './notificationEventService.ts';
+import {
   addDaysToBusinessDate,
   diffBusinessDays,
   getIstBusinessDateString,
@@ -1424,7 +1430,8 @@ export async function generateCustomerInvoice(
     discountDescription?: string | null;
     notes?: string | null;
     operationId: string;
-  }
+  },
+  options?: { suppressNotification?: boolean }
 ) {
   assertValidBillingMonth(input.billingMonth);
   const todayIst = getIstBusinessDateString();
@@ -2142,6 +2149,34 @@ export async function generateCustomerInvoice(
     });
 
     return result;
+  }).then((result) => {
+    if (!options?.suppressNotification) {
+      const inv = result?.invoice as
+        | {
+            _id?: unknown;
+            customerId?: unknown;
+            invoiceNumber?: string;
+            billingMonth?: string;
+          }
+        | undefined;
+      if (inv?._id && inv?.customerId) {
+        const isReissued = Boolean(input.reissuedFromInvoiceId);
+        void emitCommittedBusinessEvent({
+          eventId: `${isReissued ? 'inv_reissue' : 'inv_post'}:${String(inv._id)}`,
+          eventType: isReissued
+            ? BUSINESS_NOTIFICATION_EVENTS.INVOICE_REISSUED
+            : BUSINESS_NOTIFICATION_EVENTS.INVOICE_ISSUED,
+          shopId: String(shopId),
+          payload: {
+            invoiceId: String(inv._id),
+            customerId: String(inv.customerId),
+            invoiceNumber: inv.invoiceNumber ?? 'Invoice',
+            billingMonth: inv.billingMonth ?? input.billingMonth,
+          },
+        });
+      }
+    }
+    return result;
   });
 }
 
@@ -2213,6 +2248,8 @@ async function executeBulkJobItems(params: {
   );
   let processedInRun = 0;
 
+  const bulkNotificationEvents: EnqueueBusinessNotificationInput[] = [];
+
   try {
     for (let i = 0; i < claimedJob.items.length; i += 1) {
       const item = claimedJob.items[i];
@@ -2240,7 +2277,8 @@ async function executeBulkJobItems(params: {
             issueDate: params.issueDate,
             dueDate: params.dueDate,
             operationId: `${claimedJob.operationId}:cust:${String(item.customerId)}`,
-          }
+          },
+          { suppressNotification: true }
         );
 
         const invObj = res.invoice as Record<string, unknown>;
@@ -2251,6 +2289,17 @@ async function executeBulkJobItems(params: {
         item.errorCode = null;
         item.errorMessage = null;
         item.processedAt = new Date();
+        bulkNotificationEvents.push({
+          eventId: `inv_post:${String(invObj._id)}`,
+          eventType: BUSINESS_NOTIFICATION_EVENTS.INVOICE_ISSUED,
+          shopId: String(params.shopId),
+          payload: {
+            invoiceId: String(invObj._id),
+            customerId: String(item.customerId),
+            invoiceNumber: item.invoiceNumber || 'Invoice',
+            billingMonth: params.billingMonth,
+          },
+        });
       } catch (err) {
         const code =
           err instanceof AppError ? err.code : 'BULK_INVOICE_ITEM_ERROR';
@@ -2334,6 +2383,10 @@ async function executeBulkJobItems(params: {
         remainingCount,
       },
     });
+
+    if (bulkNotificationEvents.length > 0) {
+      void emitCommittedBusinessEventsBatch(bulkNotificationEvents);
+    }
 
     return claimedJob.toJSON();
   } catch (error) {
@@ -3106,6 +3159,29 @@ export async function voidInvoice(
       });
     }
 
+    return result;
+  }).then((result) => {
+    const inv = result?.invoice as
+      | {
+          _id?: unknown;
+          customerId?: unknown;
+          invoiceNumber?: string;
+          billingMonth?: string;
+        }
+      | undefined;
+    if (inv?._id && inv?.customerId) {
+      void emitCommittedBusinessEvent({
+        eventId: `inv_void:${String(inv._id)}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.INVOICE_VOIDED,
+        shopId: String(shopId),
+        payload: {
+          invoiceId: String(inv._id),
+          customerId: String(inv.customerId),
+          invoiceNumber: inv.invoiceNumber ?? 'Invoice',
+          billingMonth: inv.billingMonth ?? '',
+        },
+      });
+    }
     return result;
   });
 }

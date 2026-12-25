@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { LoadingState } from '../../components/LoadingState';
+import { NotificationPreferencesCard } from '../../components/notifications/NotificationPreferencesCard';
 import { useAuth } from '../../hooks/useAuth';
 import { AppShell } from '../../layouts/AppShell';
 import { adminApi } from '../../services/adminApi';
@@ -155,6 +156,8 @@ export function PlatformSettingsPage() {
             <LanguageSelector idPrefix="admin-profile-lang" />
           </div>
         </section>
+
+        <NotificationPreferencesCard />
 
         {isLoading && <LoadingState label={t('admin:settings.loadingLabel')} />}
 

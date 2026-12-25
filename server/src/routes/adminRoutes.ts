@@ -26,6 +26,14 @@ import {
   verifySubscriptionPaymentHandler,
 } from '../controllers/adminController.ts';
 import {
+  handleGetNotificationPreferences,
+  handleGetNotificationUnreadCount,
+  handleListNotifications,
+  handleMarkAllNotificationsRead,
+  handleMarkNotificationRead,
+  handleUpdateNotificationPreferences,
+} from '../controllers/notificationController.ts';
+import {
   authenticate,
   requirePasswordChanged,
   requireRoles,
@@ -41,10 +49,13 @@ import {
   createPlanSchema,
   createShopSchema,
   idParamSchema,
+  markAllNotificationsReadSchema,
+  notificationListQuerySchema,
   quoteAdminSubscriptionSchema,
   resetOwnerAccessSchema,
   shopIdParamSchema,
   shopListQuerySchema,
+  updateNotificationPreferencesSchema,
   updatePlanSchema,
   updatePlatformSettingsSchema,
   updateShopAdminSchema,
@@ -188,3 +199,34 @@ adminRouter.patch(
 );
 
 adminRouter.get('/counters/integrity', asyncHandler(getCounterIntegrityReport));
+
+// Phase 9.7.2: In-App Notification Foundation (no public create endpoint)
+adminRouter.get(
+  '/notifications',
+  validateRequest({ query: notificationListQuerySchema }),
+  asyncHandler(handleListNotifications)
+);
+adminRouter.get(
+  '/notifications/unread-count',
+  asyncHandler(handleGetNotificationUnreadCount)
+);
+adminRouter.post(
+  '/notifications/read-all',
+  validateRequest({ body: markAllNotificationsReadSchema }),
+  asyncHandler(handleMarkAllNotificationsRead)
+);
+adminRouter.get(
+  '/notifications/preferences',
+  asyncHandler(handleGetNotificationPreferences)
+);
+adminRouter.patch(
+  '/notifications/preferences',
+  validateRequest({ body: updateNotificationPreferencesSchema }),
+  asyncHandler(handleUpdateNotificationPreferences)
+);
+adminRouter.patch(
+  '/notifications/:id/read',
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleMarkNotificationRead)
+);
+

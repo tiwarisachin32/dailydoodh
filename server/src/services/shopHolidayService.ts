@@ -43,6 +43,10 @@ import {
 } from '../utils/scheduleMath.ts';
 import { reconcileDailyDeliveriesInSession } from './deliveryGenerationService.ts';
 import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+} from './notificationEventService.ts';
+import {
   checkIdempotentReplay,
   saveIdempotentResponse,
 } from './deliveryIdempotencyService.ts';
@@ -654,6 +658,24 @@ export async function createShopHoliday(params: {
     });
 
     return result;
+  }).then((result) => {
+    const h = result?.holiday as
+      | { _id?: unknown; startDate?: string; version?: number }
+      | undefined;
+    if (h?._id) {
+      void emitCommittedBusinessEvent({
+        eventId: `holiday:${String(h._id)}:CREATED:v${h.version ?? 1}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.SHOP_HOLIDAY_CHANGED,
+        shopId: String(params.shopId),
+        payload: {
+          holidayId: String(h._id),
+          action: 'CREATED',
+          version: h.version ?? 1,
+          startDate: h.startDate ?? '',
+        },
+      });
+    }
+    return result;
   });
 }
 
@@ -835,6 +857,24 @@ export async function updateShopHoliday(params: {
       holiday: holiday.toJSON(),
       reconciliation,
     };
+  }).then((result) => {
+    const h = result?.holiday as
+      | { _id?: unknown; startDate?: string; version?: number }
+      | undefined;
+    if (h?._id) {
+      void emitCommittedBusinessEvent({
+        eventId: `holiday:${String(h._id)}:UPDATED:v${h.version ?? 1}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.SHOP_HOLIDAY_CHANGED,
+        shopId: String(params.shopId),
+        payload: {
+          holidayId: String(h._id),
+          action: 'UPDATED',
+          version: h.version ?? 1,
+          startDate: h.startDate ?? '',
+        },
+      });
+    }
+    return result;
   });
 }
 
@@ -961,5 +1001,23 @@ export async function cancelShopHoliday(params: {
       holiday: holiday.toJSON(),
       reconciliation,
     };
+  }).then((result) => {
+    const h = result?.holiday as
+      | { _id?: unknown; startDate?: string; version?: number }
+      | undefined;
+    if (h?._id) {
+      void emitCommittedBusinessEvent({
+        eventId: `holiday:${String(h._id)}:CANCELLED:v${h.version ?? 1}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.SHOP_HOLIDAY_CHANGED,
+        shopId: String(params.shopId),
+        payload: {
+          holidayId: String(h._id),
+          action: 'CANCELLED',
+          version: h.version ?? 1,
+          startDate: h.startDate ?? '',
+        },
+      });
+    }
+    return result;
   });
 }

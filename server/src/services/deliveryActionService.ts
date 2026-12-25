@@ -6,6 +6,7 @@ import {
   DELIVERY_ITEM_SOURCE_TYPES,
   DELIVERY_ITEM_STATUS,
   DELIVERY_RATE_STATUS,
+  DELIVERY_STOP_STATUS,
   DELIVERY_UNDO_WINDOW_MINUTES,
   EMPLOYEE_PROFILE_STATUS,
   FULFILMENT_MODES,
@@ -48,6 +49,63 @@ import {
 import { assertBillingPeriodOpenForMonth } from './financialCoreService.ts';
 import { assertShopModuleEntitlement } from './moduleEntitlementService.ts';
 import { runCapacityTransaction } from './shopCounterService.ts';
+import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+  emitCommittedBusinessEventsBatch,
+  type EnqueueBusinessNotificationInput,
+} from './notificationEventService.ts';
+
+function buildStopTerminalNotificationEvent(params: {
+  shopId: Types.ObjectId | string;
+  stop: Pick<IDeliveryStop, '_id' | 'customerId' | 'deliveryDate' | 'deliveryShift' | 'status'>;
+}): EnqueueBusinessNotificationInput | null {
+  const { stop } = params;
+  const stopId = String(stop._id);
+  if (
+    stop.status === DELIVERY_STOP_STATUS.DELIVERED ||
+    stop.status === DELIVERY_STOP_STATUS.COMPLETED_WITH_EXCEPTIONS
+  ) {
+    return {
+      eventId: `del_stop:${stopId}:done`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.DELIVERY_STOP_COMPLETED,
+      shopId: String(params.shopId),
+      payload: {
+        stopId,
+        customerId: String(stop.customerId),
+        businessDate: stop.deliveryDate,
+        shift: stop.deliveryShift,
+      },
+    };
+  }
+  if (stop.status === DELIVERY_STOP_STATUS.NOT_DELIVERED) {
+    return {
+      eventId: `del_stop:${stopId}:miss`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.DELIVERY_STOP_NOT_DELIVERED,
+      shopId: String(params.shopId),
+      payload: {
+        stopId,
+        customerId: String(stop.customerId),
+        businessDate: stop.deliveryDate,
+        shift: stop.deliveryShift,
+      },
+    };
+  }
+  if (stop.status === DELIVERY_STOP_STATUS.CANCELLED) {
+    return {
+      eventId: `del_stop:${stopId}:cxl`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.DELIVERY_STOP_CANCELLED,
+      shopId: String(params.shopId),
+      payload: {
+        stopId,
+        customerId: String(stop.customerId),
+        businessDate: stop.deliveryDate,
+        shift: stop.deliveryShift,
+      },
+    };
+  }
+  return null;
+}
 
 interface EmployeeActorContext {
   profileId: Types.ObjectId;
@@ -325,7 +383,23 @@ export async function completeDeliveryStop(params: {
       session,
     });
 
-    return result;
+    const notifyEvent = buildStopTerminalNotificationEvent({
+      shopId: params.shopId,
+      stop,
+    });
+
+    return {
+      ...result,
+      _notifyEvent: notifyEvent,
+    };
+  }).then((res) => {
+    const { _notifyEvent, ...publicResult } = res as typeof res & {
+      _notifyEvent?: EnqueueBusinessNotificationInput | null;
+    };
+    if (_notifyEvent) {
+      void emitCommittedBusinessEvent(_notifyEvent);
+    }
+    return publicResult;
   });
 }
 
@@ -558,7 +632,23 @@ export async function completeDeliveryItem(params: {
       session,
     });
 
-    return result;
+    const notifyEvent = buildStopTerminalNotificationEvent({
+      shopId: params.shopId,
+      stop,
+    });
+
+    return {
+      ...result,
+      _notifyEvent: notifyEvent,
+    };
+  }).then((res) => {
+    const { _notifyEvent, ...publicResult } = res as typeof res & {
+      _notifyEvent?: EnqueueBusinessNotificationInput | null;
+    };
+    if (_notifyEvent) {
+      void emitCommittedBusinessEvent(_notifyEvent);
+    }
+    return publicResult;
   });
 }
 
@@ -745,7 +835,23 @@ export async function markDeliveryItemNotDelivered(params: {
       session,
     });
 
-    return result;
+    const notifyEvent = buildStopTerminalNotificationEvent({
+      shopId: params.shopId,
+      stop,
+    });
+
+    return {
+      ...result,
+      _notifyEvent: notifyEvent,
+    };
+  }).then((res) => {
+    const { _notifyEvent, ...publicResult } = res as typeof res & {
+      _notifyEvent?: EnqueueBusinessNotificationInput | null;
+    };
+    if (_notifyEvent) {
+      void emitCommittedBusinessEvent(_notifyEvent);
+    }
+    return publicResult;
   });
 }
 
@@ -936,7 +1042,23 @@ export async function cancelDeliveryItem(params: {
       session,
     });
 
-    return result;
+    const notifyEvent = buildStopTerminalNotificationEvent({
+      shopId: params.shopId,
+      stop,
+    });
+
+    return {
+      ...result,
+      _notifyEvent: notifyEvent,
+    };
+  }).then((res) => {
+    const { _notifyEvent, ...publicResult } = res as typeof res & {
+      _notifyEvent?: EnqueueBusinessNotificationInput | null;
+    };
+    if (_notifyEvent) {
+      void emitCommittedBusinessEvent(_notifyEvent);
+    }
+    return publicResult;
   });
 }
 
@@ -1679,6 +1801,7 @@ export async function reassignDeliveryStops(params: {
     }
 
     const checkedMonths = new Set<string>();
+    const removedProfileIds = new Set<string>();
     let updatedCount = 0;
     for (const stopId of uniqueStopIds) {
       const stop = await DeliveryStopModel.findOne({
@@ -1716,6 +1839,9 @@ export async function reassignDeliveryStops(params: {
 
       if (previousEmployeeId === nextEmployeeId) continue;
 
+      if (previousEmployeeId) {
+        removedProfileIds.add(previousEmployeeId);
+      }
       stop.assignedEmployeeId = targetEmployeeObjId;
       stop.version += 1;
       await stop.save(session ? { session } : undefined);
@@ -1762,7 +1888,37 @@ export async function reassignDeliveryStops(params: {
       session,
     });
 
-    return result;
+    const assignDate = getIstBusinessDateString();
+    const notifyEvent: EnqueueBusinessNotificationInput | null =
+      updatedCount > 0 &&
+      (targetEmployeeObjId || removedProfileIds.size > 0)
+        ? {
+            eventId: `reassign_stops:${String(params.shopId)}:${assignDate}:${targetEmployeeObjId ? String(targetEmployeeObjId) : 'none'}:${uniqueStopIds.slice().sort().join(',').slice(0, 24)}:${updatedCount}`,
+            eventType: BUSINESS_NOTIFICATION_EVENTS.CUSTOMER_ASSIGNMENT_CHANGED,
+            shopId: String(params.shopId),
+            payload: {
+              assignmentKey: `stops:${assignDate}:${uniqueStopIds.slice().sort().join(',').slice(0, 24)}`,
+              customerCount: updatedCount,
+              addedEmployeeProfileIds: targetEmployeeObjId
+                ? [String(targetEmployeeObjId)]
+                : [],
+              removedEmployeeProfileIds: Array.from(removedProfileIds),
+            },
+          }
+        : null;
+
+    return {
+      ...result,
+      _notifyEvent: notifyEvent,
+    };
+  }).then((res) => {
+    const { _notifyEvent, ...publicResult } = res as typeof res & {
+      _notifyEvent?: EnqueueBusinessNotificationInput | null;
+    };
+    if (_notifyEvent) {
+      void emitCommittedBusinessEvent(_notifyEvent);
+    }
+    return publicResult;
   });
 }
 
@@ -1894,6 +2050,7 @@ export async function bulkCompleteDeliveries(params: {
     let completedStopsCount = 0;
     let completedItemsCount = 0;
     let skippedAlreadyCompletedCount = 0;
+    const bulkNotifyEvents: EnqueueBusinessNotificationInput[] = [];
 
     for (const stop of stops) {
       const items = itemsByStop.get(String(stop._id)) ?? [];
@@ -1961,6 +2118,13 @@ export async function bulkCompleteDeliveries(params: {
         actorUserId: params.actorUserId,
         session,
       });
+      const stopNotify = buildStopTerminalNotificationEvent({
+        shopId: params.shopId,
+        stop,
+      });
+      if (stopNotify) {
+        bulkNotifyEvents.push(stopNotify);
+      }
       completedStopsCount += 1;
     }
 
@@ -1981,6 +2145,17 @@ export async function bulkCompleteDeliveries(params: {
       session,
     });
 
-    return result;
+    return {
+      ...result,
+      _bulkNotifyEvents: bulkNotifyEvents,
+    };
+  }).then((res) => {
+    const { _bulkNotifyEvents, ...publicResult } = res as typeof res & {
+      _bulkNotifyEvents?: EnqueueBusinessNotificationInput[];
+    };
+    if (_bulkNotifyEvents && _bulkNotifyEvents.length > 0) {
+      void emitCommittedBusinessEventsBatch(_bulkNotifyEvents);
+    }
+    return publicResult;
   });
 }

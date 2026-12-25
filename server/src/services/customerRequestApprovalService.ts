@@ -58,6 +58,10 @@ import {
   transitionCustomerSubscriptionStatus,
   updateCustomerSubscription,
 } from './customerSubscriptionService.ts';
+import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+} from './notificationEventService.ts';
 
 function sanitizeApplicationError(err: unknown): string {
   if (err instanceof AppError) {
@@ -941,6 +945,20 @@ export async function approveAndApplyCustomerMilkRequest(params: {
         : []
     );
 
+    void emitCommittedBusinessEvent({
+      eventId: `req_app:${String(claimed._id)}`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.CUSTOMER_REQUEST_APPROVED,
+      shopId: String(params.shopId),
+      payload: {
+        requestId: String(claimed._id),
+        customerId: String(customer._id),
+        customerName: customer.fullName,
+        requestType: claimed.requestType,
+        startDate: claimed.startDate,
+        endDateInclusive: claimed.endDateInclusive,
+      },
+    });
+
     return {
       request: serializeShopRequest(appliedDoc ?? claimed, customerMap, productMap),
     };
@@ -1096,6 +1114,18 @@ export async function rejectCustomerMilkRequest(params: {
         ]
       : []
   );
+
+  void emitCommittedBusinessEvent({
+    eventId: `req_rej:${String(updated._id)}`,
+    eventType: BUSINESS_NOTIFICATION_EVENTS.CUSTOMER_REQUEST_REJECTED,
+    shopId: String(params.shopId),
+    payload: {
+      requestId: String(updated._id),
+      customerId: String(updated.customerId),
+      requestType: updated.requestType,
+      startDate: updated.startDate,
+    },
+  });
 
   return {
     request: serializeShopRequest(updated, customerMap, productMap),

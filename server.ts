@@ -19,6 +19,9 @@ import {
   verifyLiveDatabaseFoundation,
 } from './server/src/services/bootstrapService.ts';
 import { recordDbConnectDuration } from './server/src/services/runtimeTelemetryService.ts';
+import { recoverPendingNotificationEvents } from './server/src/services/notificationEventService.ts';
+import { isPushDeliveryActive } from './server/src/services/fcmClientService.ts';
+import { recoverPendingPushNotificationEvents } from './server/src/services/notificationPushService.ts';
 
 async function initializeDatabaseAndBootstrap(): Promise<void> {
   if (!env.mongodbUri) {
@@ -87,6 +90,13 @@ async function initializeDatabaseAndBootstrap(): Promise<void> {
       expectedDbName: env.mongodbDbName,
       skipConnectAttempt: true,
     });
+  }
+
+  if (env.enableInAppNotifications) {
+    void recoverPendingNotificationEvents({ limit: 25 }).catch(() => {});
+  }
+  if (isPushDeliveryActive()) {
+    void recoverPendingPushNotificationEvents({ limit: 25 }).catch(() => {});
   }
 }
 

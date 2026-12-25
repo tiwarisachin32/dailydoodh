@@ -35,3 +35,10 @@ services:
         value: "1"
       - key: ENABLE_ADMIN_BOOTSTRAP
         value: "false"
+      - key: ENABLE_IN_APP_NOTIFICATIONS
+        value: "false"
+      - key: ENABLE_PUSH_NOTIFICATIONS
+        value: "false"
+      - key: ENABLE_SCHEDULED_REMINDERS
+        value: "false"
+

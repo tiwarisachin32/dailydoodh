@@ -15,6 +15,7 @@ import {
 import { AuditLogModel } from '../src/models/AuditLog.ts';
 import { CustomerModel } from '../src/models/Customer.ts';
 import { NativeAuthSessionModel } from '../src/models/NativeAuthSession.ts';
+import { NotificationDeviceTokenModel } from '../src/models/NotificationDeviceToken.ts';
 import { PlatformSettingsModel } from '../src/models/PlatformSettings.ts';
 import { ShopModel } from '../src/models/Shop.ts';
 import { ShopSubscriptionModel } from '../src/models/ShopSubscription.ts';
@@ -103,6 +104,13 @@ describe('Phase 9.2 — Secure Android Authentication & API Connectivity', () =>
     (env as { enableCustomerPortal: boolean }).enableCustomerPortal = false;
     (env as { nativeAccessTokenExpiresIn: string }).nativeAccessTokenExpiresIn =
       '15m';
+    // Vitest's readyState getter spy remains non-configurable/stuck at 1 after the first spy call in this file.
+    vi.spyOn(NativeAuthSessionModel, 'find').mockReturnValue({
+      select: () => ({ lean: async () => [] }),
+    } as never);
+    vi.spyOn(NotificationDeviceTokenModel, 'updateMany').mockResolvedValue({
+      modifiedCount: 0,
+    } as never);
   });
 
   afterEach(() => {

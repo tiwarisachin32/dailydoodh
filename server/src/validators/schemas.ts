@@ -38,6 +38,8 @@ import {
   MAX_PRODUCT_PRICE_PAISE,
   MODULE_ENTITLEMENT_SOURCES,
   MODULE_ENTITLEMENT_STATUS,
+  NOTIFICATION_CATEGORIES,
+  NOTIFICATION_MAX_PAGE_LIMIT,
   OPENING_BALANCE_TYPES,
   OPERATIONAL_EXCEPTION_STATUS,
   PAYMENT_ALLOCATION_STRATEGIES,
@@ -3400,6 +3402,104 @@ export const customerBillsStatementPdfQuerySchema = z
     download: z.enum(['0', '1', 'true', 'false']).optional(),
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Phase 9.7.2: In-App Notification Foundation (strict — no recipient/tenant overrides)
+// ---------------------------------------------------------------------------
+const notificationCategoryEnum = z.enum([
+  NOTIFICATION_CATEGORIES.DELIVERY,
+  NOTIFICATION_CATEGORIES.BILLING,
+  NOTIFICATION_CATEGORIES.PAYMENT,
+  NOTIFICATION_CATEGORIES.REQUEST,
+  NOTIFICATION_CATEGORIES.SCHEDULE,
+  NOTIFICATION_CATEGORIES.ACCOUNT,
+  NOTIFICATION_CATEGORIES.SECURITY,
+  NOTIFICATION_CATEGORIES.SUBSCRIPTION,
+  NOTIFICATION_CATEGORIES.SYSTEM,
+]);
+
+export const notificationListQuerySchema = z
+  .object({
+    unreadOnly: z
+      .enum(['true', 'false', '1', '0'])
+      .optional()
+      .transform((value) => value === 'true' || value === '1'),
+    category: notificationCategoryEnum.optional(),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(NOTIFICATION_MAX_PAGE_LIMIT)
+      .optional(),
+    cursor: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict();
+
+export const markAllNotificationsReadSchema = z
+  .object({
+    category: notificationCategoryEnum.optional(),
+  })
+  .strict();
+
+export const updateNotificationPreferencesSchema = z
+  .object({
+    inAppEnabled: z.boolean().optional(),
+    pushEnabled: z.boolean().optional(),
+    categories: z
+      .object({
+        DELIVERY: z.boolean().optional(),
+        BILLING: z.boolean().optional(),
+        PAYMENT: z.boolean().optional(),
+        REQUEST: z.boolean().optional(),
+        SCHEDULE: z.boolean().optional(),
+        ACCOUNT: z.boolean().optional(),
+        SECURITY: z.boolean().optional(),
+        SUBSCRIPTION: z.boolean().optional(),
+        SYSTEM: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    language: z.enum(SUPPORTED_LOCALES).optional(),
+    quietHours: z
+      .object({
+        enabled: z.boolean().optional(),
+        startHhMm: hhMmTimeSchema.optional(),
+        endHhMm: hhMmTimeSchema.optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+export const registerNotificationDeviceSchema = z
+  .object({
+    token: z.string().trim().min(20).max(4096),
+    installationId: z
+      .string()
+      .trim()
+      .min(8)
+      .max(128)
+      .regex(/^[a-zA-Z0-9._-]+$/),
+    platform: z.enum(['ANDROID']).optional(),
+    language: z.enum(SUPPORTED_LOCALES).optional(),
+    deviceLabel: z.string().trim().max(80).optional().nullable(),
+    appVersion: z.string().trim().max(40).optional().nullable(),
+  })
+  .strict();
+
+export const notificationDeviceParamSchema = z
+  .object({
+    deviceId: z.string().trim().min(8).max(128).regex(/^[a-zA-Z0-9._-]+$/),
+  })
+  .strict();
+
+export const internalNotificationDispatchSchema = z
+  .object({
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+
+
 
 
 

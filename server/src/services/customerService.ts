@@ -5,6 +5,7 @@ import {
   CUSTOMER_SUBSCRIPTION_STATUS,
   DELIVERY_SHIFTS,
   EMPLOYEE_PROFILE_STATUS,
+  NOTIFICATION_DEVICE_REVOCATION_REASONS,
   OPENING_BALANCE_TYPES,
   ROUTE_STATUS,
   type CustomerStatus,
@@ -32,8 +33,13 @@ import {
   normalizeMobile,
 } from '../utils/sanitize.ts';
 import { recordAuditLog } from './auditService.ts';
+import { revokeAllDeviceTokensForCustomer } from './notificationDeviceService.ts';
 import { getCustomerVacationStatus } from './customerDeliveryExceptionService.ts';
 import { countsTowardCustomerLimit } from './entitlementService.ts';
+import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+} from './notificationEventService.ts';
 import {
   releaseCustomerCapacity,
   reserveCustomerCapacityAndCodes,
@@ -758,6 +764,10 @@ export async function updateCustomer(
         );
       }
       customer.portalTokenVersion = (customer.portalTokenVersion ?? 0) + 1;
+      await revokeAllDeviceTokensForCustomer(
+        customer._id,
+        NOTIFICATION_DEVICE_REVOCATION_REASONS.SESSION_REVOKED
+      ).catch(() => {});
     }
     customer.mobile = norm;
   }
@@ -1229,6 +1239,10 @@ export async function transitionCustomerStatus(
           ) {
             customer.portalTokenVersion =
               (customer.portalTokenVersion ?? 0) + 1;
+            await revokeAllDeviceTokensForCustomer(
+              customer._id,
+              NOTIFICATION_DEVICE_REVOCATION_REASONS.ACCOUNT_DEACTIVATED
+            ).catch(() => {});
           }
         } else if (nextStatus === CUSTOMER_STATUS.ACTIVE) {
           if (previousStatus === CUSTOMER_STATUS.INACTIVE) {
@@ -1588,6 +1602,20 @@ export async function assignCustomer(
     }
   );
 
+  if (String(prevEmployeeId ?? '') !== String(employeeObjId ?? '')) {
+    void emitCommittedBusinessEvent({
+      eventId: `assign:${String(customer._id)}:${String(prevEmployeeId ?? 'none')}:${String(employeeObjId ?? 'none')}:${effectiveDate}`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.CUSTOMER_ASSIGNMENT_CHANGED,
+      shopId: String(shopId),
+      payload: {
+        assignmentKey: `${String(customer._id)}:${effectiveDate}:${String(employeeObjId ?? 'none')}`,
+        customerCount: 1,
+        addedEmployeeProfileIds: employeeObjId ? [String(employeeObjId)] : [],
+        removedEmployeeProfileIds: prevEmployeeId ? [String(prevEmployeeId)] : [],
+      },
+    });
+  }
+
   return customer.toJSON();
 }
 
@@ -1690,6 +1718,34 @@ export async function bulkAssignCustomers(
       });
     }
   );
+
+  if (hasEmpUpdate) {
+    const newEmpStr = employeeObjId ? String(employeeObjId) : null;
+    const removedIds = Array.from(
+      new Set(
+        customers
+          .map((c) => (c.assignedEmployeeId ? String(c.assignedEmployeeId) : null))
+          .filter((id): id is string => Boolean(id) && id !== newEmpStr)
+      )
+    );
+    const addedCount = customers.filter(
+      (c) => (c.assignedEmployeeId ? String(c.assignedEmployeeId) : null) !== newEmpStr
+    ).length;
+    if (addedCount > 0 && (newEmpStr || removedIds.length > 0)) {
+      const batchKey = `${String(shopId)}:${effectiveDate}:${newEmpStr ?? 'none'}:${uniqueIds.slice().sort().join(',').slice(0, 24)}`;
+      void emitCommittedBusinessEvent({
+        eventId: `bulk_assign:${batchKey}:${customers.length}`,
+        eventType: BUSINESS_NOTIFICATION_EVENTS.CUSTOMER_ASSIGNMENT_CHANGED,
+        shopId: String(shopId),
+        payload: {
+          assignmentKey: batchKey,
+          customerCount: addedCount,
+          addedEmployeeProfileIds: newEmpStr ? [newEmpStr] : [],
+          removedEmployeeProfileIds: removedIds,
+        },
+      });
+    }
+  }
 
   return { updatedCount: customers.length };
 }

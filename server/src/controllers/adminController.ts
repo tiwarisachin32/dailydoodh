@@ -4,6 +4,7 @@ import {
   DEFAULT_GRACE_PERIOD_DAYS,
   DEFAULT_TIMEZONE,
   DEFAULT_TRIAL_MONTHS,
+  NOTIFICATION_DEVICE_REVOCATION_REASONS,
   SAAS_PAYMENT_STATUS,
   SHOP_STATUS,
   SUBSCRIPTION_HISTORY_EVENT_TYPES,
@@ -21,6 +22,10 @@ import { ShopSubscriptionHistoryModel } from '../models/ShopSubscriptionHistory.
 import { ShopSubscriptionModel } from '../models/ShopSubscription.ts';
 import { UserModel } from '../models/User.ts';
 import { recordAuditLog } from '../services/auditService.ts';
+import {
+  revokeAllDeviceTokensForShop,
+  revokeAllDeviceTokensForUser,
+} from '../services/notificationDeviceService.ts';
 import { getShopUsageSummary } from '../services/entitlementService.ts';
 import { ensureDefaultPlansAndSettings } from '../services/initService.ts';
 import {
@@ -58,6 +63,10 @@ import {
   type AnalyticsPeriodType,
 } from '../services/platformAnalyticsService.ts';
 import { getDatabaseStorageSnapshot } from '../services/storageMonitoringService.ts';
+import {
+  BUSINESS_NOTIFICATION_EVENTS,
+  emitCommittedBusinessEvent,
+} from '../services/notificationEventService.ts';
 import { validateUpiId } from '../services/upiQrService.ts';
 import { addCalendarMonths, addDays } from '../utils/dateTime.ts';
 import { AppError } from '../utils/errors.ts';
@@ -292,6 +301,22 @@ export async function createShop(req: Request, res: Response): Promise<void> {
     actorUserId: String(req.auth!.user._id),
   });
 
+  const createdShop = result?.shop as
+    | { _id?: unknown; shopName?: string; shopCode?: string }
+    | undefined;
+  if (createdShop?._id) {
+    void emitCommittedBusinessEvent({
+      eventId: `shop_reg:${String(createdShop._id)}`,
+      eventType: BUSINESS_NOTIFICATION_EVENTS.SHOP_REGISTERED,
+      shopId: null,
+      payload: {
+        shopId: String(createdShop._id),
+        shopName: createdShop.shopName ?? '',
+        shopCode: createdShop.shopCode ?? '',
+      },
+    });
+  }
+
   sendSuccess(res, result, 201);
 }
 
@@ -451,6 +476,15 @@ export async function updateShopStatus(
 
   await shop.save();
 
+  if (status === SHOP_STATUS.SUSPENDED || status === SHOP_STATUS.INACTIVE) {
+    await revokeAllDeviceTokensForShop(
+      shop._id,
+      status === SHOP_STATUS.SUSPENDED
+        ? NOTIFICATION_DEVICE_REVOCATION_REASONS.SHOP_SUSPENDED
+        : NOTIFICATION_DEVICE_REVOCATION_REASONS.SHOP_DEACTIVATED
+    ).catch(() => {});
+  }
+
   await recordAuditLog({
     shopId: shop._id,
     actorUserId: req.auth!.user._id,
@@ -501,6 +535,11 @@ export async function resetShopOwnerAccess(
   owner.mustChangePassword = true;
   owner.tokenVersion = (owner.tokenVersion ?? 0) + 1;
   await owner.save();
+
+  await revokeAllDeviceTokensForUser(
+    owner._id,
+    NOTIFICATION_DEVICE_REVOCATION_REASONS.PASSWORD_RESET
+  ).catch(() => {});
 
   await recordAuditLog({
     shopId: owner.shopId,

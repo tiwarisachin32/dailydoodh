@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { LoadingState } from '../../components/LoadingState';
+import { NotificationPreferencesCard } from '../../components/notifications/NotificationPreferencesCard';
 import { useAuth } from '../../hooks/useAuth';
 import { AppShell } from '../../layouts/AppShell';
 import { ApiClientError } from '../../services/apiClient';
@@ -313,6 +314,8 @@ export function ShopSettingsPage() {
               <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
                 <LanguageSelector idPrefix="shop-settings-lang" />
               </section>
+
+              <NotificationPreferencesCard />
 
               <form
                 onSubmit={handleSubmit}

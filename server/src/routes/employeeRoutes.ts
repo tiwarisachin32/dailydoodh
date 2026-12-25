@@ -46,6 +46,17 @@ import {
   handleEmployeeListOwnCollectedPayments,
 } from '../controllers/employeeFinanceController.ts';
 import {
+  handleGetNotificationPreferences,
+  handleGetNotificationUnreadCount,
+  handleListNotificationDevices,
+  handleListNotifications,
+  handleMarkAllNotificationsRead,
+  handleMarkNotificationRead,
+  handleRegisterNotificationDevice,
+  handleRevokeNotificationDevice,
+  handleUpdateNotificationPreferences,
+} from '../controllers/notificationController.ts';
+import {
   authenticate,
   requirePasswordChanged,
   requireRoles,
@@ -87,6 +98,11 @@ import {
   prepareTodayPickupsSchema,
   undoDeliveryItemSchema,
   undoPickupItemSchema,
+  notificationDeviceParamSchema,
+  notificationListQuerySchema,
+  markAllNotificationsReadSchema,
+  registerNotificationDeviceSchema,
+  updateNotificationPreferencesSchema,
 } from '../validators/schemas.ts';
 
 export const employeeRouter = Router();
@@ -311,5 +327,50 @@ employeeRouter.post(
   validateRequest({ body: posBillingPreviewSchema }),
   asyncHandler(handlePreviewEmployeePosBilling)
 );
+
+// Phase 9.7.2: In-App Notification Foundation (accessible even if subscription expired; no create endpoint)
+employeeRouter.get(
+  '/notifications',
+  validateRequest({ query: notificationListQuerySchema }),
+  asyncHandler(handleListNotifications)
+);
+employeeRouter.get(
+  '/notifications/unread-count',
+  asyncHandler(handleGetNotificationUnreadCount)
+);
+employeeRouter.post(
+  '/notifications/read-all',
+  validateRequest({ body: markAllNotificationsReadSchema }),
+  asyncHandler(handleMarkAllNotificationsRead)
+);
+employeeRouter.get(
+  '/notifications/preferences',
+  asyncHandler(handleGetNotificationPreferences)
+);
+employeeRouter.patch(
+  '/notifications/preferences',
+  validateRequest({ body: updateNotificationPreferencesSchema }),
+  asyncHandler(handleUpdateNotificationPreferences)
+);
+employeeRouter.get(
+  '/notifications/devices',
+  asyncHandler(handleListNotificationDevices)
+);
+employeeRouter.post(
+  '/notifications/devices',
+  validateRequest({ body: registerNotificationDeviceSchema }),
+  asyncHandler(handleRegisterNotificationDevice)
+);
+employeeRouter.delete(
+  '/notifications/devices/:deviceId',
+  validateRequest({ params: notificationDeviceParamSchema }),
+  asyncHandler(handleRevokeNotificationDevice)
+);
+employeeRouter.patch(
+  '/notifications/:id/read',
+  validateRequest({ params: idParamSchema }),
+  asyncHandler(handleMarkNotificationRead)
+);
+
 
 

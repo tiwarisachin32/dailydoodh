@@ -27,6 +27,10 @@ import {
   nativeAuthSession,
   setNativeUnauthorizedBridge,
 } from '../../services/nativeAuthSession';
+import {
+  clearPendingPushDeepLink,
+  revokeCurrentDeviceBeforeLogout,
+} from '../../services/nativePushService';
 import { clearAllPosDraftCarts } from '../../utils/posDraftCart';
 import type {
   AuthUser,
@@ -51,6 +55,9 @@ interface AuthContextValue {
   employeePermissions: EmployeePermissions | null;
   employeeResponsibility: EmployeeResponsibilityMode | null;
   customerPortalEnabled: boolean;
+  inAppNotificationsEnabled: boolean;
+  pushNotificationsEnabled: boolean;
+  pushConfigured: boolean;
   isLoading: boolean;
   isAuthenticated: boolean;
   sessionStatus: SessionStatus;
@@ -95,6 +102,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [employeeResponsibility, setEmployeeResponsibility] =
     useState<EmployeeResponsibilityMode | null>(null);
   const [customerPortalEnabled, setCustomerPortalEnabled] = useState(false);
+  const [inAppNotificationsEnabled, setInAppNotificationsEnabled] = useState(false);
+  const [pushNotificationsEnabled, setPushNotificationsEnabled] = useState(false);
+  const [pushConfigured, setPushConfigured] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('loading');
 
@@ -102,12 +112,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetApiClientSessionState();
     clearExplicitGuestLocaleChoice();
     clearAllPosDraftCarts();
+    clearPendingPushDeepLink();
     setUser(null);
     setShop(null);
     setSubscriptionState(null);
     setModuleEntitlements(null);
     setEmployeePermissions(null);
     setEmployeeResponsibility(null);
+    setInAppNotificationsEnabled(false);
+    setPushNotificationsEnabled(false);
+    setPushConfigured(false);
     setSessionStatus('unauthenticated');
     queryClient.clear();
   }, [queryClient]);
@@ -169,6 +183,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (typeof session.customerPortalEnabled === 'boolean') {
         setCustomerPortalEnabled(session.customerPortalEnabled);
       }
+      setInAppNotificationsEnabled(session.inAppNotificationsEnabled === true);
+      setPushNotificationsEnabled(session.pushNotificationsEnabled === true);
+      setPushConfigured(session.pushConfigured === true);
       setSessionStatus('authenticated');
       setIsLoading(false);
       void applySessionLocaleOnHydrate(session.user, preferExplicitGuestChoice);
@@ -230,6 +247,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (typeof session.customerPortalEnabled === 'boolean') {
         setCustomerPortalEnabled(session.customerPortalEnabled);
       }
+      setInAppNotificationsEnabled(session.inAppNotificationsEnabled === true);
+      setPushNotificationsEnabled(session.pushNotificationsEnabled === true);
+      setPushConfigured(session.pushConfigured === true);
       setSessionStatus('authenticated');
       void applySessionLocaleOnHydrate(session.user, false);
     } catch (error) {
@@ -460,6 +480,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    await revokeCurrentDeviceBeforeLogout(user?.role, pushNotificationsEnabled);
     resetApiClientSessionState();
     try {
       if (isNativeTokenAuthActive()) {
@@ -470,7 +491,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       clearSessionState();
     }
-  }, [clearSessionState]);
+  }, [clearSessionState, pushNotificationsEnabled, user?.role]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -481,6 +502,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       employeePermissions,
       employeeResponsibility,
       customerPortalEnabled,
+      inAppNotificationsEnabled,
+      pushNotificationsEnabled,
+      pushConfigured,
       isLoading,
       isAuthenticated: Boolean(user),
       sessionStatus,
@@ -499,6 +523,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       employeePermissions,
       employeeResponsibility,
       customerPortalEnabled,
+      inAppNotificationsEnabled,
+      pushNotificationsEnabled,
+      pushConfigured,
       isLoading,
       sessionStatus,
       login,
